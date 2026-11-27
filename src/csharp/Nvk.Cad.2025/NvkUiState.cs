@@ -175,6 +175,12 @@ namespace Nvk.Cad
         public static double WellTrenchLeft = 0.0;
         public static double WellTrenchRight = 0.0;
         public static string WellJoint = "SOCKET";
+        /// <summary>Листы схемы колодцев. Масштабы свои, к «Параметры» труб не привязаны.</summary>
+        public static bool WellDoSheets = true;
+        public static double WellVpPlan = 500;
+        public static double WellVpCs = 200;
+        public static double WellSitW = 108.0;
+        public static double WellSitH = 104.0;
         public static double? OshOverride = null;
         public static bool HasPush;
         /// <summary>true — текущие statics пришли из NOD этого чертежа, не из профиля сеанса.</summary>
@@ -528,6 +534,11 @@ namespace Nvk.Cad
             Pair(rb, "MH_TR_L", F(WellTrenchLeft, 3));
             Pair(rb, "MH_TR_R", F(WellTrenchRight, 3));
             Pair(rb, "MH_JOINT", WellJoint ?? "SOCKET");
+            Pair(rb, "MH_SHEETS", WellDoSheets ? "1" : "0");
+            Pair(rb, "MH_VP_PLAN", F(WellVpPlan, 0));
+            Pair(rb, "MH_VP_CS", F(WellVpCs, 0));
+            Pair(rb, "MH_SIT_W", F(WellSitW, 1));
+            Pair(rb, "MH_SIT_H", F(WellSitH, 1));
             WriteStyles(rb);
             return rb;
         }
@@ -801,6 +812,11 @@ namespace Nvk.Cad
             WellTrenchLeft = 0.0;
             WellTrenchRight = 0.0;
             WellJoint = "SOCKET";
+            WellDoSheets = true;
+            WellVpPlan = 500;
+            WellVpCs = 200;
+            WellSitW = PlanGeom.SitPaperW;
+            WellSitH = PlanGeom.SitPaperH;
             OshOverride = null;
             NvkSession.L1 = L1Style.Default();
             NvkSession.L2 = SheetStyle.Pesok();
@@ -1014,6 +1030,11 @@ namespace Nvk.Cad
                 case "MH_TR_L": WellTrenchLeft = D(v, WellTrenchLeft); break;
                 case "MH_TR_R": WellTrenchRight = D(v, WellTrenchRight); break;
                 case "MH_JOINT": if (v.Length > 0) WellJoint = v; break;
+                case "MH_SHEETS": WellDoSheets = v != "0"; break;
+                case "MH_VP_PLAN": WellVpPlan = D(v, WellVpPlan); if (WellVpPlan < 1) WellVpPlan = 500; break;
+                case "MH_VP_CS": WellVpCs = D(v, WellVpCs); if (WellVpCs < 1) WellVpCs = 200; break;
+                case "MH_SIT_W": WellSitW = D(v, WellSitW); if (WellSitW < 20.0) WellSitW = 20.0; break;
+                case "MH_SIT_H": WellSitH = D(v, WellSitH); if (WellSitH < 20.0) WellSitH = 20.0; break;
             }
         }
 

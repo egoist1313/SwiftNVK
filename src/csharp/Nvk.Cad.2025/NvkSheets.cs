@@ -239,7 +239,15 @@ namespace Nvk.Cad
                         && NvkSession.SampWin != null && NvkSession.SampWin.Valid;
                     bool hasPlan = (NvkUiState.DoPlan || forcePlan)
                         && NvkSession.PlanWin != null && NvkSession.PlanWin.Valid;
-                    if (!hasEp && !hasCs && !hasVol && !hasCoord && !hasSamp && !hasPlan)
+                    if (forcePlan)
+                    {
+                        if (!hasCs && !hasPlan)
+                        {
+                            nSkip++;
+                            continue;
+                        }
+                    }
+                    else if (!hasEp && !hasCs && !hasVol && !hasCoord && !hasSamp && !hasPlan)
                     {
                         nSkip++;
                         continue;
@@ -650,10 +658,11 @@ namespace Nvk.Cad
             }
 
             int nEp = ScaleN(NvkUiState.VpScaleEp, 1000);
-            int nCs = ScaleN(NvkUiState.VpScaleCs, 200);
-            int nPlan = ScaleN(NvkUiState.VpScalePlan, 500);
+            int nCs = ScaleN(_forcePlan ? NvkUiState.WellVpCs : NvkUiState.VpScaleCs, 200);
+            int nPlan = ScaleN(_forcePlan ? NvkUiState.WellVpPlan : NvkUiState.VpScalePlan, 500);
+            if (_forcePlan) epCells = null;
             SheetWin vol = null;
-            if (NvkUiState.DoVol && NvkSession.VolWins != null)
+            if (!_forcePlan && NvkUiState.DoVol && NvkSession.VolWins != null)
                 NvkSession.VolWins.TryGetValue(kind, out vol);
             SheetWin plan = null;
             if (NvkUiState.DoPlan || _forcePlan)
@@ -701,8 +710,8 @@ namespace Nvk.Cad
             double usableW = (px1 - px0) - 2.0 * pad;
             if (usableW < 40.0) usableW = 40.0;
             if (topY < py0 + pad + 40.0) topY = py1 - pad;
-            SheetWin coord = NvkUiState.DoVol ? NvkSession.CoordWin : null;
-            SheetWin samp = (NvkUiState.DoVol && kind != ProfileKind.Truba) ? NvkSession.SampWin : null;
+            SheetWin coord = (!_forcePlan && NvkUiState.DoVol) ? NvkSession.CoordWin : null;
+            SheetWin samp = (!_forcePlan && NvkUiState.DoVol && kind != ProfileKind.Truba) ? NvkSession.SampWin : null;
             var specs = PackSpecs(kind, epCells, vol, plan, coord, samp, cells, nEp, nCs, nPlan,
                 xLeft, topY, gap, usableW);
             ApplySitPaperSize(specs);
@@ -733,9 +742,10 @@ namespace Nvk.Cad
                         + "  бумага " + s.W.ToString("0.0") + "x" + s.H.ToString("0.0")
                         + "  1:" + s.ScaleN.ToString());
                 }
-                string titleTxt = name
-                    + "    профиль 1:" + nEp.ToString()
-                    + "    сечения 1:" + nCs.ToString();
+                string titleTxt = _forcePlan
+                    ? name + "    сечения 1:" + nCs.ToString()
+                    : name + "    профиль 1:" + nEp.ToString()
+                        + "    сечения 1:" + nCs.ToString();
                 if (vol != null && vol.Valid) titleTxt += "    объёмы";
                 if (coord != null && coord.Valid) titleTxt += "    характерные точки";
                 if (samp != null && samp.Valid) titleTxt += "    отбор проб";
@@ -865,6 +875,10 @@ namespace Nvk.Cad
             foreach (var kv in have)
             {
                 if (want.ContainsKey(kv.Key)) continue;
+                if (_forcePlan && (SheetSnap.IsEpKey(kv.Key) || SheetSnap.IsVolKey(kv.Key)
+                    || string.Equals(kv.Key, "COORD", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(kv.Key, "SAMP", StringComparison.OrdinalIgnoreCase)))
+                    continue;
                 if (!SheetSnap.IsPackedVpKey(kv.Key)
                     && !SheetSnap.IsSitKey(kv.Key)
                     && !SheetSnap.IsExtraKey(kv.Key))
@@ -906,8 +920,8 @@ namespace Nvk.Cad
         static void ApplySitPaperSize(List<VpSpec> specs)
         {
             if (specs == null) return;
-            double w = NvkUiState.SitPaperW;
-            double h = NvkUiState.SitPaperH;
+            double w = _forcePlan ? NvkUiState.WellSitW : NvkUiState.SitPaperW;
+            double h = _forcePlan ? NvkUiState.WellSitH : NvkUiState.SitPaperH;
             PlanGeom.ClampSitPaper(ref w, ref h);
             for (int i = 0; i < specs.Count; i++)
             {

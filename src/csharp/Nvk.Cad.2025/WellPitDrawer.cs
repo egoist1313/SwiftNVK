@@ -289,7 +289,7 @@ namespace Nvk.Cad
                 + "  засыпка=" + bf
                 + "  откос m=" + cfg.SlopeM.ToString("0.###"));
             NvkPalette.SetStatus("Колодцы: " + nOk + " шт.");
-            if (nOk > 0 && NvkUiState.DoSheets)
+            if (nOk > 0 && NvkUiState.WellDoSheets)
                 BuildWellSheets(doc, ed);
         }
 
