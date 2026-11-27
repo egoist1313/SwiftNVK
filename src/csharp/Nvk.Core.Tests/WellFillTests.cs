@@ -26,14 +26,18 @@ namespace Nvk.Core.Tests
             Assert.Equal(ProfileKind.Truba, WellCutStage.SheetOf(3));
             Assert.Equal(ProfileKind.Zashita, WellCutStage.SheetOf(4));
             Assert.Equal(ProfileKind.Zasypka, WellCutStage.SheetOf(5));
-            Assert.True(WellCutStage.PlanLayerOn(ProfileKind.Razrabotka, "NVK-MH-HATCH-TR"));
+            Assert.True(WellCutStage.PlanLayerOn(ProfileKind.Razrabotka, "NVK-MH-РАЗРАБОТКА"));
+            Assert.False(WellCutStage.PlanLayerOn(ProfileKind.Razrabotka, "NVK-MH-HATCH-TR"));
+            Assert.False(WellCutStage.PlanLayerOn(ProfileKind.Razrabotka, "NVK-MH-ЗАСЫПКА"));
             Assert.False(WellCutStage.PlanLayerOn(ProfileKind.Razrabotka, "NVK-MH-HATCH-BF"));
             Assert.True(WellCutStage.PlanLayerOn(ProfileKind.Pesok, "NVK-MH-SAND"));
             Assert.False(WellCutStage.PlanLayerOn(ProfileKind.Pesok, "NVK-MH-HATCH-WELL"));
             Assert.True(WellCutStage.PlanLayerOn(ProfileKind.Truba, "NVK-MH-HATCH-WELL"));
             Assert.False(WellCutStage.PlanLayerOn(ProfileKind.Zasypka, "NVK-MH-HATCH-WELL"));
-            Assert.True(WellCutStage.PlanLayerOn(ProfileKind.Zasypka, "NVK-MH-HATCH-BF"));
+            Assert.True(WellCutStage.PlanLayerOn(ProfileKind.Zasypka, "NVK-MH-ЗАСЫПКА"));
+            Assert.False(WellCutStage.PlanLayerOn(ProfileKind.Zasypka, "NVK-MH-HATCH-BF"));
             Assert.True(WellCutStage.PlanLayerOn(ProfileKind.Zashita, "NVK-MH-HATCH-TR"));
+            Assert.False(WellCutStage.PlanLayerOn(ProfileKind.Zashita, "NVK-MH-РАЗРАБОТКА"));
             Assert.True(WellCutStage.PlanLayerOn(ProfileKind.Razrabotka, "NVK-MH-TXT"));
         }
 

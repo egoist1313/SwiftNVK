@@ -1445,6 +1445,35 @@ namespace Nvk.Core.Tests
         }
 
         [Fact]
+        public void PlanHatchesSplitTrenchWellAndBackfill()
+        {
+            var w = new WellPitInput { X = 0, Y = 0, Diam = 1.0, Sump = 100, AxisX = 1, AxisY = 0 };
+            var berm = SquareBerm(8);
+            var pipe = new WellPipeSeg { X0 = 0, Y0 = 0, X1 = 20, Y1 = 0, Invert0 = 99.5, Diam = 0.3 };
+            List<WellPt> rect;
+            Assert.True(WellPitGeom.TrenchRect(w, pipe, berm, 0.40, 0.40, out rect));
+            var rects = new List<List<WellPt>> { rect };
+            var raw = WellPitGeom.UnionRects(rects, 99.5, false);
+            Assert.True(MaxX(raw) > 7.99);
+            var pack = WellPitGeom.PlanHatches(
+                rects, new[] { 0.0 }, new[] { 0.0 }, new[] { 0.5 },
+                new List<List<WellPt>> { berm }, 99.5);
+            Assert.True(InOuterNotHole(pack.Solid, 2, 0));
+            Assert.True(InOuterNotHole(pack.Solid, 0.2, 0));
+            Assert.False(InOuterNotHole(pack.Solid, -0.2, 0.2));
+            Assert.True(InHole(pack.Cut, 0.2, 0) || InHole(pack.Cut, 0, 0));
+            Assert.True(InOuterNotHole(pack.Cut, 2, 0));
+            Assert.False(InHole(pack.Cut, 2, 0));
+            Assert.True(InOuterNotHole(pack.Fill, 3, 3));
+            Assert.True(InHole(pack.Fill, 2, 0));
+            Assert.True(InHole(pack.Fill, 0, 0));
+            Assert.True(InHole(pack.Fill, -0.2, 0.2));
+            double hx = MaxXOfHole(pack.Fill, 2, 0);
+            Assert.True(hx < 7.98);
+            Assert.True(hx > 7.90);
+        }
+
+        [Fact]
         public void BackfillVolumeStopsUnderTheCap()
         {
             var w = new WellPitInput
@@ -1489,6 +1518,72 @@ namespace Nvk.Core.Tests
                 if (WellPitGeom.PointInPoly(loops[i].Pts, x, y)) return true;
             }
             return false;
+        }
+
+        static double MaxX(List<PolyLoop> loops)
+        {
+            double m = -1e99;
+            if (loops == null) return m;
+            for (int i = 0; i < loops.Count; i++)
+            {
+                var pts = loops[i] != null ? loops[i].Pts : null;
+                if (pts == null) continue;
+                for (int k = 0; k < pts.Count; k++)
+                    if (pts[k].X > m) m = pts[k].X;
+            }
+            return m;
+        }
+
+        static bool InOuterNotHole(List<HatchLoopSet> sets, double x, double y)
+        {
+            if (sets == null) return false;
+            for (int i = 0; i < sets.Count; i++)
+            {
+                var g = sets[i];
+                if (g == null || g.Outer == null) continue;
+                if (!WellPitGeom.PointInPoly(g.Outer, x, y)) continue;
+                if (!InRingList(g.Holes, x, y)) return true;
+            }
+            return false;
+        }
+
+        static bool InHole(List<HatchLoopSet> sets, double x, double y)
+        {
+            if (sets == null) return false;
+            for (int i = 0; i < sets.Count; i++)
+            {
+                var g = sets[i];
+                if (g != null && InRingList(g.Holes, x, y)) return true;
+            }
+            return false;
+        }
+
+        static bool InRingList(List<List<WellPt>> rings, double x, double y)
+        {
+            if (rings == null) return false;
+            for (int i = 0; i < rings.Count; i++)
+                if (rings[i] != null && WellPitGeom.PointInPoly(rings[i], x, y))
+                    return true;
+            return false;
+        }
+
+        static double MaxXOfHole(List<HatchLoopSet> sets, double x, double y)
+        {
+            double m = -1e99;
+            if (sets == null) return m;
+            for (int i = 0; i < sets.Count; i++)
+            {
+                var g = sets[i];
+                if (g == null || g.Holes == null) continue;
+                for (int h = 0; h < g.Holes.Count; h++)
+                {
+                    var ring = g.Holes[h];
+                    if (ring == null || !WellPitGeom.PointInPoly(ring, x, y)) continue;
+                    for (int k = 0; k < ring.Count; k++)
+                        if (ring[k].X > m) m = ring[k].X;
+                }
+            }
+            return m;
         }
     }
 }

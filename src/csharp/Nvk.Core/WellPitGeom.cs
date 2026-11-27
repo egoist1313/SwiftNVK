@@ -126,6 +126,19 @@ namespace Nvk.Core
     }
 
     /// <summary>
+    /// Три заливки плана колодца.
+    /// Solid — траншея целиком, колодец внутри не вырезан.
+    /// Cut — та же траншея, диск колодца дырка.
+    /// Fill — бровка минус траншея и минус колодец.
+    /// </summary>
+    public sealed class PlanHatchPack
+    {
+        public List<HatchLoopSet> Solid = new List<HatchLoopSet>();
+        public List<HatchLoopSet> Cut = new List<HatchLoopSet>();
+        public List<HatchLoopSet> Fill = new List<HatchLoopSet>();
+    }
+
+    /// <summary>
     /// Котлован колодца в метрах.
     /// Дно — квадрат с отступом на отметке отстойника (это и есть дно котлована).
     /// Откос — профилирование от каждого ребра дна до TIN: бровка по рельефу,
@@ -2126,6 +2139,316 @@ namespace Nvk.Core
                 pts.Add(new WellPt(cx + r * Math.Cos(a), cy + r * Math.Sin(a), z));
             }
             return pts;
+        }
+
+        /// <summary>
+        /// Замкнутые штриховки плана. Прямоугольники траншеи берутся уже
+        /// с продолжением угла (batch.Rects). Дырка, которая лежит на внешнем
+        /// контуре, уводится внутрь на 3 см: иначе AutoCAD не считает заливку.
+        /// Срез колодца за стенкой траншеи в разработку не входит, в засыпке
+        /// он остаётся дыркой диска.
+        /// </summary>
+        public static PlanHatchPack PlanHatches(
+            IList<List<WellPt>> rects,
+            IList<double> wx, IList<double> wy, IList<double> wR,
+            IList<List<WellPt>> berms, double z)
+        {
+            var pack = new PlanHatchPack();
+            if (rects == null || rects.Count == 0) return pack;
+            var disks = new List<List<WellPt>>();
+            var dx = new List<double>();
+            var dy = new List<double>();
+            var dr = new List<double>();
+            if (wx != null)
+            {
+                for (int i = 0; i < wx.Count; i++)
+                {
+                    double r = wR != null && i < wR.Count ? wR[i] : 0.0;
+                    double y = wy != null && i < wy.Count ? wy[i] : 0.0;
+                    var disk = DiskPoly(wx[i], y, r, z);
+                    if (disk == null) continue;
+                    disks.Add(disk);
+                    dx.Add(wx[i]);
+                    dy.Add(y);
+                    dr.Add(r);
+                }
+            }
+            var bands = GroupHatchLoops(UnionRects(rects, z, false));
+            for (int i = 0; i < bands.Count; i++)
+            {
+                var src = bands[i] != null ? bands[i].Outer : null;
+                var outer = CopyRing(src);
+                if (outer == null) continue;
+                ForceWinding(outer, true);
+                pack.Solid.Add(new HatchLoopSet { Outer = outer });
+                var cutOuter = CopyRing(outer);
+                ForceWinding(cutOuter, true);
+                var cutHoles = new List<List<WellPt>>();
+                for (int d = 0; d < disks.Count; d++)
+                {
+                    if (!DiskHits(cutOuter, dx[d], dy[d], dr[d])) continue;
+                    var hole = HoleAgainst(disks[d], cutOuter);
+                    if (hole != null) cutHoles.Add(hole);
+                }
+                pack.Cut.Add(new HatchLoopSet { Outer = cutOuter, Holes = cutHoles });
+            }
+            if (berms == null) return pack;
+            for (int b = 0; b < berms.Count; b++)
+            {
+                var outer = CopyRing(berms[b]);
+                if (outer == null) continue;
+                ForceWinding(outer, true);
+                var holes = new List<List<WellPt>>();
+                for (int i = 0; i < pack.Solid.Count; i++)
+                {
+                    var trench = pack.Solid[i].Outer;
+                    double cx, cy;
+                    if (!PolyCentroid(trench, out cx, out cy)) continue;
+                    if (!PointInPoly(outer, cx, cy)) continue;
+                    var hole = HoleAgainst(trench, outer);
+                    if (hole != null) holes.Add(hole);
+                }
+                for (int d = 0; d < disks.Count; d++)
+                {
+                    if (!DiskHits(outer, dx[d], dy[d], dr[d])) continue;
+                    var hole = HoleAgainst(disks[d], outer);
+                    if (hole != null) holes.Add(hole);
+                }
+                pack.Fill.Add(new HatchLoopSet { Outer = outer, Holes = holes });
+            }
+            return pack;
+        }
+
+        static bool DiskHits(IList<WellPt> outer, double x, double y, double r)
+        {
+            if (outer == null || outer.Count < 3) return false;
+            if (PointInPoly(outer, x, y)) return true;
+            if (r < 1e-6) return false;
+            double s = 0.5 * r;
+            for (int k = 0; k < 8; k++)
+            {
+                double a = k * Math.PI * 0.25;
+                if (PointInPoly(outer, x + s * Math.Cos(a), y + s * Math.Sin(a)))
+                    return true;
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// Дырка внутри outer. Если вершина ближе 5 см к границе или снаружи,
+        /// кольцо сдвигается к своему центру на 3 см, а то что всё ещё торчит
+        /// сажается на 3 см внутрь outer.
+        /// </summary>
+        static List<WellPt> HoleAgainst(IList<WellPt> ring, IList<WellPt> outer)
+        {
+            var copy = CopyRing(ring);
+            var clip = CopyRing(outer);
+            if (copy == null || clip == null) return null;
+            ForceWinding(clip, true);
+            if (RingNearOuter(copy, clip, 0.05))
+                copy = InsetTowardCentroid(copy, 0.03);
+            copy = SeatInside(copy, clip, 0.03);
+            if (copy == null || copy.Count < 3) return null;
+            if (Math.Abs(SignedArea(copy)) < 1e-4) return null;
+            ForceWinding(copy, false);
+            return copy;
+        }
+
+        static bool RingNearOuter(IList<WellPt> ring, IList<WellPt> outer, double tol)
+        {
+            if (ring == null || outer == null) return false;
+            for (int i = 0; i < ring.Count; i++)
+            {
+                double x = ring[i].X, y = ring[i].Y;
+                if (!PointInPoly(outer, x, y)) return true;
+                if (EdgeDist(outer, x, y) <= tol) return true;
+            }
+            return false;
+        }
+
+        static List<WellPt> InsetTowardCentroid(List<WellPt> ring, double dist)
+        {
+            double cx, cy;
+            if (ring == null || !PolyCentroid(ring, out cx, out cy)) return ring;
+            var o = new List<WellPt>(ring.Count);
+            for (int i = 0; i < ring.Count; i++)
+            {
+                var p = ring[i];
+                double dx = cx - p.X, dy = cy - p.Y;
+                double len = Math.Sqrt(dx * dx + dy * dy);
+                if (len < dist + 1e-6)
+                {
+                    o.Add(p);
+                    continue;
+                }
+                o.Add(new WellPt(p.X + dx / len * dist, p.Y + dy / len * dist, p.Z));
+            }
+            return o;
+        }
+
+        static List<WellPt> SeatInside(List<WellPt> ring, IList<WellPt> outer, double gap)
+        {
+            if (ring == null) return null;
+            double ix, iy;
+            if (!InteriorPoint(outer, out ix, out iy)) return ring;
+            var o = new List<WellPt>(ring.Count);
+            for (int i = 0; i < ring.Count; i++)
+            {
+                var p = ring[i];
+                double d = EdgeDist(outer, p.X, p.Y);
+                bool inside = PointInPoly(outer, p.X, p.Y);
+                WellPt s = p;
+                if (!inside || d < 0.02)
+                {
+                    double hx, hy;
+                    if (!inside && LastCrossing(outer, p.X, p.Y, ix, iy, out hx, out hy))
+                        s = StepToward(new WellPt(hx, hy, p.Z), ix, iy, gap);
+                    else
+                    {
+                        double step = inside ? gap - d : gap;
+                        if (step < 0.0) step = 0.0;
+                        s = StepToward(p, ix, iy, step);
+                    }
+                }
+                if (o.Count == 0 || Dist2(o[o.Count - 1], s) > 1e-8)
+                    o.Add(s);
+            }
+            if (o.Count >= 2 && Dist2(o[0], o[o.Count - 1]) < 1e-8)
+                o.RemoveAt(o.Count - 1);
+            return o;
+        }
+
+        static WellPt StepToward(WellPt p, double tx, double ty, double dist)
+        {
+            double dx = tx - p.X, dy = ty - p.Y;
+            double len = Math.Sqrt(dx * dx + dy * dy);
+            if (len < 1e-9 || dist < 1e-12) return p;
+            if (dist > len * 0.5) dist = len * 0.5;
+            return new WellPt(p.X + dx / len * dist, p.Y + dy / len * dist, p.Z);
+        }
+
+        static bool LastCrossing(IList<WellPt> poly, double x0, double y0, double x1, double y1,
+            out double x, out double y)
+        {
+            x = x0;
+            y = y0;
+            double best = -1.0;
+            bool any = false;
+            int n = poly.Count;
+            for (int i = 0; i < n; i++)
+            {
+                var a = poly[i];
+                var b = poly[(i + 1) % n];
+                double t, u;
+                if (!SegSeg(x0, y0, x1, y1, a.X, a.Y, b.X, b.Y, out t, out u)) continue;
+                if (t <= 1e-6 || t >= 1.0 - 1e-9) continue;
+                if (t <= best) continue;
+                best = t;
+                x = x0 + t * (x1 - x0);
+                y = y0 + t * (y1 - y0);
+                any = true;
+            }
+            return any;
+        }
+
+        static bool InteriorPoint(IList<WellPt> poly, out double x, out double y)
+        {
+            x = 0.0;
+            y = 0.0;
+            if (poly == null || poly.Count < 3) return false;
+            if (PolyCentroid(poly, out x, out y) && PointInPoly(poly, x, y))
+                return true;
+            int n = poly.Count;
+            for (int i = 0; i < n; i++)
+            {
+                var a = poly[i];
+                var b = poly[(i + 1) % n];
+                double mx = (a.X + b.X) * 0.5;
+                double my = (a.Y + b.Y) * 0.5;
+                double ex = b.X - a.X, ey = b.Y - a.Y;
+                double len = Math.Sqrt(ex * ex + ey * ey);
+                if (len < 1e-9) continue;
+                double inx = -ey / len, iny = ex / len;
+                double tx = mx + inx * 0.05, ty = my + iny * 0.05;
+                if (!PointInPoly(poly, tx, ty))
+                {
+                    tx = mx - inx * 0.05;
+                    ty = my - iny * 0.05;
+                    if (!PointInPoly(poly, tx, ty)) continue;
+                }
+                x = tx;
+                y = ty;
+                return true;
+            }
+            return false;
+        }
+
+        static double EdgeDist(IList<WellPt> poly, double x, double y)
+        {
+            double best = 1e99;
+            if (poly == null) return best;
+            int n = poly.Count;
+            for (int i = 0; i < n; i++)
+            {
+                var a = poly[i];
+                var b = poly[(i + 1) % n];
+                double d = SegDist(x, y, a.X, a.Y, b.X, b.Y);
+                if (d < best) best = d;
+            }
+            return best;
+        }
+
+        static double SegDist(double px, double py, double ax, double ay, double bx, double by)
+        {
+            double dx = bx - ax, dy = by - ay;
+            double L = dx * dx + dy * dy;
+            double qx, qy;
+            if (L < 1e-20)
+            {
+                qx = ax;
+                qy = ay;
+            }
+            else
+            {
+                double t = ((px - ax) * dx + (py - ay) * dy) / L;
+                if (t < 0.0) t = 0.0;
+                else if (t > 1.0) t = 1.0;
+                qx = ax + t * dx;
+                qy = ay + t * dy;
+            }
+            double ex = px - qx, ey = py - qy;
+            return Math.Sqrt(ex * ex + ey * ey);
+        }
+
+        static List<WellPt> CopyRing(IList<WellPt> src)
+        {
+            if (src == null) return null;
+            int n = src.Count;
+            if (n >= 4)
+            {
+                double dx = src[0].X - src[n - 1].X;
+                double dy = src[0].Y - src[n - 1].Y;
+                if (dx * dx + dy * dy < 1e-12) n--;
+            }
+            if (n < 3) return null;
+            var d = new List<WellPt>(n);
+            for (int i = 0; i < n; i++)
+                d.Add(new WellPt(src[i].X, src[i].Y, src[i].Z));
+            return d;
+        }
+
+        static void ForceWinding(List<WellPt> ring, bool ccw)
+        {
+            if (ring == null || ring.Count < 3) return;
+            double a = SignedArea(ring);
+            if (Math.Abs(a) < 1e-12) return;
+            if ((a > 0.0) != ccw) ring.Reverse();
+        }
+
+        static double Dist2(WellPt a, WellPt b)
+        {
+            double dx = a.X - b.X, dy = a.Y - b.Y;
+            return dx * dx + dy * dy;
         }
 
         public static List<PolyLoop> UnionPolygons(IList<List<WellPt>> polys, double z)

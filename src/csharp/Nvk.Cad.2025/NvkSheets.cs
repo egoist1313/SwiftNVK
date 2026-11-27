@@ -387,6 +387,7 @@ namespace Nvk.Cad
             "NVK-MH-PIT", "NVK-MH-SAND", "NVK-MH-BERM", "NVK-MH-SLOPE",
             "NVK-MH-PIPE-C", "NVK-MH-PIPE-R",
             "NVK-MH-HATCH-TR", "NVK-MH-HATCH-WELL", "NVK-MH-HATCH-BF",
+            "NVK-MH-РАЗРАБОТКА", "NVK-MH-ЗАСЫПКА",
             "NVK-MH-TXT"
         };
 

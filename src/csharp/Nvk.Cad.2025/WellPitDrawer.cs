@@ -39,6 +39,8 @@ namespace Nvk.Cad
         const string LayerHatchTr = "NVK-MH-HATCH-TR";
         const string LayerHatchWell = "NVK-MH-HATCH-WELL";
         const string LayerHatchBf = "NVK-MH-HATCH-BF";
+        const string LayerRazrab = "NVK-MH-РАЗРАБОТКА";
+        const string LayerZasyp = "NVK-MH-ЗАСЫПКА";
         const string LayerTxt = "NVK-MH-TXT";
 
         [CommandMethod("НВК-КОЛОДЦЫ", CommandFlags.UsePickSet)]
@@ -1065,60 +1067,82 @@ namespace Nvk.Cad
         }
 
         /// <summary>
-        /// Три штриховки плана, как на исполнительной: ANSI31 внутри красной
-        /// траншеи (круг колодца — дырка), ANSI31 внутри синего круга,
-        /// AR-SAND от бровки до синей линии и до стенки колодца.
+        /// Разработка — траншея целиком. Заделка — та же траншея с дыркой колодца.
+        /// Обратная засыпка — бровка минус траншея и минус колодец.
+        /// Круг колодца отдельно, его лист включает только его.
         /// </summary>
         static void DrawPlanHatches(BlockTableRecord ms, Transaction tr, PipeBatch batch,
             List<List<WellPt>> berms, List<ObjectId> under)
         {
             if (batch.Rects == null || batch.Rects.Count == 0) return;
-            var blue = WellPitGeom.UnionTrenchesAll(
-                batch.Rects, batch.Wx, batch.Wy, batch.WR, batch.Z, false);
-            var bands = WellPitGeom.GroupHatchLoops(blue);
-            if (berms != null && berms.Count > 0)
-            {
-                var holes = WellPitGeom.SandHoles(blue, batch.Wx, batch.Wy, batch.WR, batch.Z);
-                var holeSets = WellPitGeom.GroupHatchLoops(holes);
-                for (int b = 0; b < berms.Count; b++)
-                {
-                    var berm = berms[b];
-                    if (berm == null || berm.Count < 3) continue;
-                    var use = new List<List<WellPt>>();
-                    for (int i = 0; i < holeSets.Count; i++)
-                    {
-                        var o = holeSets[i] != null ? holeSets[i].Outer : null;
-                        if (o == null || o.Count < 3) continue;
-                        double cx, cy;
-                        if (!WellPitGeom.PolyCentroid(o, out cx, out cy)) continue;
-                        if (!WellPitGeom.PointInPoly(berm, cx, cy)) continue;
-                        use.Add(o);
-                    }
-                    AddHatch(ms, tr, berm, use, LayerHatchBf, "AR-SAND", 0.1, 5, batch.Z, under);
-                }
-            }
-            for (int i = 0; i < bands.Count; i++)
-            {
-                var g = bands[i];
-                if (g == null) continue;
-                AddHatch(ms, tr, g.Outer, g.Holes, LayerHatchTr, "ANSI31", 1.0, 8, batch.Z, under);
-            }
+            var pack = WellPitGeom.PlanHatches(
+                batch.Rects, batch.Wx, batch.Wy, batch.WR, berms, batch.Z);
+            int nSolid = DrawHatchSets(ms, tr, pack.Solid, LayerRazrab, "ANSI31", 1.0, 8, batch.Z, under);
+            int nCut = DrawHatchSets(ms, tr, pack.Cut, LayerHatchTr, "ANSI31", 1.0, 8, batch.Z, under);
+            int nFill = DrawHatchSets(ms, tr, pack.Fill, LayerZasyp, "AR-SAND", 0.1, 5, batch.Z, under);
+            int nWell = 0;
             for (int i = 0; i < batch.Wx.Count; i++)
             {
                 var disk = WellPitGeom.DiskPoly(batch.Wx[i], batch.Wy[i], batch.WR[i], batch.Z);
-                AddHatch(ms, tr, disk, null, LayerHatchWell, "ANSI31", 1.0, 8, batch.Z, under);
+                if (AddHatch(ms, tr, disk, null, LayerHatchWell, "ANSI31", 1.0, 8, batch.Z, under))
+                    nWell++;
             }
+            NvkLog.Write("[НВК] штриховка разработка=" + nSolid
+                + " траншея=" + nCut
+                + " засыпка=" + nFill
+                + " колодец=" + nWell);
         }
 
-        static void AddHatch(BlockTableRecord ms, Transaction tr,
+        static int DrawHatchSets(BlockTableRecord ms, Transaction tr, List<HatchLoopSet> sets,
+            string layer, string pat, double scale, short color, double z, List<ObjectId> under)
+        {
+            int n = 0;
+            if (sets == null) return 0;
+            for (int i = 0; i < sets.Count; i++)
+            {
+                var g = sets[i];
+                if (g == null) continue;
+                if (AddHatch(ms, tr, g.Outer, g.Holes, layer, pat, scale, color, z, under))
+                    n++;
+            }
+            return n;
+        }
+
+        static bool AddHatch(BlockTableRecord ms, Transaction tr,
             List<WellPt> outer, List<List<WellPt>> holes,
             string layer, string pat, double scale, short color, double z,
             List<ObjectId> under)
         {
-            if (outer == null || outer.Count < 3) return;
+            if (outer == null || outer.Count < 3) return false;
+            string err;
+            ObjectId id;
+            if (TryHatch(ms, tr, outer, holes, layer, pat, scale, color, z, true, out id, out err))
+            {
+                if (under != null && !id.IsNull) under.Add(id);
+                return true;
+            }
+            NvkLog.Write("[НВК] штриховка " + layer + " " + err);
+            if (TryHatch(ms, tr, outer, holes, layer, pat, scale, color, z, false, out id, out err))
+            {
+                if (under != null && !id.IsNull) under.Add(id);
+                return true;
+            }
+            NvkLog.Write("[НВК] штриховка " + layer + " без аннот. " + err);
+            return false;
+        }
+
+        static bool TryHatch(BlockTableRecord ms, Transaction tr,
+            List<WellPt> outer, List<List<WellPt>> holes,
+            string layer, string pat, double scale, short color, double z,
+            bool anno, out ObjectId id, out string err)
+        {
+            id = ObjectId.Null;
+            err = "";
+            Hatch h = null;
+            bool added = false;
             try
             {
-                var h = new Hatch();
+                h = new Hatch();
                 h.SetDatabaseDefaults();
                 h.Layer = layer;
                 h.Color = Aci(color);
@@ -1126,7 +1150,13 @@ namespace Nvk.Cad
                 h.Normal = Vector3d.ZAxis;
                 ms.AppendEntity(h);
                 tr.AddNewlyCreatedDBObject(h, true);
-                NvkAnno.HatchStart(h);
+                added = true;
+                if (anno) NvkAnno.HatchStart(h);
+                else
+                {
+                    try { h.Annotative = AnnotativeStates.False; }
+                    catch (Exc) { }
+                }
                 try { h.SetHatchPattern(HatchPatternType.PreDefined, pat); }
                 catch (Exc) { h.SetHatchPattern(HatchPatternType.PreDefined, "ANSI31"); }
                 if (scale < 0.001) scale = 0.001;
@@ -1140,12 +1170,21 @@ namespace Nvk.Cad
                         AppendRing(h, holes[i], HatchLoopTypes.Default);
                 }
                 h.EvaluateHatch(true);
-                NvkAnno.HatchEnd(h, scale);
+                if (anno) NvkAnno.HatchEnd(h, scale);
                 NvkTag.Stamp(tr, h);
-                if (under != null) under.Add(h.ObjectId);
+                id = h.ObjectId;
+                return true;
             }
-            catch (Exc)
+            catch (Exc ex)
             {
+                err = ex.GetType().Name + " " + ex.Message;
+                if (added && h != null)
+                {
+                    try { h.Erase(); }
+                    catch (Exc) { }
+                }
+                id = ObjectId.Null;
+                return false;
             }
         }
 
@@ -1252,20 +1291,36 @@ namespace Nvk.Cad
             Ensure(db, tr, LayerSlope, 4);
             Ensure(db, tr, LayerPipeC, 1);
             Ensure(db, tr, LayerPipeR, 5);
-            Ensure(db, tr, LayerHatchTr, 8);
-            Ensure(db, tr, LayerHatchWell, 8);
-            Ensure(db, tr, LayerHatchBf, 5);
-            Ensure(db, tr, LayerTxt, 7);
+            Ensure(db, tr, LayerHatchTr, 8, null);
+            Ensure(db, tr, LayerHatchWell, 8, null);
+            Ensure(db, tr, LayerHatchBf, 5, null);
+            Ensure(db, tr, LayerRazrab, 8, "Разработка");
+            Ensure(db, tr, LayerZasyp, 5, "Обратная засыпка колодца");
+            Ensure(db, tr, LayerTxt, 7, null);
         }
 
         static void Ensure(Database db, Transaction tr, string name, short color)
         {
+            Ensure(db, tr, name, color, null);
+        }
+
+        static void Ensure(Database db, Transaction tr, string name, short color, string desc)
+        {
             var lt = (LayerTable)tr.GetObject(db.LayerTableId, OpenMode.ForRead);
-            if (lt.Has(name)) return;
+            if (lt.Has(name))
+            {
+                if (string.IsNullOrEmpty(desc)) return;
+                var exist = (LayerTableRecord)tr.GetObject(lt[name], OpenMode.ForRead);
+                if (!string.IsNullOrEmpty(exist.Description)) return;
+                exist.UpgradeOpen();
+                exist.Description = desc;
+                return;
+            }
             lt.UpgradeOpen();
             var ltr = new LayerTableRecord();
             ltr.Name = name;
             ltr.Color = Aci(color);
+            if (!string.IsNullOrEmpty(desc)) ltr.Description = desc;
             lt.Add(ltr);
             tr.AddNewlyCreatedDBObject(ltr, true);
         }

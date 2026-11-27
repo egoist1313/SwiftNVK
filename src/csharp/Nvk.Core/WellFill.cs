@@ -134,7 +134,7 @@ namespace Nvk.Core
             {
                 case ProfileKind.Razrabotka:
                     return Mh(layer, "NVK-MH-PIT", "NVK-MH-SLOPE", "NVK-MH-BERM",
-                        "NVK-MH-PIPE-C", "NVK-MH-PIPE-R", "NVK-MH-HATCH-TR", "NVK-MH-TXT");
+                        "NVK-MH-PIPE-C", "NVK-MH-PIPE-R", "NVK-MH-РАЗРАБОТКА", "NVK-MH-TXT");
                 case ProfileKind.Pesok:
                     return Mh(layer, "NVK-MH-SAND", "NVK-MH-PIT", "NVK-MH-TXT");
                 case ProfileKind.Truba:
@@ -144,7 +144,7 @@ namespace Nvk.Core
                     return Mh(layer, "NVK-MH-PIPE-C", "NVK-MH-PIPE-R", "NVK-MH-HATCH-TR",
                         "NVK-MH-HATCH-WELL", "NVK-MH-TXT");
                 default:
-                    return Mh(layer, "NVK-MH-BERM", "NVK-MH-HATCH-BF", "NVK-MH-PIPE-C",
+                    return Mh(layer, "NVK-MH-BERM", "NVK-MH-ЗАСЫПКА", "NVK-MH-PIPE-C",
                         "NVK-MH-PIPE-R", "NVK-MH-TXT");
             }
         }
