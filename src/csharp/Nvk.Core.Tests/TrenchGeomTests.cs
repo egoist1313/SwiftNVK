@@ -231,5 +231,26 @@ namespace Nvk.Core.Tests
             Assert.Equal(-0.45, poly[0].X, 6);
             Assert.Equal(0.45 + 0.5 * h, poly[3].X, 6);
         }
+
+        [Fact]
+        public void BackfillDaylightMeetsCapOnTheSlope()
+        {
+            var g = new SectionGeom
+            {
+                Elev = new StationElevations(0, 100, 0.2, 0.1, 0, 105, 105, 0),
+                SurfPts = new List<SurfPt> { new SurfPt(-10, 105), new SurfPt(10, 105) },
+                FillPts = new List<SurfPt> { new SurfPt(-10, 101), new SurfPt(10, 101) }
+            };
+            double x, z;
+            TrenchGeom.BackfillDaylight(g, 1.0, 100.0, 6.0, 105.0, out x, out z);
+            Assert.Equal(2.0, x, 2);
+            Assert.Equal(101.0, z, 2);
+            Assert.Equal(101.0, TrenchGeom.BackfillZ(g, 0.0), 6);
+            g.FillPts = null;
+            TrenchGeom.BackfillDaylight(g, 1.0, 100.0, 6.0, 105.0, out x, out z);
+            Assert.Equal(6.0, x, 6);
+            Assert.Equal(105.0, z, 6);
+            Assert.Equal(105.0, TrenchGeom.BackfillZ(g, 0.0), 6);
+        }
     }
 }

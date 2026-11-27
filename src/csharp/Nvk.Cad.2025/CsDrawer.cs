@@ -331,16 +331,21 @@ namespace Nvk.Cad
             if (sL > bL) sL = bL;
             if (sR > bR) sR = bR;
             var fill = HatchOf(ProfileKind.Zasypka, g);
-            var left = WellBackfillPoly(-xTopL, TrenchGeom.SurfZAt(g, -xTopL),
-                -wellR, TrenchGeom.SurfZAt(g, -wellR), zSeat, -sL, zBot, -bL);
+            double xHitL, zHitL, xHitR, zHitR;
+            TrenchGeom.BackfillDaylight(g, -bL, zBot, -xTopL, TrenchGeom.SurfZAt(g, -xTopL),
+                out xHitL, out zHitL);
+            TrenchGeom.BackfillDaylight(g, bR, zBot, xTopR, TrenchGeom.SurfZAt(g, xTopR),
+                out xHitR, out zHitR);
+            var left = WellBackfillPoly(xHitL, zHitL,
+                -wellR, TrenchGeom.BackfillZ(g, -wellR), zSeat, -sL, zBot, -bL);
             if (left != null)
             {
                 var d = ToDraw(left, sc, osh, ox, oy);
                 AddPline(btr, tr, d, Aci(5), true, 0);
                 ApplyHatch(btr, tr, d, fill);
             }
-            var right = WellBackfillPoly(xTopR, TrenchGeom.SurfZAt(g, xTopR),
-                wellR, TrenchGeom.SurfZAt(g, wellR), zSeat, sR, zBot, bR);
+            var right = WellBackfillPoly(xHitR, zHitR,
+                wellR, TrenchGeom.BackfillZ(g, wellR), zSeat, sR, zBot, bR);
             if (right != null)
             {
                 var d = ToDraw(right, sc, osh, ox, oy);
@@ -352,13 +357,22 @@ namespace Nvk.Cad
         static Point2d[] WellBackfillPoly(double xBerm, double zBerm, double xWell, double zWellSurf,
             double zSeat, double xSand, double zBot, double xPit)
         {
+            double bermAbs = Math.Abs(xBerm);
             double wellAbs = Math.Abs(xWell);
             double sandAbs = Math.Abs(xSand);
             double pitAbs = Math.Abs(xPit);
             if (pitAbs < wellAbs + 0.02) return null;
+            if (bermAbs < wellAbs + 0.02) return null;
+            if (zWellSurf <= zBot + 0.02) return null;
             var pts = new List<Point2d>();
             pts.Add(P(xBerm, zBerm));
             pts.Add(P(xWell, zWellSurf));
+            if (zWellSurf < zSeat - 0.01)
+            {
+                pts.Add(P(xWell, zBot));
+                pts.Add(P(xPit, zBot));
+                return pts.ToArray();
+            }
             if (sandAbs > wellAbs + 0.02 && sandAbs + 0.02 < pitAbs)
             {
                 pts.Add(P(xWell, zSeat));

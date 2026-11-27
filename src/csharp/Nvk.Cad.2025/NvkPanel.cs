@@ -43,7 +43,7 @@ namespace Nvk.Cad
         readonly Button _btnRoad, _btnEarth, _btnBot, _btnHat, _btnPav, _btnCs;
         readonly ComboBox _cL0, _cL6;
         readonly TextBox _mhGap, _mhSand, _mhSlope, _mhBed;
-        readonly ComboBox _mhSurf, _mhCorners, _mhScale;
+        readonly ComboBox _mhSurf, _mhBf, _mhCorners, _mhScale;
         readonly CheckBox _mhJoin;
         readonly Label _mhFenceLbl;
         readonly ComboBox _mhCsMode, _mhBody, _mhNeckSide, _mhBase, _mhShaft, _mhNeck, _mhSeries;
@@ -389,8 +389,9 @@ namespace Nvk.Cad
             _mhAutoPlas.CheckedChanged += (s, e) => SyncMhAuto(_mhAutoPlas, _mhAuto);
             pMh.Controls.Add(Btn("Наборы по колодцам…", OpenWellSets, 240));
             pMh.Controls.Add(Btn("Набор выбранным…", OpenWellSetsPicked, 240));
-            pMh.Controls.Add(Head("Поверхность бровки"));
-            _mhSurf = SurfCombo(pMh, "TIN бровки (пусто = L0)");
+            pMh.Controls.Add(Head("Поверхности"));
+            _mhSurf = SurfCombo(pMh, "TIN бровки и откосов (пусто = L0)");
+            _mhBf = SurfCombo(pMh, "TIN засыпки (песок и объём)");
             pMh.Controls.Add(Btn("Обновить список TIN", RefreshSurfaces, 240));
             pMh.Controls.Add(Head("Действия"));
             var mhBtns = new FlowLayoutPanel { Width = 244, Height = 80, WrapContents = true, BackColor = Color.Transparent };
@@ -466,6 +467,7 @@ namespace Nvk.Cad
             PickSurf(_cL6, NvkUiState.BlackEarthHandle);
             PickSurf(_mhSurf, string.IsNullOrEmpty(NvkUiState.WellSurfHandle)
                 ? NvkUiState.DesignHandle : NvkUiState.WellSurfHandle);
+            PickSurf(_mhBf, NvkUiState.WellBfHandle);
             if (_mhGap != null) _mhGap.Text = NvkUiState.WellTrenchGap.ToString("0.###");
             if (_mhSand != null) _mhSand.Text = NvkUiState.WellSandGap.ToString("0.###");
             if (_mhBed != null) _mhBed.Text = NvkUiState.WellBedding.ToString("0.###");
@@ -700,6 +702,11 @@ namespace Nvk.Cad
             {
                 NvkUiState.WellSurfHandle = SurfHandle(_mhSurf);
                 NvkUiState.WellSurfName = SurfName(_mhSurf);
+            }
+            if (_mhBf != null && _mhBf.Items.Count > 0)
+            {
+                NvkUiState.WellBfHandle = SurfHandle(_mhBf);
+                NvkUiState.WellBfName = SurfName(_mhBf);
             }
             if (string.IsNullOrEmpty(NvkUiState.BlackEarthHandle))
                 NvkUiState.UseBlackEarth = false;
@@ -1802,6 +1809,7 @@ namespace Nvk.Cad
             FillSurf(_cL6, items, NvkUiState.BlackEarthHandle);
             FillSurf(_mhSurf, items, string.IsNullOrEmpty(NvkUiState.WellSurfHandle)
                 ? NvkUiState.DesignHandle : NvkUiState.WellSurfHandle);
+            FillSurf(_mhBf, items, NvkUiState.WellBfHandle);
         }
 
         static void FillSurf(ComboBox cb, System.Collections.Generic.List<SurfItem> items, string handle)

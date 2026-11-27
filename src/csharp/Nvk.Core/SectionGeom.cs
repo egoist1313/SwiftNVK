@@ -161,6 +161,8 @@ namespace Nvk.Core
         public double TrenchRight { get; set; }
         public JointType Joint { get; set; }
         public List<SurfPt> SurfPts { get; set; }
+        /// <summary>Профиль второй TIN: потолок обратной засыпки. Пусто — засыпка до бровки.</summary>
+        public List<SurfPt> FillPts { get; set; }
         public string ZoneType { get; set; }
         public double LatOff { get; set; }
         /// <summary>Пикет строго внутри колодца: шахта, траншеи нет.</summary>

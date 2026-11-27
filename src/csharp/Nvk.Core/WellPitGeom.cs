@@ -111,6 +111,13 @@ namespace Nvk.Core
         public bool HasInner;
     }
 
+    /// <summary>Колодец, который из объёма засыпки вычитается: диск и подушка песка.</summary>
+    public struct WellBackfillHole
+    {
+        public double X, Y, R, ZSeat;
+        public List<WellPt> Sand;
+    }
+
     /// <summary>Контур штриховки: наружная петля и внутренние дырки.</summary>
     public sealed class HatchLoopSet
     {
@@ -1355,6 +1362,197 @@ namespace Nvk.Core
                 t += "Sбр=" + berm.ToString("0.00", ru);
             }
             return t.Length > 0 ? t : null;
+        }
+
+        public static string BackfillVolumeLabel(double cubic)
+        {
+            if (double.IsNaN(cubic) || cubic < 0.0) return null;
+            return "Vзас=" + cubic.ToString("0.00", CultureInfo.GetCultureInfo("ru-RU"));
+        }
+
+        /// <summary>
+        /// Объём обратной засыпки, м³. Потолок — cap, не выше daylight.
+        /// Диск колодца и подушка песка (до ZSeat) в объём не входят.
+        /// cap == null → NaN: весь котлован засыпкой не считаем.
+        /// </summary>
+        public static double BackfillVolume(WellPitShape s,
+            Func<double, double, double> daylight,
+            Func<double, double, double> cap,
+            IList<WellBackfillHole> holes,
+            double step)
+        {
+            if (s == null || cap == null) return double.NaN;
+            var loops = new List<List<WellPt>>();
+            if (s.Berms != null)
+            {
+                for (int i = 0; i < s.Berms.Count; i++)
+                {
+                    if (s.Berms[i] != null && s.Berms[i].Count >= 3)
+                        loops.Add(s.Berms[i]);
+                }
+            }
+            if (loops.Count == 0 && s.Berm != null && s.Berm.Count >= 3)
+                loops.Add(s.Berm);
+            if (loops.Count == 0) return double.NaN;
+            double minX = 1e99, minY = 1e99, maxX = -1e99, maxY = -1e99;
+            for (int i = 0; i < loops.Count; i++)
+            {
+                var p = loops[i];
+                for (int k = 0; k < p.Count; k++)
+                {
+                    if (p[k].X < minX) minX = p[k].X;
+                    if (p[k].Y < minY) minY = p[k].Y;
+                    if (p[k].X > maxX) maxX = p[k].X;
+                    if (p[k].Y > maxY) maxY = p[k].Y;
+                }
+            }
+            if (maxX <= minX || maxY <= minY) return double.NaN;
+            if (step < 0.05) step = 0.25;
+            if (step > 2.0) step = 2.0;
+            double span = Math.Max(maxX - minX, maxY - minY);
+            if (span > 40.0)
+            {
+                double need = span / 160.0;
+                if (need > step) step = need;
+            }
+            double vol = 0.0;
+            int sampled = 0;
+            double cell = step * step;
+            for (double y = minY + step * 0.5; y < maxY; y += step)
+            {
+                for (double x = minX + step * 0.5; x < maxX; x += step)
+                {
+                    if (!InsideLoops(loops, x, y)) continue;
+                    double zCap = cap(x, y);
+                    if (double.IsNaN(zCap)) continue;
+                    sampled++;
+                    if (daylight != null)
+                    {
+                        double zDay = daylight(x, y);
+                        if (double.IsNaN(zDay)) continue;
+                        if (zCap > zDay) zCap = zDay;
+                    }
+                    double zFloor;
+                    if (!TryExcavationZ(s, x, y, out zFloor)) continue;
+                    if (InsideWell(holes, x, y)) continue;
+                    double zStart = zFloor;
+                    double seat;
+                    if (SandSeat(holes, x, y, out seat) && seat > zStart)
+                        zStart = seat;
+                    double h = zCap - zStart;
+                    if (h <= 1e-6) continue;
+                    vol += h * cell;
+                }
+            }
+            if (sampled == 0) return double.NaN;
+            return vol;
+        }
+
+        static bool InsideLoops(List<List<WellPt>> loops, double x, double y)
+        {
+            for (int i = 0; i < loops.Count; i++)
+            {
+                if (PointInPoly(loops[i], x, y)) return true;
+            }
+            return false;
+        }
+
+        static bool InsideWell(IList<WellBackfillHole> holes, double x, double y)
+        {
+            if (holes == null) return false;
+            for (int i = 0; i < holes.Count; i++)
+            {
+                var h = holes[i];
+                if (h.R < 0.05) continue;
+                double dx = x - h.X, dy = y - h.Y;
+                if (dx * dx + dy * dy <= h.R * h.R) return true;
+            }
+            return false;
+        }
+
+        static bool SandSeat(IList<WellBackfillHole> holes, double x, double y, out double seat)
+        {
+            seat = double.NaN;
+            if (holes == null) return false;
+            bool hit = false;
+            for (int i = 0; i < holes.Count; i++)
+            {
+                var h = holes[i];
+                if (h.Sand == null || h.Sand.Count < 3) continue;
+                if (!PointInPoly(h.Sand, x, y)) continue;
+                if (!hit || h.ZSeat > seat) seat = h.ZSeat;
+                hit = true;
+            }
+            return hit;
+        }
+
+        static bool TryExcavationZ(WellPitShape s, double x, double y, out double z)
+        {
+            z = double.NaN;
+            bool hit = false;
+            if (s.Bottoms != null)
+            {
+                for (int i = 0; i < s.Bottoms.Count; i++)
+                {
+                    var b = s.Bottoms[i];
+                    if (b == null || b.Count < 3 || !PointInPoly(b, x, y)) continue;
+                    double zz = AvgZ(b);
+                    if (double.IsNaN(zz)) continue;
+                    if (!hit || zz > z) z = zz;
+                    hit = true;
+                }
+            }
+            if (hit) return true;
+            if (s.Faces != null)
+            {
+                for (int i = 0; i < s.Faces.Count; i++)
+                {
+                    if (FaceZ(s.Faces[i], x, y, out z)) return true;
+                }
+            }
+            bool hasBottoms = s.Bottoms != null && s.Bottoms.Count > 0;
+            if (!hasBottoms && s.Outer != null && s.Outer.Count >= 3 && PointInPoly(s.Outer, x, y))
+            {
+                z = AvgZ(s.Outer);
+                return !double.IsNaN(z);
+            }
+            return false;
+        }
+
+        static double AvgZ(IList<WellPt> p)
+        {
+            double s = 0.0;
+            int n = 0;
+            for (int i = 0; i < p.Count; i++)
+            {
+                if (double.IsNaN(p[i].Z)) continue;
+                s += p[i].Z;
+                n++;
+            }
+            if (n == 0) return double.NaN;
+            return s / n;
+        }
+
+        static bool FaceZ(WellPt[] f, double x, double y, out double z)
+        {
+            z = 0.0;
+            if (f == null || f.Length < 3) return false;
+            if (TriZ(f[0], f[1], f[2], x, y, out z)) return true;
+            if (f.Length >= 4 && TriZ(f[0], f[2], f[3], x, y, out z)) return true;
+            return false;
+        }
+
+        static bool TriZ(WellPt a, WellPt b, WellPt c, double x, double y, out double z)
+        {
+            z = 0.0;
+            double den = (b.Y - c.Y) * (a.X - c.X) + (c.X - b.X) * (a.Y - c.Y);
+            if (Math.Abs(den) < 1e-12) return false;
+            double u = ((b.Y - c.Y) * (x - c.X) + (c.X - b.X) * (y - c.Y)) / den;
+            double v = ((c.Y - a.Y) * (x - c.X) + (a.X - c.X) * (y - c.Y)) / den;
+            double w = 1.0 - u - v;
+            if (u < -1e-6 || v < -1e-6 || w < -1e-6) return false;
+            z = u * a.Z + v * b.Z + w * c.Z;
+            return true;
         }
 
         static bool AddPolyDepth(IList<WellPt> poly, Func<double, double, double> tin, ref double sum, ref int n)

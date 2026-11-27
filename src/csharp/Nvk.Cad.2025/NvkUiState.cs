@@ -168,6 +168,9 @@ namespace Nvk.Cad
         public static string WellNeckCode = "Конус";
         public static string WellSurfHandle = "";
         public static string WellSurfName = "";
+        /// <summary>TIN потолка обратной засыпки. Пусто — объём не считаем, штриховка до бровки.</summary>
+        public static string WellBfHandle = "";
+        public static string WellBfName = "";
         public static double? OshOverride = null;
         public static bool HasPush;
         /// <summary>true — текущие statics пришли из NOD этого чертежа, не из профиля сеанса.</summary>
@@ -516,6 +519,8 @@ namespace Nvk.Cad
             Pair(rb, "MH_NECKC", WellNeckCode ?? "");
             Pair(rb, "MH_SURF_H", WellSurfHandle ?? "");
             Pair(rb, "MH_SURF_N", WellSurfName ?? "");
+            Pair(rb, "MH_BF_H", WellBfHandle ?? "");
+            Pair(rb, "MH_BF_N", WellBfName ?? "");
             WriteStyles(rb);
             return rb;
         }
@@ -784,6 +789,8 @@ namespace Nvk.Cad
             WellNeckCode = "Конус";
             WellSurfHandle = "";
             WellSurfName = "";
+            WellBfHandle = "";
+            WellBfName = "";
             OshOverride = null;
             NvkSession.L1 = L1Style.Default();
             NvkSession.L2 = SheetStyle.Pesok();
@@ -992,6 +999,8 @@ namespace Nvk.Cad
                 case "MH_NECKC": WellNeckCode = string.IsNullOrEmpty(v) ? "Конус" : v; break;
                 case "MH_SURF_H": WellSurfHandle = v ?? ""; break;
                 case "MH_SURF_N": WellSurfName = v ?? ""; break;
+                case "MH_BF_H": WellBfHandle = v ?? ""; break;
+                case "MH_BF_N": WellBfName = v ?? ""; break;
             }
         }
 

@@ -118,6 +118,17 @@ namespace Nvk.Cad
                     }
                     ErasePlan(doc.Database, tr);
                     ObjectId surfId = SurfaceId(doc.Database, tr);
+                    ObjectId bfId = BackfillSurfaceId(doc.Database, tr);
+                    Func<double, double, double> fillTin = null;
+                    if (!bfId.IsNull)
+                    {
+                        ObjectId capId = bfId;
+                        fillTin = (x, y) =>
+                        {
+                            var z = SurfaceSampler.ElevationAt(tr, capId, x, y);
+                            return z.HasValue ? z.Value : double.NaN;
+                        };
+                    }
                     var ms = Ms(doc.Database, tr);
                     var items = new List<WellItem>();
                     foreach (var id in ids)
@@ -169,10 +180,11 @@ namespace Nvk.Cad
                             S = shape,
                             Cfg = cfg,
                             Tin = tin,
+                            FillTin = fillTin,
                             ZHint = zHint,
                             Handle = h
                         });
-                        var geom = MakeGeom(well, shape, cfg, tin);
+                        var geom = MakeGeom(well, shape, cfg, tin, fillTin);
                         csItems.Add(new WellCsDraw
                         {
                             Geom = geom,
@@ -199,7 +211,8 @@ namespace Nvk.Cad
                             + "  Øк=" + well.Diam.ToString("0.000")
                             + "  отстойник=" + well.Sump.ToString("0.00")
                             + "  TIN тр=" + tris.Count
-                            + "  бровка=" + shape.Berm.Count);
+                            + "  бровка=" + shape.Berm.Count
+                            + FillLog(fillTin, well.X, well.Y));
                         ed.WriteMessage("\n" + axisMsg);
                         nOk++;
                     }
@@ -269,9 +282,11 @@ namespace Nvk.Cad
             string surf = string.IsNullOrEmpty(NvkUiState.WellSurfName)
                 ? (string.IsNullOrEmpty(NvkUiState.DesignName) ? "Rim" : NvkUiState.DesignName)
                 : NvkUiState.WellSurfName;
+            string bf = string.IsNullOrEmpty(NvkUiState.WellBfName) ? "нет" : NvkUiState.WellBfName;
             ed.WriteMessage("\n[НВК] колодцы: план " + nOk + " шт.  пропуск " + nSkip
                 + (nKept > 0 ? "  поворот с квадрата " + nKept : "")
                 + "  TIN=" + surf
+                + "  засыпка=" + bf
                 + "  откос m=" + cfg.SlopeM.ToString("0.###"));
             NvkPalette.SetStatus("Колодцы: " + nOk + " шт.");
             if (nOk > 0 && NvkUiState.DoSheets)
@@ -399,8 +414,16 @@ namespace Nvk.Cad
             ed.WriteMessage("\n[НВК] ограничение: " + NvkUiState.WellFenceHandle);
         }
 
+        static string FillLog(Func<double, double, double> fillTin, double x, double y)
+        {
+            if (fillTin == null) return "";
+            double z = fillTin(x, y);
+            if (double.IsNaN(z)) return "  засыпка=нет";
+            return "  засыпка=" + z.ToString("0.00");
+        }
+
         static SectionGeom MakeGeom(WellPitInput well, WellPitShape shape, WellPitCfg cfg,
-            Func<double, double, double> tin)
+            Func<double, double, double> tin, Func<double, double, double> fill)
         {
             double diam = well.PipeDiam > 0.05 ? well.PipeDiam : 0.20;
             var hit = new StationHit
@@ -440,6 +463,19 @@ namespace Nvk.Cad
                 samples.Add(new SurfPt(t, z));
             }
             g.SurfPts = samples;
+            if (fill != null)
+            {
+                var fillPts = new List<SurfPt>();
+                for (double t = -hw; t <= hw + 1e-9; t += 0.2)
+                {
+                    double sx = well.X + shape.Px * t;
+                    double sy = well.Y + shape.Py * t;
+                    double z = fill(sx, sy);
+                    if (double.IsNaN(z) || z < 1.0) continue;
+                    fillPts.Add(new SurfPt(t, z));
+                }
+                if (fillPts.Count >= 2) g.FillPts = fillPts;
+            }
             return g;
         }
 
@@ -536,6 +572,13 @@ namespace Nvk.Cad
             return SurfaceSampler.ByHandle(db, h);
         }
 
+        static ObjectId BackfillSurfaceId(Database db, Transaction tr)
+        {
+            string h = NvkUiState.WellBfHandle;
+            if (string.IsNullOrWhiteSpace(h)) return ObjectId.Null;
+            return SurfaceSampler.ByHandle(db, h);
+        }
+
         static Dictionary<string, double[]> ReadPitAxes(Database db, Transaction tr)
         {
             var map = new Dictionary<string, double[]>(StringComparer.OrdinalIgnoreCase);
@@ -620,6 +663,7 @@ namespace Nvk.Cad
             public WellPitShape S;
             public WellPitCfg Cfg;
             public Func<double, double, double> Tin;
+            public Func<double, double, double> FillTin;
             public double ZHint;
             public string Handle;
         }
@@ -689,7 +733,43 @@ namespace Nvk.Cad
                     }
                 }
             }
-            string text = WellPitGeom.PitStatsLabel(s, tin);
+            string text = WellPitGeom.PitStatsLabel(s, tin) ?? "";
+            Func<double, double, double> fill = null;
+            if (grp != null)
+            {
+                for (int i = 0; i < grp.Count; i++)
+                {
+                    if (grp[i] != null && grp[i].FillTin != null)
+                    {
+                        fill = grp[i].FillTin;
+                        break;
+                    }
+                }
+            }
+            if (fill != null)
+            {
+                var holes = new List<WellBackfillHole>();
+                for (int i = 0; i < grp.Count; i++)
+                {
+                    var w = grp[i] != null ? grp[i].W : null;
+                    if (w == null) continue;
+                    holes.Add(new WellBackfillHole
+                    {
+                        X = w.X,
+                        Y = w.Y,
+                        R = WellPitGeom.Radius(w),
+                        ZSeat = w.Sump,
+                        Sand = WellPitGeom.SandRect(w, grp[i].Cfg)
+                    });
+                }
+                string lab = WellPitGeom.BackfillVolumeLabel(
+                    WellPitGeom.BackfillVolume(s, tin, fill, holes, 0.25));
+                if (!string.IsNullOrEmpty(lab))
+                {
+                    if (text.Length > 0) text += "\n";
+                    text += lab;
+                }
+            }
             if (string.IsNullOrEmpty(text)) return;
             double x, y;
             if (!WellPitGeom.PitCentroid(s, out x, out y))

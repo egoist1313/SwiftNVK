@@ -1366,6 +1366,42 @@ namespace Nvk.Core.Tests
             Assert.False(InsideAny(holes, 3, 3));
         }
 
+        [Fact]
+        public void BackfillVolumeStopsUnderTheCap()
+        {
+            var w = new WellPitInput
+            {
+                X = 0, Y = 0, Diam = 1.0, Sump = 100, AxisX = 1, AxisY = 0, Rim = 103
+            };
+            var c = new WellPitCfg
+            {
+                TrenchGap = 0.50, SandGap = 0.20, Bedding = 0.10, SlopeM = 0.0
+            };
+            var s = WellPitGeom.Build(w, c, (x, y) => 103.0);
+            var holes = new List<WellBackfillHole>
+            {
+                new WellBackfillHole
+                {
+                    X = 0, Y = 0, R = 0.5, ZSeat = 100,
+                    Sand = WellPitGeom.SandRect(w, c)
+                }
+            };
+            double vCap = WellPitGeom.BackfillVolume(s, (x, y) => 103.0, (x, y) => 101.5, holes, 0.05);
+            double vDay = WellPitGeom.BackfillVolume(s, (x, y) => 103.0, (x, y) => 103.0, holes, 0.05);
+            double vHi = WellPitGeom.BackfillVolume(s, (x, y) => 103.0, (x, y) => 110.0, holes, 0.05);
+            double sand = 1.4 * 1.4;
+            double well = Math.PI * 0.25;
+            double outside = 4.0 - sand;
+            double beside = sand - well;
+            double expect = outside * (101.5 - 99.9) + beside * (101.5 - 100.0);
+            Assert.InRange(vCap, expect - 0.45, expect + 0.45);
+            Assert.True(vDay > vCap + 3.0);
+            Assert.InRange(vHi, vDay - 0.35, vDay + 0.35);
+            Assert.True(double.IsNaN(WellPitGeom.BackfillVolume(s, (x, y) => 103.0, null, holes, 0.25)));
+            Assert.Null(WellPitGeom.BackfillVolumeLabel(double.NaN));
+            Assert.Contains("Vзас=", WellPitGeom.BackfillVolumeLabel(vCap));
+        }
+
         static bool InsideAny(List<PolyLoop> loops, double x, double y)
         {
             if (loops == null) return false;

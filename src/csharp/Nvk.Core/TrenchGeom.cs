@@ -94,10 +94,90 @@ namespace Nvk.Core
         /// <summary>Z земли в поперечнике на расстоянии T от оси. Линейно по SurfPts.</summary>
         public static double SurfZAt(SectionGeom g, double t)
         {
-            double fallback = g.Elev.Surface;
-            if (g.SurfPts == null || g.SurfPts.Count == 0)
-                return fallback;
-            var s = new List<SurfPt>(g.SurfPts);
+            return SampleZ(g.SurfPts, t, g.Elev.Surface);
+        }
+
+        /// <summary>Z второй TIN. Нет проб — NaN, вызывающий остаётся на бровке.</summary>
+        public static double FillZAt(SectionGeom g, double t)
+        {
+            if (g == null) return double.NaN;
+            return SampleZ(g.FillPts, t, double.NaN);
+        }
+
+        /// <summary>
+        /// Потолок обратной засыпки. Выше бровки не поднимается:
+        /// между этой отметкой и TIN откосов засыпки нет.
+        /// </summary>
+        public static double BackfillZ(SectionGeom g, double t)
+        {
+            double berm = SurfZAt(g, t);
+            double z = FillZAt(g, t);
+            if (double.IsNaN(z)) return berm;
+            if (z > berm) return berm;
+            return z;
+        }
+
+        /// <summary>
+        /// Точка откоса, где он встречает потолок засыпки.
+        /// Нет второй поверхности — сама бровка.
+        /// </summary>
+        public static void BackfillDaylight(SectionGeom g, double xPit, double zBot, double xBerm, double zDay,
+            out double xHit, out double zHit)
+        {
+            xHit = xBerm;
+            zHit = zDay;
+            if (g == null || g.FillPts == null || g.FillPts.Count == 0) return;
+            double span = xBerm - xPit;
+            if (Math.Abs(span) < 1e-6)
+            {
+                zHit = BackfillZ(g, xBerm);
+                if (zHit < zBot) zHit = zBot;
+                return;
+            }
+            int n = 16;
+            double prevU = 0.0;
+            double prevSlope = zBot;
+            double prevCap = BackfillZ(g, xPit);
+            if (prevSlope >= prevCap - 1e-6)
+            {
+                xHit = xPit;
+                zHit = prevCap > zBot ? prevCap : zBot;
+                return;
+            }
+            for (int i = 1; i <= n; i++)
+            {
+                double u = i / (double)n;
+                double x = xPit + span * u;
+                double zSlope = zBot + (zDay - zBot) * u;
+                double zCap = BackfillZ(g, x);
+                if (zSlope + 1e-9 >= zCap)
+                {
+                    double f0 = prevSlope - prevCap;
+                    double f1 = zSlope - zCap;
+                    double t = Math.Abs(f1 - f0) < 1e-12 ? 1.0 : f0 / (f0 - f1);
+                    if (t < 0.0) t = 0.0;
+                    if (t > 1.0) t = 1.0;
+                    double uu = prevU + (u - prevU) * t;
+                    xHit = xPit + span * uu;
+                    zHit = zBot + (zDay - zBot) * uu;
+                    double zc = BackfillZ(g, xHit);
+                    if (zc < zHit) zHit = zc;
+                    if (zHit < zBot) zHit = zBot;
+                    return;
+                }
+                prevU = u;
+                prevSlope = zSlope;
+                prevCap = zCap;
+            }
+            zHit = BackfillZ(g, xBerm);
+            if (zHit > zDay) zHit = zDay;
+            if (zHit < zBot) zHit = zBot;
+        }
+
+        static double SampleZ(List<SurfPt> src, double t, double fallback)
+        {
+            if (src == null || src.Count == 0) return fallback;
+            var s = new List<SurfPt>(src);
             s.Sort((a, b) => a.T.CompareTo(b.T));
             if (t <= s[0].T) return s[0].Z;
             if (t >= s[s.Count - 1].T) return s[s.Count - 1].Z;
