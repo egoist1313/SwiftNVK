@@ -216,6 +216,24 @@ namespace Nvk.Core.Tests
         }
 
         [Fact]
+        public void ExtraWellSectionCopiesCsFrameDown()
+        {
+            int kind, index;
+            Assert.True(SheetSnap.TryCsIndex("CS:1:0", out kind, out index));
+            Assert.Equal(1, kind);
+            Assert.Equal(0, index);
+            Assert.True(SheetSnap.TryCsIndex("CS:4:2", out kind, out index));
+            Assert.Equal(4, kind);
+            Assert.Equal(2, index);
+            Assert.False(SheetSnap.TryCsIndex("PLAN:1", out kind, out index));
+            double cy = 143.0;
+            SheetSnap.OffsetCsCopy(0, 80.0, 6.0, ref cy);
+            Assert.Equal(143.0, cy, 6);
+            SheetSnap.OffsetCsCopy(2, 80.0, 6.0, ref cy);
+            Assert.Equal(143.0 - 2.0 * 86.0, cy, 6);
+        }
+
+        [Fact]
         public void ScaleNFromCustomIsThousandOverCs()
         {
             Assert.Equal(5000, SheetSnap.ScaleNFromCustom(0.2));

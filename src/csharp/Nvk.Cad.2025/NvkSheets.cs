@@ -796,7 +796,8 @@ namespace Nvk.Cad
                         continue;
                     }
                     try { vp.Locked = false; } catch { }
-                    bool keep = keepPaper.Contains(s.Key)
+                    bool keep = !_forcePlan
+                        && keepPaper.Contains(s.Key)
                         && !KeepLivePaper(s.Key);
                     if (!keep)
                     {
@@ -954,11 +955,29 @@ namespace Nvk.Cad
                 }
                 if (!hit && SheetSnap.IsEpKey(s.Key))
                     hit = SheetSnap.TryEpPaper(file, out cx, out cy, out w, out h);
+                bool shifted = false;
+                int csKind, csIdx;
+                if (!hit && _forcePlan
+                    && SheetSnap.TryCsIndex(s.Key, out csKind, out csIdx) && csIdx > 0)
+                {
+                    hit = lay != null && SheetSnap.TryVp(lay,
+                        "CS:" + csKind.ToString() + ":0", out cx, out cy, out w, out h);
+                    if (hit)
+                    {
+                        cx += dx;
+                        cy += dy;
+                        SheetSnap.OffsetCsCopy(csIdx, h, 6.0, ref cy);
+                        shifted = true;
+                    }
+                }
                 if (hit)
                 {
-                    cx += dx;
-                    cy += dy;
-                    if (KeepLivePaper(s.Key))
+                    if (!shifted)
+                    {
+                        cx += dx;
+                        cy += dy;
+                    }
+                    if (KeepLivePaper(s.Key) && !_forcePlan)
                     {
                         w = s.W;
                         h = s.H;
@@ -1076,6 +1095,9 @@ namespace Nvk.Cad
             place(coord, nEp, "COORD", 0.0);
             place(samp, nEp, "SAMP", 0.0);
             double planTwist = NvkUiState.PlanRotDeg;
+            if (_forcePlan)
+                planTwist = PlanView.WellSheetTwistDeg(
+                    NvkUiState.PlanRotDeg, NvkSession.WellPlanDegHas, NvkSession.WellPlanDeg);
             place(plan, nPlan, "PLAN:" + ((int)kind).ToString(), planTwist);
             if (SheetSnap.HasSitVp(SheetSnapStore.LayoutOf(kind)))
             {

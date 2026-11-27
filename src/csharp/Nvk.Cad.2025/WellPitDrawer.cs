@@ -185,6 +185,11 @@ namespace Nvk.Cad
                         });
                         double az = Math.Atan2(shape.Ay, shape.Ax) * 180.0 / Math.PI;
                         if (az < 0.0) az += 360.0;
+                        if (!NvkSession.WellPlanDegHas)
+                        {
+                            NvkSession.WellPlanDeg = az;
+                            NvkSession.WellPlanDegHas = true;
+                        }
                         string axisMsg = "[НВК] колодец " + (well.Name ?? "?")
                             + "  ось " + az.ToString("0.0") + "°"
                             + "  труб " + well.PipeCount

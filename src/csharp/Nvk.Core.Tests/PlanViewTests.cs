@@ -68,6 +68,14 @@ namespace Nvk.Core.Tests
         }
 
         [Fact]
+        public void WellSheetTwistUsesAxisUntilPskIsSet()
+        {
+            Assert.Equal(51.4, PlanView.WellSheetTwistDeg(0.0, true, 51.4), 6);
+            Assert.Equal(12.0, PlanView.WellSheetTwistDeg(12.0, true, 51.4), 6);
+            Assert.Equal(0.0, PlanView.WellSheetTwistDeg(0.0, false, 51.4), 6);
+        }
+
+        [Fact]
         public void LeaderRotFollowsPlanX()
         {
             Assert.Equal(0.0, PlanView.LeaderRotRad(0), 9);

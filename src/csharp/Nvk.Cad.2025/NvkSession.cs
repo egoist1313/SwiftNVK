@@ -49,7 +49,7 @@ namespace Nvk.Cad
 
     static class NvkSession
     {
-        public const string Version = "0.284";
+        public const string Version = "0.285";
         public static int RunId;
         public static DomainResult Last;
         public static List<DomainResult> Runs = new List<DomainResult>();
@@ -65,6 +65,9 @@ namespace Nvk.Cad
         public static bool CsInsHas;
         public static Point3d MhCsIns;
         public static bool MhCsInsHas;
+        /// <summary>Азимут оси котлована, градусы. Поворот видового плана, если ПСК не задан.</summary>
+        public static double WellPlanDeg;
+        public static bool WellPlanDegHas;
         public static Point3d EpIns;
         public static bool EpInsHas;
         public static Point3d VolIns;
@@ -170,6 +173,8 @@ namespace Nvk.Cad
             SitWin = new SheetWin();
             CoordWin = new SheetWin();
             SampWin = new SheetWin();
+            WellPlanDeg = 0.0;
+            WellPlanDegHas = false;
         }
 
         public static void AddEpWin(ProfileKind kind, double x0, double y0, double x1, double y1)

@@ -707,6 +707,29 @@ namespace Nvk.Core
                 && key.StartsWith("PLAN:", StringComparison.OrdinalIgnoreCase);
         }
 
+        /// <summary>Ключ CS:уровень:номер. Номер 0 — рамка из снимка, следующие копии ниже.</summary>
+        public static bool TryCsIndex(string key, out int kindN, out int index)
+        {
+            kindN = 0;
+            index = 0;
+            if (string.IsNullOrEmpty(key)) return false;
+            if (!key.StartsWith("CS:", StringComparison.OrdinalIgnoreCase)) return false;
+            string[] p = key.Split(':');
+            if (p.Length < 3) return false;
+            if (!int.TryParse(p[1], out kindN)) return false;
+            if (!int.TryParse(p[2], out index)) return false;
+            return true;
+        }
+
+        /// <summary>Копия рамки CS:n:0 на шаг (высота + зазор) вниз.</summary>
+        public static void OffsetCsCopy(int index, double h, double gap, ref double cy)
+        {
+            if (index <= 0) return;
+            if (h < 1.0) h = 1.0;
+            if (gap < 0.0) gap = 0.0;
+            cy -= index * (h + gap);
+        }
+
         public static bool IsNorthInsert(SheetSnapEnt e)
         {
             if (e == null) return false;

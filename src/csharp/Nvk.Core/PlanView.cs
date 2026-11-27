@@ -91,6 +91,17 @@ namespace Nvk.Core
             return -xAxisDeg * Math.PI / 180.0;
         }
 
+        /// <summary>
+        /// Поворот видового плана колодцев. Заданный ПСК важнее.
+        /// Иначе ось котлована, створ ложится горизонтально на листе.
+        /// </summary>
+        public static double WellSheetTwistDeg(double planRotDeg, bool hasAxis, double axisDeg)
+        {
+            if (Math.Abs(planRotDeg) > 0.05) return planRotDeg;
+            if (hasAxis) return axisDeg;
+            return planRotDeg;
+        }
+
         /// <summary>Поворот текста/полки выноски: вдоль оси X плана, радианы.</summary>
         public static double LeaderRotRad(double xAxisDeg)
         {
