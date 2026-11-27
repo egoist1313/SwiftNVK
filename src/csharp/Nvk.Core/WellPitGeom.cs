@@ -1914,10 +1914,21 @@ namespace Nvk.Core
         }
 
         /// <summary>
-        /// Прямоугольник траншеи: от оси колодца до бровки (обрезается по бровке).
+        /// Прямоугольник траншеи до бровки. Ближний край — на оси колодца.
         /// </summary>
         public static bool TrenchRect(WellPitInput w, WellPipeSeg p, IList<WellPt> berm,
             double hwL, double hwR, out List<WellPt> rect)
+        {
+            return TrenchRect(w, p, berm, hwL, hwR, 0.0, out rect);
+        }
+
+        /// <summary>
+        /// То же, но ближний край сдвинут назад вдоль трубы на extendBack.
+        /// Так стенка доходит до стенки соседней трубы под 90° и угол
+        /// получается продолжением линий, а не хордой через центр.
+        /// </summary>
+        public static bool TrenchRect(WellPitInput w, WellPipeSeg p, IList<WellPt> berm,
+            double hwL, double hwR, double extendBack, out List<WellPt> rect)
         {
             rect = null;
             WellPt bermL, L0, R0, bermR, C;
@@ -1926,8 +1937,41 @@ namespace Nvk.Core
                 out ux, out uy, out lx, out ly, out cx, out cy, out R, out z0,
                 out bermL, out L0, out R0, out bermR, out C))
                 return false;
+            if (extendBack > 1e-9)
+            {
+                L0 = new WellPt(L0.X - ux * extendBack, L0.Y - uy * extendBack, L0.Z);
+                R0 = new WellPt(R0.X - ux * extendBack, R0.Y - uy * extendBack, R0.Z);
+            }
             rect = new List<WellPt> { bermL, L0, R0, bermR };
             return true;
+        }
+
+        /// <summary>
+        /// На сколько сдвинуть ближний край, чтобы он лёг на стенку другой
+        /// трубы. Берётся большая полуширина труб, чей угол к этой ближе 8°
+        /// к прямому. Вдоль одной линии и косой угол (около 80°) дают 0.
+        /// </summary>
+        public static double ContinueBack(WellPitInput w, WellPipeSeg self,
+            IList<WellPipeSeg> pipes, IList<double> reach)
+        {
+            if (w == null || self == null || pipes == null) return 0.0;
+            double ux, uy;
+            if (!PipeDir(w, self, out ux, out uy)) return 0.0;
+            double gate = Math.Sin(8.0 * Math.PI / 180.0);
+            double best = 0.0;
+            for (int i = 0; i < pipes.Count; i++)
+            {
+                var o = pipes[i];
+                if (o == null || ReferenceEquals(o, self)) continue;
+                double vx, vy;
+                if (!PipeDir(w, o, out vx, out vy)) continue;
+                double dot = Math.Abs(ux * vx + uy * vy);
+                if (dot >= gate) continue;
+                double hw = 0.0;
+                if (reach != null && i < reach.Count) hw = reach[i];
+                if (hw > best) best = hw;
+            }
+            return best;
         }
 
         /// <summary>Прямоугольник траншеи вдоль всей трубы (без обрезки по бровке).</summary>
@@ -1977,14 +2021,23 @@ namespace Nvk.Core
             dx.Add(w.X);
             dy.Add(w.Y);
             dR.Add(Radius(w));
+            var reach = new List<double>(pipes.Count);
+            for (int i = 0; i < pipes.Count; i++)
+            {
+                var p = pipes[i];
+                double l = hwL != null && i < hwL.Count ? hwL[i] : 0.30;
+                double r = hwR != null && i < hwR.Count ? hwR[i] : 0.30;
+                reach.Add(p == null ? 0.0 : Math.Max(l, r));
+            }
             for (int i = 0; i < pipes.Count; i++)
             {
                 var p = pipes[i];
                 if (p == null) continue;
                 double l = hwL != null && i < hwL.Count ? hwL[i] : 0.30;
                 double r = hwR != null && i < hwR.Count ? hwR[i] : 0.30;
+                double back = ContinueBack(w, p, pipes, reach);
                 List<WellPt> rect;
-                if (!TrenchRect(w, p, berm, l, r, out rect)) continue;
+                if (!TrenchRect(w, p, berm, l, r, back, out rect)) continue;
                 rects.Add(rect);
                 z = p.Invert0;
                 if (p.FarR > 0.05)

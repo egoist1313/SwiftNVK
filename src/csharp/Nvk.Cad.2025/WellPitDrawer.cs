@@ -867,7 +867,7 @@ namespace Nvk.Cad
             if (a == null || b == null || a.S == null || b.S == null) return false;
             if (WellPitGeom.PolysOverlap(a.S.Outer, b.S.Outer)) return true;
             if (WellPitGeom.PolysOverlap(a.S.Berm, b.S.Berm)) return true;
-            var scfg = PipeCfg();
+            var scfg = WellPipeCfg();
             if (a.W != null && a.W.Pipes != null && b.W != null && b.W.Pipes != null)
             {
                 var ra = new List<List<WellPt>>();
@@ -885,7 +885,7 @@ namespace Nvk.Cad
         {
             var extra = new List<List<WellPt>>();
             if (grp == null) return extra;
-            var scfg = PipeCfg();
+            var scfg = WellPipeCfg();
             for (int i = 0; i < grp.Count; i++)
             {
                 var w = grp[i] != null ? grp[i].W : null;
@@ -920,14 +920,36 @@ namespace Nvk.Cad
         {
             if (it == null || it.W == null || it.W.Pipes == null || it.S == null) return;
             var berm = it.S.Berm != null && it.S.Berm.Count >= 3 ? it.S.Berm : it.S.Outer;
+            var reach = ReachOf(it.W, scfg);
             for (int i = 0; i < it.W.Pipes.Count; i++)
             {
                 var p = it.W.Pipes[i];
                 if (p == null) continue;
+                double back = WellPitGeom.ContinueBack(it.W, p, it.W.Pipes, reach);
                 List<WellPt> rect;
-                if (WellPitGeom.TrenchRect(it.W, p, berm, scfg.BottomLeft(p.Diam), scfg.BottomRight(p.Diam), out rect))
+                if (WellPitGeom.TrenchRect(it.W, p, berm,
+                    scfg.BottomLeft(p.Diam), scfg.BottomRight(p.Diam), back, out rect))
                     dst.Add(rect);
             }
+        }
+
+        static List<double> ReachOf(WellPitInput w, SectionConfig scfg)
+        {
+            var reach = new List<double>();
+            if (w == null || w.Pipes == null || scfg == null) return reach;
+            for (int i = 0; i < w.Pipes.Count; i++)
+            {
+                var p = w.Pipes[i];
+                if (p == null)
+                {
+                    reach.Add(0.0);
+                    continue;
+                }
+                double l = scfg.BottomLeft(p.Diam);
+                double r = scfg.BottomRight(p.Diam);
+                reach.Add(Math.Max(l, r));
+            }
+            return reach;
         }
 
         static WellPitShape ShapeOfGroup(List<WellItem> grp, WellPitCfg cfg,
@@ -973,13 +995,13 @@ namespace Nvk.Cad
             public double Z;
         }
 
-        static SectionConfig PipeCfg()
+        static SectionConfig WellPipeCfg()
         {
             return new SectionConfig
             {
-                TrenchLeft = Math.Max(0.0, NvkUiState.TrenchLeft),
-                TrenchRight = Math.Max(0.0, NvkUiState.TrenchRight),
-                Joint = ParseJoint(NvkUiState.Joint)
+                TrenchLeft = Math.Max(0.0, NvkUiState.WellTrenchLeft),
+                TrenchRight = Math.Max(0.0, NvkUiState.WellTrenchRight),
+                Joint = ParseJoint(NvkUiState.WellJoint)
             };
         }
 
@@ -987,7 +1009,8 @@ namespace Nvk.Cad
         {
             if (batch == null || w == null || w.Pipes == null) return;
             if (berm == null || berm.Count < 3) return;
-            var scfg = PipeCfg();
+            var scfg = WellPipeCfg();
+            var reach = ReachOf(w, scfg);
             AddDisk(batch, w.X, w.Y, w.Sump, WellPitGeom.Radius(w));
             for (int i = 0; i < w.Pipes.Count; i++)
             {
@@ -995,8 +1018,9 @@ namespace Nvk.Cad
                 if (p == null) continue;
                 double l = scfg.BottomLeft(p.Diam);
                 double r = scfg.BottomRight(p.Diam);
+                double back = WellPitGeom.ContinueBack(w, p, w.Pipes, reach);
                 List<WellPt> rect;
-                if (WellPitGeom.TrenchRect(w, p, berm, l, r, out rect))
+                if (WellPitGeom.TrenchRect(w, p, berm, l, r, back, out rect))
                     batch.Rects.Add(rect);
                 batch.Z = p.Invert0;
                 if (p.FarR > 0.05)

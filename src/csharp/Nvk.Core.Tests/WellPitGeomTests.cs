@@ -1350,6 +1350,84 @@ namespace Nvk.Core.Tests
         }
 
         [Fact]
+        public void RightAngleWallsContinuePastTheWell()
+        {
+            var w = new WellPitInput { X = 0, Y = 0, Diam = 1.0, Sump = 100, AxisX = 1, AxisY = 0 };
+            var berm = new List<WellPt>
+            {
+                new WellPt(-8, -8, 100), new WellPt(8, -8, 100),
+                new WellPt(8, 8, 100), new WellPt(-8, 8, 100)
+            };
+            var east = new WellPipeSeg { X0 = 0, Y0 = 0, X1 = 20, Y1 = 0, Invert0 = 99.5, Diam = 0.3 };
+            var north = new WellPipeSeg { X0 = 0, Y0 = 0, X1 = 0, Y1 = 12, Invert0 = 99.5, Diam = 0.3 };
+            var pipes = new List<WellPipeSeg> { east, north };
+            double hw = 0.40;
+            var reach = new List<double> { hw, hw };
+            Assert.Equal(hw, WellPitGeom.ContinueBack(w, east, pipes, reach), 6);
+            Assert.Equal(hw, WellPitGeom.ContinueBack(w, north, pipes, reach), 6);
+            Assert.Equal(0.0, WellPitGeom.ContinueBack(w, east,
+                new List<WellPipeSeg> { east }, new List<double> { hw }), 6);
+
+            var west = new WellPipeSeg { X0 = 0, Y0 = 0, X1 = -20, Y1 = 0, Invert0 = 99.5, Diam = 0.3 };
+            var opposite = new List<WellPipeSeg> { east, west };
+            Assert.Equal(0.0, WellPitGeom.ContinueBack(w, east, opposite, reach), 6);
+
+            double off = 80.0 * Math.PI / 180.0;
+            var skew = new WellPipeSeg
+            {
+                X0 = 0, Y0 = 0,
+                X1 = Math.Cos(off) * 12, Y1 = Math.Sin(off) * 12,
+                Invert0 = 99.5, Diam = 0.3
+            };
+            var skews = new List<WellPipeSeg> { east, skew };
+            Assert.Equal(0.0, WellPitGeom.ContinueBack(w, east, skews, reach), 6);
+            Assert.Equal(0.0, WellPitGeom.ContinueBack(w, skew, skews, reach), 6);
+
+            List<WellPt> plain;
+            Assert.True(WellPitGeom.TrenchRect(w, east, berm, hw, hw, out plain));
+            Assert.Equal(0.0, (plain[1].X + plain[2].X) * 0.5, 3);
+
+            List<WellPt> a, b;
+            Assert.True(WellPitGeom.TrenchRect(w, east, berm, hw, hw, hw, out a));
+            Assert.True(WellPitGeom.TrenchRect(w, north, berm, hw, hw, hw, out b));
+            Assert.Equal(-hw, (a[1].X + a[2].X) * 0.5, 3);
+            Assert.Equal(0.0, (a[1].Y + a[2].Y) * 0.5, 3);
+            Assert.Equal(Math.Cos(0) * 20, east.X1, 6);
+
+            var red = WellPitGeom.UnionRects(new List<List<WellPt>> { a, b }, 99.5);
+            bool spur = false;
+            bool corner = false;
+            for (int k = 0; k < red.Count; k++)
+            {
+                var pts = red[k].Pts;
+                if (pts == null) continue;
+                int n = pts.Count;
+                for (int i = 0; i < n; i++)
+                {
+                    var p = pts[i];
+                    if (Math.Abs(p.X) < 1.5 && Math.Abs(p.Y) < 1.5
+                        && (Math.Abs(p.X) < 0.05 || Math.Abs(p.Y) < 0.05))
+                        spur = true;
+                    if (Math.Abs(p.X - hw) > 0.02 || Math.Abs(p.Y - hw) > 0.02) continue;
+                    var prev = pts[(i - 1 + n) % n];
+                    var next = pts[(i + 1) % n];
+                    double e1x = p.X - prev.X, e1y = p.Y - prev.Y;
+                    double e2x = next.X - p.X, e2y = next.Y - p.Y;
+                    bool h1 = Math.Abs(e1y) < 0.02 && Math.Abs(e1x) > 0.2;
+                    bool v1 = Math.Abs(e1x) < 0.02 && Math.Abs(e1y) > 0.2;
+                    bool h2 = Math.Abs(e2y) < 0.02 && Math.Abs(e2x) > 0.2;
+                    bool v2 = Math.Abs(e2x) < 0.02 && Math.Abs(e2y) > 0.2;
+                    if ((h1 && v2) || (v1 && h2)) corner = true;
+                }
+            }
+            Assert.False(spur);
+            Assert.True(corner);
+            Assert.True(InsideAny(red, -0.15, 0));
+            Assert.True(InsideAny(red, 0.2, 0.2));
+            Assert.False(InsideAny(red, -1.0, 1.0));
+        }
+
+        [Fact]
         public void SandHatchStopsAtTrenchAndWell()
         {
             var w = new WellPitInput { X = 0, Y = 0, Diam = 1.0, Sump = 100, AxisX = 1, AxisY = 0 };

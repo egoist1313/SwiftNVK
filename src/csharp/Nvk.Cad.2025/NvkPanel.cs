@@ -42,8 +42,8 @@ namespace Nvk.Cad
         readonly CheckBox _useBe, _l1mh;
         readonly Button _btnRoad, _btnEarth, _btnBot, _btnHat, _btnPav, _btnCs;
         readonly ComboBox _cL0, _cL6;
-        readonly TextBox _mhGap, _mhSand, _mhSlope, _mhBed;
-        readonly ComboBox _mhSurf, _mhBf, _mhCorners, _mhScale;
+        readonly TextBox _mhGap, _mhSand, _mhSlope, _mhBed, _mhTrL, _mhTrR;
+        readonly ComboBox _mhSurf, _mhBf, _mhCorners, _mhScale, _mhJoint;
         readonly CheckBox _mhJoin;
         readonly Label _mhFenceLbl;
         readonly ComboBox _mhCsMode, _mhBody, _mhNeckSide, _mhBase, _mhShaft, _mhNeck, _mhSeries;
@@ -89,6 +89,7 @@ namespace Nvk.Cad
             var pL4   = Page(tabs, "L4 Защита");
             var pL5   = Page(tabs, "L5 Засыпка");
             var pMh   = Page(tabs, "Колодцы");
+            var pMhSet = Page(tabs, "Кол. настройки");
 
             _info = new Label
             {
@@ -327,23 +328,37 @@ namespace Nvk.Cad
             pL5.Controls.Add(Head("Строки таблицы"));
             MakeRowConfigBtn(pL5, ProfileKind.Zasypka, () => _defsL5, v => _defsL5 = v);
 
-            pMh.Controls.Add(Head("Котлован колодца"));
+            pMh.Controls.Add(Head("Колодцы"));
+            pMh.Controls.Add(new Label
+            {
+                AutoSize = true,
+                MaximumSize = new Size(240, 0),
+                ForeColor = C_DIM,
+                BackColor = Color.Transparent,
+                Text = "Котлован, ширина траншеи, стык и TIN — вкладка «Кол. настройки»."
+            });
+            pMh.Controls.Add(Head("Наполнение колодца"));
+            pMhSet.Controls.Add(Head("Котлован колодца"));
             _mhInfo = new Label
             {
                 AutoSize = true,
                 MaximumSize = new Size(240, 0),
                 ForeColor = C_DIM,
                 BackColor = Color.Transparent,
-                Text = "Дно — квадрат: радиус + отступ, отстойник − подсыпка. Песок на плане — прямоугольник сторона = диаметр + 2×выступ. Откос — бергштрихи ГОСТ от бровки к подошве, шаг 3 мм на бумаге в выбранном масштабе. Синяя — контур траншеи с вырезанным колодцем (дуга). Красная — сквозная до оси."
+                Text = "Дно — квадрат: радиус + отступ, отстойник − подсыпка. Песок на плане — прямоугольник сторона = диаметр + 2×выступ. Откос — бергштрихи ГОСТ от бровки к подошве, шаг 3 мм на бумаге в выбранном масштабе. Угол 90° — стенки траншей продолжаются до пересечения."
             };
-            pMh.Controls.Add(_mhInfo);
-            _mhGap   = Num(pMh, "Отступ от колодца, м", "0.50");
-            _mhSand  = Num(pMh, "Песок, выступ за колодец, м", "0.20");
-            _mhBed   = Num(pMh, "Подсыпка, м", "0.10");
-            _mhSlope = Num(pMh, "Откос m (0=вертикаль)", "0.20");
-            _mhCorners = Combo(pMh, "Углы бровки", new[] { "Веером", "Прямоугольные" });
-            _mhScale = Combo(pMh, "Масштаб откосов", new[] { "1:100", "1:200", "1:500", "1:1000", "1:2000" });
-            _mhJoin = Chk(pMh, "Соединять дно при наложении бровок", false);
+            pMhSet.Controls.Add(_mhInfo);
+            _mhGap   = Num(pMhSet, "Отступ от колодца, м", "0.50");
+            _mhSand  = Num(pMhSet, "Песок, выступ за колодец, м", "0.20");
+            _mhBed   = Num(pMhSet, "Подсыпка, м", "0.10");
+            _mhSlope = Num(pMhSet, "Откос m (0=вертикаль)", "0.20");
+            _mhCorners = Combo(pMhSet, "Углы бровки", new[] { "Веером", "Прямоугольные" });
+            _mhScale = Combo(pMhSet, "Масштаб откосов", new[] { "1:100", "1:200", "1:500", "1:1000", "1:2000" });
+            _mhJoin = Chk(pMhSet, "Соединять дно при наложении бровок", false);
+            pMhSet.Controls.Add(Head("Траншея колодца"));
+            _mhTrL = Num(pMhSet, "Ширина дна лево, м (0=каталог)", "0");
+            _mhTrR = Num(pMhSet, "Ширина дна право, м (0=каталог)", "0");
+            _mhJoint = Combo(pMhSet, "Стык", new[] { "SOCKET", "WELD", "COUPLING" });
             _mhFenceLbl = new Label
             {
                 AutoSize = true,
@@ -352,12 +367,11 @@ namespace Nvk.Cad
                 BackColor = Color.Transparent,
                 Text = "Ограничение: нет"
             };
-            pMh.Controls.Add(_mhFenceLbl);
-            pMh.Controls.Add(Btn("Полилиния ограничения…", PickMhFence, 240));
-            pMh.Controls.Add(Btn("Сбросить ограничение", ClearMhFence, 240));
-            pMh.Controls.Add(Head("Разрез / сечение"));
-            _mhCsMode = Combo(pMh, "Вывод", new[] { "Сечения", "Разрезы" });
-            pMh.Controls.Add(Head("Наполнение колодца"));
+            pMhSet.Controls.Add(_mhFenceLbl);
+            pMhSet.Controls.Add(Btn("Полилиния ограничения…", PickMhFence, 240));
+            pMhSet.Controls.Add(Btn("Сбросить ограничение", ClearMhFence, 240));
+            pMhSet.Controls.Add(Head("Разрез / сечение"));
+            _mhCsMode = Combo(pMhSet, "Вывод", new[] { "Сечения", "Разрезы" });
             _mhBody = Combo(pMh, "Тип колодца", new[] { "Бетонный", "Пластиковый" });
             _mhBody.SelectedIndexChanged += (s, e) => UpdateMhFillUi();
             _mhCover = Chk(pMh, "Плита перекрытия", true);
@@ -389,10 +403,10 @@ namespace Nvk.Cad
             _mhAutoPlas.CheckedChanged += (s, e) => SyncMhAuto(_mhAutoPlas, _mhAuto);
             pMh.Controls.Add(Btn("Наборы по колодцам…", OpenWellSets, 240));
             pMh.Controls.Add(Btn("Набор выбранным…", OpenWellSetsPicked, 240));
-            pMh.Controls.Add(Head("Поверхности"));
-            _mhSurf = SurfCombo(pMh, "TIN бровки и откосов (пусто = L0)");
-            _mhBf = SurfCombo(pMh, "TIN засыпки (песок и объём)");
-            pMh.Controls.Add(Btn("Обновить список TIN", RefreshSurfaces, 240));
+            pMhSet.Controls.Add(Head("Поверхности"));
+            _mhSurf = SurfCombo(pMhSet, "TIN бровки и откосов (пусто = L0)");
+            _mhBf = SurfCombo(pMhSet, "TIN засыпки (песок и объём)");
+            pMhSet.Controls.Add(Btn("Обновить список TIN", RefreshSurfaces, 240));
             pMh.Controls.Add(Head("Действия"));
             var mhBtns = new FlowLayoutPanel { Width = 244, Height = 80, WrapContents = true, BackColor = Color.Transparent };
             mhBtns.Controls.Add(Btn("Построить", BuildWells, 118, true));
@@ -469,6 +483,9 @@ namespace Nvk.Cad
                 ? NvkUiState.DesignHandle : NvkUiState.WellSurfHandle);
             PickSurf(_mhBf, NvkUiState.WellBfHandle);
             if (_mhGap != null) _mhGap.Text = NvkUiState.WellTrenchGap.ToString("0.###");
+            if (_mhTrL != null) _mhTrL.Text = NvkUiState.WellTrenchLeft.ToString("0.###");
+            if (_mhTrR != null) _mhTrR.Text = NvkUiState.WellTrenchRight.ToString("0.###");
+            Pick(_mhJoint, string.IsNullOrEmpty(NvkUiState.WellJoint) ? "SOCKET" : NvkUiState.WellJoint);
             if (_mhSand != null) _mhSand.Text = NvkUiState.WellSandGap.ToString("0.###");
             if (_mhBed != null) _mhBed.Text = NvkUiState.WellBedding.ToString("0.###");
             if (_mhSlope != null) _mhSlope.Text = NvkUiState.WellSlopeM.ToString("0.###");
@@ -675,6 +692,10 @@ namespace Nvk.Cad
                 NvkUiState.BlackEarthName   = SurfName(_cL6);
             }
             if (_mhGap != null) NvkUiState.WellTrenchGap = Math.Max(0.0, Parse(_mhGap, 0.50));
+            if (_mhTrL != null) NvkUiState.WellTrenchLeft = Math.Max(0.0, Parse(_mhTrL, 0.0));
+            if (_mhTrR != null) NvkUiState.WellTrenchRight = Math.Max(0.0, Parse(_mhTrR, 0.0));
+            if (_mhJoint != null && _mhJoint.SelectedItem != null)
+                NvkUiState.WellJoint = _mhJoint.SelectedItem.ToString();
             if (_mhSand != null) NvkUiState.WellSandGap = Math.Max(0.0, Parse(_mhSand, 0.20));
             if (_mhBed != null) NvkUiState.WellBedding = Math.Max(0.0, Parse(_mhBed, 0.10));
             if (_mhSlope != null) NvkUiState.WellSlopeM = Math.Max(0.0, Parse(_mhSlope, 0.20));

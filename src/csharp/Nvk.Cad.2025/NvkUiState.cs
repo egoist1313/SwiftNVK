@@ -171,6 +171,10 @@ namespace Nvk.Cad
         /// <summary>TIN потолка обратной засыпки. Пусто — объём не считаем, штриховка до бровки.</summary>
         public static string WellBfHandle = "";
         public static string WellBfName = "";
+        /// <summary>Ширина дна траншеи колодца. 0 = половина каталога. Трубы сюда не смотрят.</summary>
+        public static double WellTrenchLeft = 0.0;
+        public static double WellTrenchRight = 0.0;
+        public static string WellJoint = "SOCKET";
         public static double? OshOverride = null;
         public static bool HasPush;
         /// <summary>true — текущие statics пришли из NOD этого чертежа, не из профиля сеанса.</summary>
@@ -521,6 +525,9 @@ namespace Nvk.Cad
             Pair(rb, "MH_SURF_N", WellSurfName ?? "");
             Pair(rb, "MH_BF_H", WellBfHandle ?? "");
             Pair(rb, "MH_BF_N", WellBfName ?? "");
+            Pair(rb, "MH_TR_L", F(WellTrenchLeft, 3));
+            Pair(rb, "MH_TR_R", F(WellTrenchRight, 3));
+            Pair(rb, "MH_JOINT", WellJoint ?? "SOCKET");
             WriteStyles(rb);
             return rb;
         }
@@ -791,6 +798,9 @@ namespace Nvk.Cad
             WellSurfName = "";
             WellBfHandle = "";
             WellBfName = "";
+            WellTrenchLeft = 0.0;
+            WellTrenchRight = 0.0;
+            WellJoint = "SOCKET";
             OshOverride = null;
             NvkSession.L1 = L1Style.Default();
             NvkSession.L2 = SheetStyle.Pesok();
@@ -1001,6 +1011,9 @@ namespace Nvk.Cad
                 case "MH_SURF_N": WellSurfName = v ?? ""; break;
                 case "MH_BF_H": WellBfHandle = v ?? ""; break;
                 case "MH_BF_N": WellBfName = v ?? ""; break;
+                case "MH_TR_L": WellTrenchLeft = D(v, WellTrenchLeft); break;
+                case "MH_TR_R": WellTrenchRight = D(v, WellTrenchRight); break;
+                case "MH_JOINT": if (v.Length > 0) WellJoint = v; break;
             }
         }
 
