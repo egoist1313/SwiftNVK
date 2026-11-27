@@ -101,6 +101,7 @@ namespace Nvk.Cad
     static class NvkSheets
     {
         const string TitleLayer = "NVK-SHEET";
+        static bool _forcePlan;
 
         static readonly ProfileKind[] Kinds =
         {
@@ -189,14 +190,25 @@ namespace Nvk.Cad
 
         public static string Build(Document doc)
         {
+            return Build(doc, false);
+        }
+
+        /// <summary>
+        /// forcePlan — схема колодцев: окно плана берётся со слоёв NVK-MH-*,
+        /// даже если этап «План» труб выключен.
+        /// </summary>
+        public static string Build(Document doc, bool forcePlan)
+        {
             if (doc == null) return "[НВК] ЛИСТЫ: нет документа";
             var db = doc.Database;
             var lm = LayoutManager.Current;
+            _forcePlan = forcePlan;
             NvkLog.Write("[НВК] ЛИСТЫ старт (вкладки не переключаем)");
 
             using (var tr = db.TransactionManager.StartTransaction())
             {
                 RefineWins(db, tr);
+                if (forcePlan) TakeWellPlan(db, tr);
                 tr.Commit();
             }
             NvkLog.Write("[НВК] ЛИСТЫ окна модели собраны");
@@ -225,7 +237,7 @@ namespace Nvk.Cad
                     bool hasCoord = NvkUiState.DoVol && NvkSession.CoordWin != null && NvkSession.CoordWin.Valid;
                     bool hasSamp = NvkUiState.DoVol && kind != ProfileKind.Truba
                         && NvkSession.SampWin != null && NvkSession.SampWin.Valid;
-                    bool hasPlan = NvkUiState.DoPlan
+                    bool hasPlan = (NvkUiState.DoPlan || forcePlan)
                         && NvkSession.PlanWin != null && NvkSession.PlanWin.Valid;
                     if (!hasEp && !hasCs && !hasVol && !hasCoord && !hasSamp && !hasPlan)
                     {
@@ -252,6 +264,7 @@ namespace Nvk.Cad
             }
             finally
             {
+                _forcePlan = false;
                 NvkQuiet.Pop(quiet);
             }
 
@@ -359,6 +372,32 @@ namespace Nvk.Cad
                     return true;
             }
             return false;
+        }
+
+        static readonly string[] WellPlanLayers =
+        {
+            "NVK-MH-PIT", "NVK-MH-SAND", "NVK-MH-BERM", "NVK-MH-SLOPE",
+            "NVK-MH-PIPE-C", "NVK-MH-PIPE-R",
+            "NVK-MH-HATCH-TR", "NVK-MH-HATCH-WELL", "NVK-MH-HATCH-BF",
+            "NVK-MH-TXT"
+        };
+
+        /// <summary>План колодцев отдельно от NVK-PLAN труб.</summary>
+        static void TakeWellPlan(Database db, Transaction tr)
+        {
+            var win = new SheetWin();
+            for (int i = 0; i < WellPlanLayers.Length; i++)
+            {
+                double x0, y0, x1, y1;
+                if (TryLayerExtents(db, tr, WellPlanLayers[i], out x0, out y0, out x1, out y1))
+                    win.Union(x0, y0, x1, y1);
+            }
+            if (!win.Valid) return;
+            NvkSession.PlanWin = win;
+            NvkLog.Write("[НВК] PLAN колодцы L=" + win.MinX.ToString("0.0")
+                + " R=" + win.MaxX.ToString("0.0")
+                + " B=" + win.MinY.ToString("0.0")
+                + " T=" + win.MaxY.ToString("0.0"));
         }
 
         static void RefineWins(Database db, Transaction tr)
@@ -617,7 +656,7 @@ namespace Nvk.Cad
             if (NvkUiState.DoVol && NvkSession.VolWins != null)
                 NvkSession.VolWins.TryGetValue(kind, out vol);
             SheetWin plan = null;
-            if (NvkUiState.DoPlan)
+            if (NvkUiState.DoPlan || _forcePlan)
                 plan = NvkSession.PlanWin;
 
             var have = new Dictionary<string, ObjectId>(StringComparer.OrdinalIgnoreCase);
@@ -1499,6 +1538,7 @@ namespace Nvk.Cad
         {
             if (vp == null || tr == null) return;
             var on = PlanView.SplitLayers(NvkUiState.PlanVpOnFor(kind));
+            bool customPlan = on != null && on.Count > 0;
             bool freezeSamp = kind == ProfileKind.Truba;
             try
             {
@@ -1513,6 +1553,13 @@ namespace Nvk.Cad
                     if (string.Equals(rec.Name, NvkLayers.VpLayer, StringComparison.OrdinalIgnoreCase))
                     {
                         thaw.Add(id);
+                        continue;
+                    }
+                    if (!customPlan
+                        && rec.Name.StartsWith("NVK-MH-", StringComparison.OrdinalIgnoreCase))
+                    {
+                        if (WellCutStage.PlanLayerOn(kind, rec.Name)) thaw.Add(id);
+                        else if (!rec.IsOff && !rec.IsFrozen) freeze.Add(id);
                         continue;
                     }
                     if (PlanView.IsOn(rec.Name, on, freezeSamp)) thaw.Add(id);

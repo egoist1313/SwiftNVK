@@ -203,6 +203,14 @@ namespace Nvk.Cad
                     tr.AddNewlyCreatedDBObject(br, true);
                     NvkTag.Stamp(tr, br);
                     DrawDims(ms, tr, it.Geom, WellCutStage.KindOf(stage), scale, m, m, ins.X, ins.Y);
+                    double oshCs = TrenchGeom.Osh(it.Geom.Elev);
+                    double tblHcs = cut ? 0.0
+                        : CsAnnot.TableHeight(it.Geom, WellCutStage.KindOf(stage), hw, m, m, tbl, null);
+                    double x0 = ins.X - hw * scale - labW - 2.0 * th;
+                    double x1 = ins.X + hw * scale + 5.0 * th;
+                    double y0 = ins.Y - tblHcs - 2.0 * th;
+                    double y1 = ins.Y + (it.Geom.Elev.Surface - oshCs + 0.5) * scale + 6.0 * th;
+                    NvkSession.AddCsCell(WellCutStage.SheetOf(stage), i, x0, y0, x1, y1);
                     nIns++;
                 }
             }

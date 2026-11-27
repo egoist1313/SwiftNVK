@@ -108,6 +108,57 @@ namespace Nvk.Core
             return ProfileKind.Pesok;
         }
 
+        /// <summary>
+        /// Вкладка листа для этапа: 1 разработка, 2 песок, 3 колодец,
+        /// 4 заделка труб, 5 обратная засыпка. Графика сечения по-прежнему KindOf.
+        /// </summary>
+        public static ProfileKind SheetOf(int stage)
+        {
+            switch (stage)
+            {
+                case 1: return ProfileKind.Razrabotka;
+                case 2: return ProfileKind.Pesok;
+                case 3: return ProfileKind.Truba;
+                case 4: return ProfileKind.Zashita;
+                default: return ProfileKind.Zasypka;
+            }
+        }
+
+        /// <summary>
+        /// Слои плана колодца на вкладке, если свой список слоёв не задан.
+        /// </summary>
+        public static bool PlanLayerOn(ProfileKind kind, string layer)
+        {
+            if (string.IsNullOrEmpty(layer)) return false;
+            switch (kind)
+            {
+                case ProfileKind.Razrabotka:
+                    return Mh(layer, "NVK-MH-PIT", "NVK-MH-SLOPE", "NVK-MH-BERM",
+                        "NVK-MH-PIPE-C", "NVK-MH-PIPE-R", "NVK-MH-HATCH-TR", "NVK-MH-TXT");
+                case ProfileKind.Pesok:
+                    return Mh(layer, "NVK-MH-SAND", "NVK-MH-PIT", "NVK-MH-TXT");
+                case ProfileKind.Truba:
+                    return Mh(layer, "NVK-MH-HATCH-WELL", "NVK-MH-PIPE-C", "NVK-MH-PIPE-R",
+                        "NVK-MH-PIT", "NVK-MH-TXT");
+                case ProfileKind.Zashita:
+                    return Mh(layer, "NVK-MH-PIPE-C", "NVK-MH-PIPE-R", "NVK-MH-HATCH-TR",
+                        "NVK-MH-HATCH-WELL", "NVK-MH-TXT");
+                default:
+                    return Mh(layer, "NVK-MH-BERM", "NVK-MH-HATCH-BF", "NVK-MH-PIPE-C",
+                        "NVK-MH-PIPE-R", "NVK-MH-TXT");
+            }
+        }
+
+        static bool Mh(string layer, params string[] names)
+        {
+            for (int i = 0; i < names.Length; i++)
+            {
+                if (string.Equals(layer, names[i], StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+            return false;
+        }
+
         public static bool ShowsWell(int stage) { return stage >= 3; }
         public static bool ShowsPipes(int stage) { return stage >= 4; }
         public static bool ShowsBackfill(int stage) { return stage >= 5; }

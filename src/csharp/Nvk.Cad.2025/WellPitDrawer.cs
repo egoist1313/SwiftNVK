@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Windows.Forms;
+using Autodesk.AutoCAD.ApplicationServices;
 using Autodesk.AutoCAD.Colors;
 using Autodesk.AutoCAD.DatabaseServices;
 using Autodesk.AutoCAD.EditorInput;
@@ -96,6 +97,7 @@ namespace Nvk.Cad
                     return;
                 }
             }
+            NvkSession.ClearSheetWins();
             try
             {
                 using (doc.LockDocument())
@@ -228,17 +230,18 @@ namespace Nvk.Cad
                 NvkLog.Write("[НВК] колодцы: " + ex.Message);
                 return;
             }
-            if (csItems.Count > 0 && !keepRot && !AskCsPoint(ed))
+            bool drawCs = csItems.Count > 0;
+            if (drawCs && !keepRot && !AskCsPoint(ed))
             {
                 ed.WriteMessage("\n[НВК] план колодцев " + nOk + " шт. Сечения отменены.");
-                return;
+                drawCs = false;
             }
-            if (csItems.Count > 0 && keepRot && !NvkSession.MhCsInsHas && !AskCsPoint(ed))
+            if (drawCs && keepRot && !NvkSession.MhCsInsHas && !AskCsPoint(ed))
             {
                 ed.WriteMessage("\n[НВК] план обновлён. Сечения отменены.");
-                return;
+                drawCs = false;
             }
-            if (csItems.Count > 0)
+            if (drawCs)
             {
                 try
                 {
@@ -266,6 +269,24 @@ namespace Nvk.Cad
                 + "  TIN=" + surf
                 + "  откос m=" + cfg.SlopeM.ToString("0.###"));
             NvkPalette.SetStatus("Колодцы: " + nOk + " шт.");
+            if (nOk > 0 && NvkUiState.DoSheets)
+                BuildWellSheets(doc, ed);
+        }
+
+        static void BuildWellSheets(Document doc, Editor ed)
+        {
+            try
+            {
+                string msg = NvkSheets.Build(doc, true);
+                NvkLog.Write(msg);
+                ed.WriteMessage("\n" + msg);
+                NvkPipeline.StageCodes();
+            }
+            catch (Exc ex)
+            {
+                ed.WriteMessage("\n[НВК] ЛИСТЫ: " + ex.Message);
+                NvkLog.Write("[НВК] ЛИСТЫ FAIL " + ex.Message);
+            }
         }
 
         public static void Clean()
