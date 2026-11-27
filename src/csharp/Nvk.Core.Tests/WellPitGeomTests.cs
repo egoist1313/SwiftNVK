@@ -1273,5 +1273,108 @@ namespace Nvk.Core.Tests
             double dx = a.X - b.X, dy = a.Y - b.Y;
             return Math.Sqrt(dx * dx + dy * dy);
         }
+
+        [Fact]
+        public void NearRightAngleBranchSnapsToSquareCorner()
+        {
+            double a1 = 186.4 * Math.PI / 180.0;
+            double a2 = 96.6 * Math.PI / 180.0;
+            var w = new WellPitInput
+            {
+                X = 0, Y = 0, Diam = 1.0, Sump = 100,
+                AxisX = Math.Cos(a1), AxisY = Math.Sin(a1)
+            };
+            var berm = new List<WellPt>
+            {
+                new WellPt(-8, -8, 100), new WellPt(8, -8, 100),
+                new WellPt(8, 8, 100), new WellPt(-8, 8, 100)
+            };
+            var pipes = new List<WellPipeSeg>
+            {
+                new WellPipeSeg { X0 = 0, Y0 = 0, X1 = Math.Cos(a1) * 20, Y1 = Math.Sin(a1) * 20, Invert0 = 99.5, Diam = 0.315, FarR = 0.5 },
+                new WellPipeSeg { X0 = 0, Y0 = 0, X1 = Math.Cos(a2) * 12, Y1 = Math.Sin(a2) * 12, Invert0 = 99.5, Diam = 0.315, FarR = 0.5 }
+            };
+            double hw = TrenchWidth.For(0.315, JointType.Socket) * 0.5;
+            var hws = new List<double> { hw, hw };
+            List<WellPt> side;
+            Assert.True(WellPitGeom.TrenchRect(w, pipes[1], berm, hw, hw, out side));
+            double vx = side[0].X - side[1].X, vy = side[0].Y - side[1].Y;
+            double vl = Math.Sqrt(vx * vx + vy * vy);
+            double along = (vx * w.AxisX + vy * w.AxisY) / vl;
+            Assert.True(Math.Abs(along) < 1e-6, along.ToString("0.0000"));
+            Assert.Equal(Math.Cos(a2) * 12, pipes[1].X1, 6);
+            var blue = WellPitGeom.UnionTrenches(w, berm, pipes, hws, hws);
+            double best = 180;
+            int hits = 0;
+            for (int k = 0; k < blue.Count; k++)
+            {
+                var pts = blue[k].Pts;
+                int n = pts.Count;
+                int nSeg = blue[k].Closed ? n : n - 1;
+                for (int i = 1; i < nSeg; i++)
+                {
+                    var p = pts[i];
+                    var a = pts[i - 1];
+                    var c = pts[(i + 1) % n];
+                    double v1x = p.X - a.X, v1y = p.Y - a.Y;
+                    double v2x = c.X - p.X, v2y = c.Y - p.Y;
+                    double l1 = Math.Sqrt(v1x * v1x + v1y * v1y);
+                    double l2 = Math.Sqrt(v2x * v2x + v2y * v2y);
+                    if (l1 < 2 || l2 < 2) continue;
+                    double d = Math.Sqrt(p.X * p.X + p.Y * p.Y);
+                    if (d < 0.55 || d > 2.2) continue;
+                    double cos = (v1x * v2x + v1y * v2y) / (l1 * l2);
+                    if (cos > 1) cos = 1;
+                    if (cos < -1) cos = -1;
+                    double ang = Math.Acos(cos) * 180.0 / Math.PI;
+                    if (ang < best) best = ang;
+                    hits++;
+                }
+            }
+            Assert.True(hits >= 1);
+            Assert.True(Math.Abs(best - 90.0) < 0.15, best.ToString("0.00"));
+
+            double off = a1 + 80.0 * Math.PI / 180.0;
+            var skew = new WellPipeSeg
+            {
+                X0 = 0, Y0 = 0,
+                X1 = Math.Cos(off) * 12, Y1 = Math.Sin(off) * 12,
+                Invert0 = 99.5, Diam = 0.315
+            };
+            List<WellPt> skewRect;
+            Assert.True(WellPitGeom.TrenchRect(w, skew, berm, hw, hw, out skewRect));
+            double sx = skewRect[0].X - skewRect[1].X, sy = skewRect[0].Y - skewRect[1].Y;
+            double sl = Math.Sqrt(sx * sx + sy * sy);
+            double sdot = Math.Abs((sx * w.AxisX + sy * w.AxisY) / sl);
+            Assert.True(sdot > 0.1, sdot.ToString("0.000"));
+        }
+
+        [Fact]
+        public void SandHatchStopsAtTrenchAndWell()
+        {
+            var w = new WellPitInput { X = 0, Y = 0, Diam = 1.0, Sump = 100, AxisX = 1, AxisY = 0 };
+            var berm = SquareBerm(5);
+            var pipe = new WellPipeSeg { X0 = 0, Y0 = 0, X1 = 20, Y1 = 0, Invert0 = 99.5, Diam = 0.3, FarR = 0.5 };
+            List<WellPt> rect;
+            Assert.True(WellPitGeom.TrenchRect(w, pipe, berm, 0.30, 0.30, out rect));
+            var rects = new List<List<WellPt>> { rect };
+            var blue = WellPitGeom.UnionTrenchesAll(rects, new[] { 0.0 }, new[] { 0.0 }, new[] { 0.5 }, 99.5, false);
+            Assert.Contains(blue, l => l.Closed && l.Pts.Count >= 4);
+            var holes = WellPitGeom.SandHoles(blue, new[] { 0.0 }, new[] { 0.0 }, new[] { 0.5 }, 99.5);
+            Assert.True(InsideAny(holes, 0, 0));
+            Assert.True(InsideAny(holes, 2, 0));
+            Assert.False(InsideAny(holes, 3, 3));
+        }
+
+        static bool InsideAny(List<PolyLoop> loops, double x, double y)
+        {
+            if (loops == null) return false;
+            for (int i = 0; i < loops.Count; i++)
+            {
+                if (loops[i] == null || loops[i].Pts == null) continue;
+                if (WellPitGeom.PointInPoly(loops[i].Pts, x, y)) return true;
+            }
+            return false;
+        }
     }
 }

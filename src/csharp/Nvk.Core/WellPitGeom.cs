@@ -111,6 +111,13 @@ namespace Nvk.Core
         public bool HasInner;
     }
 
+    /// <summary>Контур штриховки: наружная петля и внутренние дырки.</summary>
+    public sealed class HatchLoopSet
+    {
+        public List<WellPt> Outer;
+        public List<List<WellPt>> Holes = new List<List<WellPt>>();
+    }
+
     /// <summary>
     /// Котлован колодца в метрах.
     /// Дно — квадрат с отступом на отметке отстойника (это и есть дно котлована).
@@ -1175,6 +1182,47 @@ namespace Nvk.Core
             return Math.Abs(SignedArea(p));
         }
 
+        public static List<HatchLoopSet> GroupHatchLoops(IList<PolyLoop> loops)
+        {
+            var groups = new List<HatchLoopSet>();
+            if (loops == null) return groups;
+            var polys = new List<List<WellPt>>();
+            for (int i = 0; i < loops.Count; i++)
+            {
+                if (loops[i] == null || loops[i].Pts == null || loops[i].Pts.Count < 3) continue;
+                polys.Add(loops[i].Pts);
+            }
+            var isHole = new bool[polys.Count];
+            for (int i = 0; i < polys.Count; i++)
+            {
+                double xi, yi;
+                if (!PolyCentroid(polys[i], out xi, out yi)) continue;
+                double ai = PolyArea(polys[i]);
+                for (int j = 0; j < polys.Count; j++)
+                {
+                    if (i == j) continue;
+                    if (PolyArea(polys[j]) <= ai + 1e-6) continue;
+                    if (!PointInPoly(polys[j], xi, yi)) continue;
+                    isHole[i] = true;
+                    break;
+                }
+            }
+            for (int i = 0; i < polys.Count; i++)
+            {
+                if (isHole[i]) continue;
+                var g = new HatchLoopSet { Outer = polys[i] };
+                double xi, yi;
+                for (int j = 0; j < polys.Count; j++)
+                {
+                    if (i == j || !isHole[j]) continue;
+                    if (!PolyCentroid(polys[j], out xi, out yi)) continue;
+                    if (PointInPoly(polys[i], xi, yi)) g.Holes.Add(polys[j]);
+                }
+                groups.Add(g);
+            }
+            return groups;
+        }
+
         public static double FloorArea(WellPitShape s)
         {
             if (s == null) return 0.0;
@@ -1755,13 +1803,78 @@ namespace Nvk.Core
             IList<List<WellPt>> rects,
             IList<double> wx, IList<double> wy, IList<double> wR, double z)
         {
-            return PolyUnion.UnionMinusDisks(rects, wx, wy, wR, z, true);
+            return UnionTrenchesAll(rects, wx, wy, wR, z, true);
+        }
+
+        public static List<PolyLoop> UnionTrenchesAll(
+            IList<List<WellPt>> rects,
+            IList<double> wx, IList<double> wy, IList<double> wR, double z, bool dropClose)
+        {
+            return PolyUnion.UnionMinusDisks(rects, wx, wy, wR, z, dropClose);
         }
 
         /// <summary>Объединение прямоугольников без выреза колодца (красная линия).</summary>
         public static List<PolyLoop> UnionRects(IList<List<WellPt>> rects, double z)
         {
-            return PolyUnion.UnionMinusDisks(rects, null, null, null, z, true);
+            return UnionRects(rects, z, true);
+        }
+
+        public static List<PolyLoop> UnionRects(IList<List<WellPt>> rects, double z, bool dropClose)
+        {
+            return PolyUnion.UnionMinusDisks(rects, null, null, null, z, dropClose);
+        }
+
+        /// <summary>
+        /// Дырки обратной засыпки: синий контур траншеи вместе с диском колодца.
+        /// Песок идёт от бровки до синей линии и до стенки, без островка в круге.
+        /// </summary>
+        public static List<PolyLoop> SandHoles(
+            IList<PolyLoop> blue,
+            IList<double> wx, IList<double> wy, IList<double> wR, double z)
+        {
+            var subjects = new List<List<WellPt>>();
+            var groups = GroupHatchLoops(blue);
+            if (groups.Count > 0)
+            {
+                for (int i = 0; i < groups.Count; i++)
+                {
+                    var o = groups[i] != null ? groups[i].Outer : null;
+                    if (o != null && o.Count >= 3) subjects.Add(o);
+                }
+            }
+            else if (blue != null)
+            {
+                for (int i = 0; i < blue.Count; i++)
+                {
+                    if (blue[i] == null || blue[i].Pts == null || blue[i].Pts.Count < 3) continue;
+                    subjects.Add(blue[i].Pts);
+                }
+            }
+            if (wx != null)
+            {
+                for (int i = 0; i < wx.Count; i++)
+                {
+                    double r = wR != null && i < wR.Count ? wR[i] : 0.0;
+                    double y = wy != null && i < wy.Count ? wy[i] : 0.0;
+                    var disk = DiskPoly(wx[i], y, r, z);
+                    if (disk != null) subjects.Add(disk);
+                }
+            }
+            if (subjects.Count == 0) return new List<PolyLoop>();
+            return PolyUnion.UnionMinusDisks(subjects, null, null, null, z, false);
+        }
+
+        public static List<WellPt> DiskPoly(double cx, double cy, double r, double z)
+        {
+            if (r < 1e-6) return null;
+            const int n = 36;
+            var pts = new List<WellPt>(n);
+            for (int i = 0; i < n; i++)
+            {
+                double a = 2.0 * Math.PI * i / n;
+                pts.Add(new WellPt(cx + r * Math.Cos(a), cy + r * Math.Sin(a), z));
+            }
+            return pts;
         }
 
         public static List<PolyLoop> UnionPolygons(IList<List<WellPt>> polys, double z)
@@ -2321,17 +2434,16 @@ namespace Nvk.Core
             return lower;
         }
 
-        static bool PipeStrip(WellPitInput w, WellPipeSeg p, double hwL, double hwR,
-            out double ux, out double uy, out double lx, out double ly,
-            out double cx, out double cy, out double R, out double z0,
-            out WellPt L0, out WellPt R0, out WellPt farL, out WellPt farR,
-            out WellPt C, out WellPt far)
+        /// <summary>
+        /// Направление от колодца к дальней точке. Если угол к оси створа
+        /// ближе 2° к прямому, берётся точный перпендикуляр оси: стенки
+        /// траншеи параллельны подошве. Дальняя точка не сдвигается.
+        /// </summary>
+        static bool PipeDir(WellPitInput w, WellPipeSeg p, out double ux, out double uy)
         {
-            ux = uy = lx = ly = cx = cy = R = z0 = 0.0;
-            L0 = R0 = farL = farR = C = far = new WellPt();
+            ux = 1.0;
+            uy = 0.0;
             if (w == null || p == null) return false;
-            if (hwL < 0.05) hwL = 0.05;
-            if (hwR < 0.05) hwR = 0.05;
             double dx = p.X1 - w.X, dy = p.Y1 - w.Y;
             double len = Math.Sqrt(dx * dx + dy * dy);
             if (len < 1e-6)
@@ -2343,6 +2455,36 @@ namespace Nvk.Core
             if (len < 1e-6) return false;
             ux = dx / len;
             uy = dy / len;
+            double ax = w.AxisX, ay = w.AxisY;
+            double al = Math.Sqrt(ax * ax + ay * ay);
+            if (al < 1e-9) return true;
+            ax /= al;
+            ay /= al;
+            double dot = ux * ax + uy * ay;
+            if (Math.Abs(dot) > Math.Sin(2.0 * Math.PI / 180.0)) return true;
+            double px = -ay, py = ax;
+            if (ux * px + uy * py < 0.0)
+            {
+                px = -px;
+                py = -py;
+            }
+            ux = px;
+            uy = py;
+            return true;
+        }
+
+        static bool PipeStrip(WellPitInput w, WellPipeSeg p, double hwL, double hwR,
+            out double ux, out double uy, out double lx, out double ly,
+            out double cx, out double cy, out double R, out double z0,
+            out WellPt L0, out WellPt R0, out WellPt farL, out WellPt farR,
+            out WellPt C, out WellPt far)
+        {
+            ux = uy = lx = ly = cx = cy = R = z0 = 0.0;
+            L0 = R0 = farL = farR = C = far = new WellPt();
+            if (w == null || p == null) return false;
+            if (hwL < 0.05) hwL = 0.05;
+            if (hwR < 0.05) hwR = 0.05;
+            if (!PipeDir(w, p, out ux, out uy)) return false;
             lx = -uy;
             ly = ux;
             cx = w.X;
@@ -2369,17 +2511,7 @@ namespace Nvk.Core
             if (w == null || p == null || berm == null || berm.Count < 3) return false;
             if (hwL < 0.05) hwL = 0.05;
             if (hwR < 0.05) hwR = 0.05;
-            double dx = p.X1 - w.X, dy = p.Y1 - w.Y;
-            double len = Math.Sqrt(dx * dx + dy * dy);
-            if (len < 1e-6)
-            {
-                dx = p.X1 - p.X0;
-                dy = p.Y1 - p.Y0;
-                len = Math.Sqrt(dx * dx + dy * dy);
-            }
-            if (len < 1e-6) return false;
-            ux = dx / len;
-            uy = dy / len;
+            if (!PipeDir(w, p, out ux, out uy)) return false;
             lx = -uy;
             ly = ux;
             cx = w.X;
