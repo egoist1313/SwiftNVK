@@ -1465,12 +1465,35 @@ namespace Nvk.Core.Tests
             Assert.True(InOuterNotHole(pack.Cut, 2, 0));
             Assert.False(InHole(pack.Cut, 2, 0));
             Assert.True(InOuterNotHole(pack.Fill, 3, 3));
-            Assert.True(InHole(pack.Fill, 2, 0));
-            Assert.True(InHole(pack.Fill, 0, 0));
-            Assert.True(InHole(pack.Fill, -0.2, 0.2));
-            double hx = MaxXOfHole(pack.Fill, 2, 0);
-            Assert.True(hx < 7.98);
-            Assert.True(hx > 7.90);
+            Assert.False(InOuterNotHole(pack.Fill, 2, 0));
+            Assert.False(InHole(pack.Fill, 2, 0));
+            Assert.False(InOuterNotHole(pack.Fill, 0, 0));
+            Assert.False(InOuterNotHole(pack.Fill, 0, 0.45));
+            Assert.True(InOuterNotHole(pack.Fill, 2, 0.55));
+        }
+
+        [Fact]
+        public void BackfillNotchHoldsAtLargeCoordinates()
+        {
+            const double ox = 2338919.0;
+            var berm = new List<WellPt>
+            {
+                new WellPt(ox - 8, -8, 0), new WellPt(ox + 8, -8, 0),
+                new WellPt(ox + 8, 8, 0), new WellPt(ox - 8, 8, 0)
+            };
+            var trench = new List<WellPt>
+            {
+                new WellPt(ox, -0.4, 0), new WellPt(ox + 8, -0.4, 0),
+                new WellPt(ox + 8, 0.4, 0), new WellPt(ox, 0.4, 0)
+            };
+            var pack = WellPitGeom.PlanHatches(
+                new List<List<WellPt>> { trench },
+                new[] { ox }, new[] { 0.0 }, new[] { 0.5 },
+                new List<List<WellPt>> { berm }, 100.0);
+            Assert.True(InOuterNotHole(pack.Fill, ox + 7.5, 7.5));
+            Assert.False(InOuterNotHole(pack.Fill, ox + 2, 0));
+            Assert.False(InOuterNotHole(pack.Fill, ox, 0.45));
+            Assert.True(InOuterNotHole(pack.Fill, ox + 2, 0.55));
         }
 
         [Fact]

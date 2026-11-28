@@ -5,14 +5,29 @@ using System.Text;
 
 namespace Nvk.Core
 {
+    /// <summary>Площади и средние высоты одного колодца для трёх листов.</summary>
+    public sealed class WellSlice
+    {
+        public double SBerm;
+        public double SFloor;
+        public double HExc;
+        public double SandTop;
+        public double SandBot;
+        public double HSand;
+        public double BfTop;
+        public double BfBot;
+        public double HBf;
+    }
+
     /// <summary>
-    /// Площади альбома колодца. Штриховка листа — тот контур, чья площадь
-    /// стоит в формуле этого листа.
-    /// Песок — прямоугольник подушки. Объём = его площадь × толщина.
-    /// Разработка — призма котлована (Sбровки + Sподошвы) / 2 × H.
-    /// Траншея труб из призмы вычитается: её объём уже на листах трубы.
-    /// Засыпка — призма котлована минус песок. Подушка закрывает круг колодца,
-    /// второй раз его не вычитаем.
+    /// Площади альбома колодца. Три горизонтали: бровка котлована,
+    /// поверхность песка, подошва.
+    /// Разработка — бровка и подошва минус траншея (колодец остаётся в выемке).
+    /// Песок — поверхность песка и подошва минус колодец.
+    /// Засыпка — бровка и поверхность песка минус траншея и минус часть
+    /// колодца, которая шире траншеи.
+    /// Объём каждого листа — (S1+S2)/2×Hср по уже вычтенным площадям.
+    /// Штриховка песка на плане — прямоугольник подушки, его контур не режется.
     /// </summary>
     public static class WellAlbum
     {
@@ -73,57 +88,55 @@ namespace Nvk.Core
             return Math.Round(v, 2).ToString("0.00", Ru);
         }
 
-        public static string SandFormula(IList<double> areas, double thick)
+        public static string SandFormula(IList<double> tops, IList<double> bots, IList<double> hs)
         {
-            double h = Math.Round(thick, 2);
-            if (h < 0.0) h = 0.0;
-            var parts = new StringBuilder();
-            double sum = 0.0;
-            int n = areas == null ? 0 : areas.Count;
-            for (int i = 0; i < n; i++)
-            {
-                double a = Math.Round(areas[i], 2);
-                if (a < 0.0) a = 0.0;
-                double v = Math.Round(SandVolume(a, h), 2);
-                sum += v;
-                if (parts.Length > 0) parts.Append("+");
-                parts.Append(Num(a)).Append("×").Append(Num(h));
-            }
-            sum = Math.Round(sum, 2);
-            return "Объем песчаного основания: S×h=" + parts + "=" + Num(sum) + " м3";
+            return PrismText("Объем песчаного основания: (Sпов+Sпод)/2×Hср=", tops, bots, hs);
         }
 
-        public static string ExcavationFormula(
-            IList<double> sBerm, IList<double> sFloor,
-            IList<double> hLeft, IList<double> hRight, IList<double> trenchArea)
+        public static string ExcavationFormula(IList<double> sBerm, IList<double> sFloor, IList<double> h)
+        {
+            return PrismText("Объем разработки котлована: (Sбр+Sпод)/2×Hср=", sBerm, sFloor, h);
+        }
+
+        public static string BackfillFormula(IList<double> tops, IList<double> bots, IList<double> hs)
+        {
+            return PrismText("Объем обратной засыпки: (Sбр+Sпес)/2×Hср=", tops, bots, hs);
+        }
+
+        /// <summary>(S1+S2)/2×H по уже округлённым до 0,01 операндам.</summary>
+        public static double RoundedPrism(double s1, double s2, double h)
+        {
+            double a = Math.Round(s1, 2);
+            double b = Math.Round(s2, 2);
+            double c = Math.Round(h, 2);
+            if (a < 0.0) a = 0.0;
+            if (b < 0.0) b = 0.0;
+            if (c < 0.0) c = 0.0;
+            return Math.Round((a + b) * 0.5 * c, 2);
+        }
+
+        static string PrismText(string head, IList<double> a, IList<double> b, IList<double> h)
         {
             var parts = new StringBuilder();
             double sum = 0.0;
-            int n = sBerm == null ? 0 : sBerm.Count;
+            int n = a == null ? 0 : a.Count;
             for (int i = 0; i < n; i++)
             {
-                double sb = i < sBerm.Count ? sBerm[i] : 0.0;
-                double sf = sFloor != null && i < sFloor.Count ? sFloor[i] : 0.0;
-                double hl = hLeft != null && i < hLeft.Count ? hLeft[i] : 0.0;
-                double hr = hRight != null && i < hRight.Count ? hRight[i] : 0.0;
-                double tr = trenchArea != null && i < trenchArea.Count ? trenchArea[i] : 0.0;
-                double v = Math.Round(ExcavationVolume(sb, sf, hl, hr, tr), 2);
+                double x = Math.Round(a[i], 2);
+                double y = b != null && i < b.Count ? Math.Round(b[i], 2) : 0.0;
+                double z = h != null && i < h.Count ? Math.Round(h[i], 2) : 0.0;
+                if (x < 0.0) x = 0.0;
+                if (y < 0.0) y = 0.0;
+                if (z < 0.0) z = 0.0;
+                double v = Math.Round((x + y) * 0.5 * z, 2);
                 sum += v;
                 if (parts.Length > 0) parts.Append("+");
-                parts.Append(Num(v));
+                parts.Append("(").Append(Num(x)).Append("+").Append(Num(y))
+                    .Append(")/2×").Append(Num(z));
             }
             sum = Math.Round(sum, 2);
-            return "Объем разработки котлована: (Sбр+Sпод)/2×Hср−Sтр×Hср="
-                + parts + "=" + Num(sum) + " м3";
-        }
-
-        public static string BackfillFormula(double excavation, double sand)
-        {
-            double e = Math.Round(excavation, 2);
-            double s = Math.Round(sand, 2);
-            double v = Math.Round(BackfillVolume(e, s), 2);
-            return "Объем обратной засыпки: Vразработки−Vоснования="
-                + Num(e) + "−" + Num(s) + "=" + Num(v) + " м3";
+            if (parts.Length == 0) parts.Append("0,00");
+            return head + parts + "=" + Num(sum) + " м3";
         }
 
         public static double RoundedExcavation(
@@ -262,6 +275,152 @@ namespace Nvk.Core
                 }
             }
             return area;
+        }
+
+        /// <summary>Площадь outer минус куски cuts, которые в него попали. Без двойного счёта.</summary>
+        public static double NetArea(IList<WellPt> outer, IList<List<WellPt>> cuts, double step)
+        {
+            if (outer == null || outer.Count < 3) return 0.0;
+            double full = WellPitGeom.PolyArea(outer);
+            if (cuts == null || cuts.Count == 0) return full;
+            double cut = AreaInside(outer, cuts, step);
+            double net = full - cut;
+            return net > 0.0 ? net : 0.0;
+        }
+
+        /// <summary>
+        /// Среднее sample по клеткам outer, которые не попали в avoid.
+        /// NaN, если таких клеток нет.
+        /// </summary>
+        public static double MeanOutside(IList<WellPt> outer, IList<List<WellPt>> avoid,
+            Func<double, double, double> sample, double step)
+        {
+            if (outer == null || outer.Count < 3 || sample == null) return double.NaN;
+            if (step < 0.05) step = 0.05;
+            double minX = 1e99, minY = 1e99, maxX = -1e99, maxY = -1e99;
+            for (int i = 0; i < outer.Count; i++)
+            {
+                if (outer[i].X < minX) minX = outer[i].X;
+                if (outer[i].Y < minY) minY = outer[i].Y;
+                if (outer[i].X > maxX) maxX = outer[i].X;
+                if (outer[i].Y > maxY) maxY = outer[i].Y;
+            }
+            double sum = 0.0;
+            int n = 0;
+            for (double x = minX + step * 0.5; x < maxX; x += step)
+            {
+                for (double y = minY + step * 0.5; y < maxY; y += step)
+                {
+                    if (!WellPitGeom.PointInPoly(outer, x, y)) continue;
+                    if (InAny(avoid, x, y)) continue;
+                    double v = sample(x, y);
+                    if (double.IsNaN(v) || double.IsInfinity(v)) continue;
+                    sum += v;
+                    n++;
+                }
+            }
+            if (n <= 0) return double.NaN;
+            return sum / n;
+        }
+
+        /// <summary>
+        /// Три пары площадей и Hср. Траншея вычитается из разработки и засыпки.
+        /// Колодец вычитается из песка и засыпки. Из разработки колодец не вычитается.
+        /// </summary>
+        public static WellSlice Measure(
+            IList<WellPt> berm, IList<WellPt> floor, IList<WellPt> cap,
+            IList<List<WellPt>> trenches, IList<WellPt> disk,
+            Func<double, double, double> ground, Func<double, double, double> sandZ,
+            double floorZ, double bedding, double step)
+        {
+            var s = new WellSlice();
+            if (bedding < 0.0) bedding = 0.0;
+            var trenchCuts = Live(trenches);
+            var diskCuts = new List<List<WellPt>>();
+            if (disk != null && disk.Count >= 3)
+                diskCuts.Add(new List<WellPt>(disk));
+            var both = new List<List<WellPt>>();
+            for (int i = 0; i < trenchCuts.Count; i++) both.Add(trenchCuts[i]);
+            for (int i = 0; i < diskCuts.Count; i++) both.Add(diskCuts[i]);
+            s.SBerm = NetArea(berm, trenchCuts, step);
+            s.SFloor = NetArea(floor, trenchCuts, step);
+            s.SandTop = NetArea(cap, diskCuts, step);
+            s.SandBot = NetArea(floor, diskCuts, step);
+            s.BfTop = NetArea(berm, both, step);
+            s.BfBot = NetArea(cap, both, step);
+            s.HExc = MeanOutside(floor, trenchCuts, delegate(double x, double y)
+            {
+                return GroundH(ground, x, y, floorZ);
+            }, step);
+            if (double.IsNaN(s.HExc))
+            {
+                s.HExc = MeanOutside(berm, trenchCuts, delegate(double x, double y)
+                {
+                    return GroundH(ground, x, y, floorZ);
+                }, step);
+            }
+            if (double.IsNaN(s.HExc) || s.HExc < 0.0) s.HExc = 0.0;
+            s.HSand = MeanOutside(floor, diskCuts, delegate(double x, double y)
+            {
+                return SandH(sandZ, x, y, floorZ, bedding);
+            }, step);
+            if (double.IsNaN(s.HSand)) s.HSand = bedding;
+            if (s.HSand < 0.0) s.HSand = 0.0;
+            s.HBf = MeanOutside(berm, both, delegate(double x, double y)
+            {
+                return BackH(ground, sandZ, x, y, floorZ, bedding);
+            }, step);
+            if (double.IsNaN(s.HBf) || s.HBf < 0.0) s.HBf = 0.0;
+            return s;
+        }
+
+        static List<List<WellPt>> Live(IList<List<WellPt>> src)
+        {
+            var o = new List<List<WellPt>>();
+            if (src == null) return o;
+            for (int i = 0; i < src.Count; i++)
+            {
+                if (src[i] != null && src[i].Count >= 3) o.Add(src[i]);
+            }
+            return o;
+        }
+
+        static double GroundH(Func<double, double, double> ground, double x, double y, double floorZ)
+        {
+            if (ground == null) return double.NaN;
+            double g = ground(x, y);
+            if (double.IsNaN(g) || g < -500.0 || g > 10000.0) return double.NaN;
+            double h = g - floorZ;
+            return h > 0.0 ? h : 0.0;
+        }
+
+        static double SandH(Func<double, double, double> sandZ, double x, double y,
+            double floorZ, double bedding)
+        {
+            double z = floorZ + bedding;
+            if (sandZ != null)
+            {
+                double c = sandZ(x, y);
+                if (!double.IsNaN(c) && c > -500.0 && c < 10000.0) z = c;
+            }
+            double h = z - floorZ;
+            return h > 0.0 ? h : 0.0;
+        }
+
+        static double BackH(Func<double, double, double> ground, Func<double, double, double> sandZ,
+            double x, double y, double floorZ, double bedding)
+        {
+            if (ground == null) return double.NaN;
+            double g = ground(x, y);
+            if (double.IsNaN(g) || g < -500.0 || g > 10000.0) return double.NaN;
+            double z = floorZ + bedding;
+            if (sandZ != null)
+            {
+                double c = sandZ(x, y);
+                if (!double.IsNaN(c) && c > -500.0 && c < 10000.0) z = c;
+            }
+            double h = g - z;
+            return h > 0.0 ? h : 0.0;
         }
 
         public static double ExcavationVolume(double sBerm, double sFloor, double hLeft, double hRight,

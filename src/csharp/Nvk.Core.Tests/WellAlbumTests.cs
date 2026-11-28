@@ -113,18 +113,53 @@ namespace Nvk.Core.Tests
         public void PrintedFormulaMatchesTheAreas()
         {
             Assert.Equal(4.84, WellAlbum.SandAreaFact(4.0, 2.0, 2.2), 6);
-            string sand = WellAlbum.SandFormula(new[] { 2.0 }, 0.50);
+            string sand = WellAlbum.SandFormula(new[] { 2.0 }, new[] { 1.0 }, new[] { 0.50 });
             Assert.Contains("2,00", sand);
-            Assert.Contains("0,50", sand);
             Assert.Contains("1,00", sand);
-            string pit = WellAlbum.ExcavationFormula(
-                new[] { 10.0 }, new[] { 4.0 }, new[] { 2.0 }, new[] { 2.0 }, new[] { 1.0 });
-            Assert.Contains("12,00", pit);
-            string back = WellAlbum.BackfillFormula(12.0, 0.20);
-            Assert.Contains("12,00", back);
-            Assert.Contains("0,20", back);
-            Assert.Contains("11,80", back);
+            Assert.Contains("0,50", sand);
+            Assert.Contains("0,75", sand);
+            Assert.Contains("Объем песчаного основания", sand);
+            string pit = WellAlbum.ExcavationFormula(new[] { 6.0 }, new[] { 2.0 }, new[] { 2.0 });
+            Assert.Contains("(6,00+2,00)/2×2,00", pit);
+            Assert.Contains("8,00", pit);
+            string back = WellAlbum.BackfillFormula(new[] { 5.0 }, new[] { 3.0 }, new[] { 1.0 });
+            Assert.Contains("(5,00+3,00)/2×1,00", back);
+            Assert.Contains("4,00", back);
+            Assert.Contains("Объем обратной засыпки", back);
             Assert.Contains("∅1000", WellAlbum.PlasticLine(4, 1.0));
+        }
+
+        [Fact]
+        public void SliceAreasDropTrenchFromPitAndWellFromSand()
+        {
+            var berm = Square(-4, 4);
+            var floor = Square(-2, 2);
+            var cap = Square(-3, 3);
+            var trench = new List<List<WellPt>>
+            {
+                new List<WellPt>
+                {
+                    new WellPt(-4, -0.25, 0), new WellPt(4, -0.25, 0),
+                    new WellPt(4, 0.25, 0), new WellPt(-4, 0.25, 0)
+                }
+            };
+            var disk = WellPitGeom.DiskPoly(0, 0, 0.5, 0);
+            var m = WellAlbum.Measure(
+                berm, floor, cap, trench, disk,
+                delegate(double x, double y) { return 103.0; },
+                delegate(double x, double y) { return 100.2; },
+                100.0, 0.10, 0.05);
+            Assert.InRange(m.SBerm, 59.4, 60.6);
+            Assert.InRange(m.SFloor, 13.6, 14.4);
+            Assert.InRange(m.HExc, 2.95, 3.05);
+            double well = System.Math.PI * 0.25;
+            Assert.InRange(m.SandTop, 36.0 - well - 0.35, 36.0 - well + 0.35);
+            Assert.InRange(m.SandBot, 16.0 - well - 0.35, 16.0 - well + 0.35);
+            Assert.InRange(m.HSand, 0.18, 0.22);
+            Assert.True(m.BfTop < m.SBerm - 0.05);
+            Assert.True(m.BfBot < m.SandTop - 2.0);
+            Assert.InRange(m.HBf, 2.7, 2.9);
+            Assert.Equal(4.0, WellAlbum.RoundedPrism(5.0, 3.0, 1.0), 6);
         }
 
         static List<WellPt> Square(double a, double b)

@@ -28,10 +28,26 @@ namespace Nvk.Core
                 new[] { cx }, new[] { cy }, new[] { R }, z, dropClose);
         }
 
+        /// <summary>keep минус cut. Общее ребро с границей становится вырезом контура.</summary>
+        public static List<PolyLoop> Difference(
+            IList<List<WellPt>> keep, IList<List<WellPt>> cut, double z)
+        {
+            return UnionCore(keep, null, null, null, cut, z, false);
+        }
+
         /// <param name="dropClose">Выкинуть замыкающее ребро каждого входа.</param>
         public static List<PolyLoop> UnionMinusDisks(
             IList<List<WellPt>> rects,
             IList<double> wx, IList<double> wy, IList<double> wR,
+            double z, bool dropClose)
+        {
+            return UnionCore(rects, wx, wy, wR, null, z, dropClose);
+        }
+
+        static List<PolyLoop> UnionCore(
+            IList<List<WellPt>> rects,
+            IList<double> wx, IList<double> wy, IList<double> wR,
+            IList<List<WellPt>> cuts,
             double z, bool dropClose)
         {
             var loops = new List<PolyLoop>();
@@ -60,31 +76,42 @@ namespace Nvk.Core
                     if (well != null && well.Count >= 3) wells.Add(well);
                 }
             }
+            var cutPolys = new List<List<WellPt>>();
+            if (cuts != null)
+            {
+                for (int i = 0; i < cuts.Count; i++)
+                {
+                    if (cuts[i] != null && cuts[i].Count >= 3)
+                        cutPolys.Add(cuts[i]);
+                }
+            }
             var raw = new List<Raw>();
             for (int i = 0; i < subjects.Count; i++)
                 AddClosed(raw, subjects[i]);
             for (int i = 0; i < wells.Count; i++)
                 AddClosed(raw, wells[i]);
+            for (int i = 0; i < cutPolys.Count; i++)
+                AddClosed(raw, cutPolys[i]);
 
             var weld = new Weld();
-            var cuts = new List<double>[raw.Count];
+            var splits = new List<double>[raw.Count];
             for (int i = 0; i < raw.Count; i++)
             {
-                cuts[i] = new List<double>();
-                cuts[i].Add(0.0);
-                cuts[i].Add(1.0);
+                splits[i] = new List<double>();
+                splits[i].Add(0.0);
+                splits[i].Add(1.0);
             }
             for (int i = 0; i < raw.Count; i++)
             {
                 for (int j = i + 1; j < raw.Count; j++)
-                    CutPair(raw[i], raw[j], cuts[i], cuts[j]);
+                    CutPair(raw[i], raw[j], splits[i], splits[j]);
             }
 
             var frags = new List<Frag>();
             var seen = new HashSet<long>();
             for (int i = 0; i < raw.Count; i++)
             {
-                var ts = UniqueT(cuts[i], raw[i].Len());
+                var ts = UniqueT(splits[i], raw[i].Len());
                 for (int k = 0; k < ts.Count - 1; k++)
                 {
                     double t0 = ts[k], t1 = ts[k + 1];
@@ -115,8 +142,8 @@ namespace Nvk.Core
                 double len = Math.Sqrt(dx * dx + dy * dy);
                 if (len < 1e-9) continue;
                 double nx = -dy / len, ny = dx / len;
-                bool inL = InUnion(mx + nx * Off, my + ny * Off, subjects, wells);
-                bool inR = InUnion(mx - nx * Off, my - ny * Off, subjects, wells);
+                bool inL = InUnion(mx + nx * Off, my + ny * Off, subjects, wells, cutPolys);
+                bool inR = InUnion(mx - nx * Off, my - ny * Off, subjects, wells, cutPolys);
                 if (inL == inR) continue;
                 keep.Add(f);
             }
@@ -148,12 +175,18 @@ namespace Nvk.Core
             }
         }
 
-        static bool InUnion(double x, double y, List<List<WellPt>> subjects, List<List<WellPt>> wells)
+        static bool InUnion(double x, double y, List<List<WellPt>> subjects,
+            List<List<WellPt>> wells, List<List<WellPt>> cuts)
         {
             if (wells != null)
             {
                 for (int i = 0; i < wells.Count; i++)
                     if (WellPitGeom.PointInPoly(wells[i], x, y)) return false;
+            }
+            if (cuts != null)
+            {
+                for (int i = 0; i < cuts.Count; i++)
+                    if (cuts[i] != null && WellPitGeom.PointInPoly(cuts[i], x, y)) return false;
             }
             for (int i = 0; i < subjects.Count; i++)
                 if (WellPitGeom.PointInPoly(subjects[i], x, y)) return true;

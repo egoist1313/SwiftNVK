@@ -324,6 +324,85 @@ namespace Nvk.Core
             return Rect(w.X, w.Y, w.Sump, ax, ay, px, py, h, h);
         }
 
+        /// <summary>
+        /// Контур котлована на отметке поверхности песка.
+        /// Без второй TIN это горизонталь на толщину подсыпки над подошвой.
+        /// </summary>
+        public static List<WellPt> SandCapRing(WellPitShape s,
+            Func<double, double, double> cap, double bedding)
+        {
+            if (s == null || s.SlopeRays == null || s.SlopeRays.Count < 3)
+                return null;
+            if (bedding < 0.0) bedding = 0.0;
+            var ring = new List<WellPt>();
+            for (int i = 0; i < s.SlopeRays.Count; i++)
+            {
+                var ray = s.SlopeRays[i];
+                if (ray == null || ray.Length < 2) continue;
+                WellPt hit;
+                if (!CapOnRay(ray[0], ray[1], cap, bedding, out hit)) continue;
+                if (ring.Count > 0)
+                {
+                    var p = ring[ring.Count - 1];
+                    double dx = p.X - hit.X, dy = p.Y - hit.Y;
+                    if (dx * dx + dy * dy < 1e-4) continue;
+                }
+                ring.Add(hit);
+            }
+            if (ring.Count >= 2)
+            {
+                var a = ring[0];
+                var b = ring[ring.Count - 1];
+                double dx = a.X - b.X, dy = a.Y - b.Y;
+                if (dx * dx + dy * dy < 1e-4) ring.RemoveAt(ring.Count - 1);
+            }
+            return ring.Count >= 3 ? ring : null;
+        }
+
+        static bool CapOnRay(WellPt a, WellPt b, Func<double, double, double> cap,
+            double bedding, out WellPt hit)
+        {
+            hit = a;
+            double dx = b.X - a.X, dy = b.Y - a.Y, dz = b.Z - a.Z;
+            if (cap == null)
+            {
+                double z = a.Z + bedding;
+                double t = Math.Abs(dz) < 1e-6 ? 0.0 : (z - a.Z) / dz;
+                if (t < 0.0) t = 0.0;
+                if (t > 1.0) t = 1.0;
+                hit = new WellPt(a.X + dx * t, a.Y + dy * t, a.Z + dz * t);
+                return true;
+            }
+            double F(double t)
+            {
+                double x = a.X + dx * t, y = a.Y + dy * t, z = a.Z + dz * t;
+                double c = cap(x, y);
+                if (double.IsNaN(c)) c = a.Z + bedding;
+                return z - c;
+            }
+            double lo = 0.0, hi = 1.0;
+            double flo = F(0.0), fhi = F(1.0);
+            if (flo >= -1e-4)
+            {
+                hit = a;
+                return true;
+            }
+            if (fhi <= 1e-4)
+            {
+                hit = b;
+                return true;
+            }
+            for (int k = 0; k < 18; k++)
+            {
+                double mid = 0.5 * (lo + hi);
+                if (F(mid) < 0.0) lo = mid;
+                else hi = mid;
+            }
+            double u = 0.5 * (lo + hi);
+            hit = new WellPt(a.X + dx * u, a.Y + dy * u, a.Z + dz * u);
+            return true;
+        }
+
         /// <summary>Полудлина дна вдоль оси = полусторона квадрата.</summary>
         public static double AlongHalf(WellPitInput w, WellPitCfg c)
         {
@@ -2143,10 +2222,11 @@ namespace Nvk.Core
 
         /// <summary>
         /// Замкнутые штриховки плана. Прямоугольники траншеи берутся уже
-        /// с продолжением угла (batch.Rects). Дырка, которая лежит на внешнем
-        /// контуре, уводится внутрь на 3 см: иначе AutoCAD не считает заливку.
-        /// Срез колодца за стенкой траншеи в разработку не входит, в засыпке
-        /// он остаётся дыркой диска.
+        /// с продолжением угла (batch.Rects).
+        /// Разработка — траншея целиком. Заделка — та же траншея, диск дырка
+        /// (если дырка касается контура, она уводится внутрь на 3 см).
+        /// Обратная засыпка — бровка минус траншея и минус колодец, включая
+        /// часть диска, которая шире траншеи.
         /// </summary>
         public static PlanHatchPack PlanHatches(
             IList<List<WellPt>> rects,
@@ -2154,7 +2234,6 @@ namespace Nvk.Core
             IList<List<WellPt>> berms, double z)
         {
             var pack = new PlanHatchPack();
-            if (rects == null || rects.Count == 0) return pack;
             var disks = new List<List<WellPt>>();
             var dx = new List<double>();
             var dy = new List<double>();
@@ -2192,31 +2271,74 @@ namespace Nvk.Core
                 }
                 pack.Cut.Add(new HatchLoopSet { Outer = cutOuter, Holes = cutHoles });
             }
-            if (berms == null) return pack;
+            pack.Fill = BackfillHatches(berms, rects, wx, wy, wR, z);
+            return pack;
+        }
+
+        /// <summary>
+        /// Бровка минус траншея и минус диск. Общий край становится вырезом
+        /// контура, а не отдельной дыркой. Пустой результат — бровка целиком.
+        /// </summary>
+        public static List<HatchLoopSet> BackfillHatches(
+            IList<List<WellPt>> berms,
+            IList<List<WellPt>> rects,
+            IList<double> wx, IList<double> wy, IList<double> wR,
+            double z)
+        {
+            var fill = new List<HatchLoopSet>();
+            if (berms == null) return fill;
+            var cuts = new List<List<WellPt>>();
+            if (rects != null)
+            {
+                for (int i = 0; i < rects.Count; i++)
+                {
+                    if (rects[i] != null && rects[i].Count >= 3)
+                        cuts.Add(rects[i]);
+                }
+            }
+            if (wx != null)
+            {
+                for (int i = 0; i < wx.Count; i++)
+                {
+                    double r = wR != null && i < wR.Count ? wR[i] : 0.0;
+                    double y = wy != null && i < wy.Count ? wy[i] : 0.0;
+                    var disk = DiskPoly(wx[i], y, r, z);
+                    if (disk != null) cuts.Add(disk);
+                }
+            }
             for (int b = 0; b < berms.Count; b++)
             {
                 var outer = CopyRing(berms[b]);
                 if (outer == null) continue;
-                ForceWinding(outer, true);
-                var holes = new List<List<WellPt>>();
-                for (int i = 0; i < pack.Solid.Count; i++)
+                if (cuts.Count == 0)
                 {
-                    var trench = pack.Solid[i].Outer;
-                    double cx, cy;
-                    if (!PolyCentroid(trench, out cx, out cy)) continue;
-                    if (!PointInPoly(outer, cx, cy)) continue;
-                    var hole = HoleAgainst(trench, outer);
-                    if (hole != null) holes.Add(hole);
+                    ForceWinding(outer, true);
+                    fill.Add(new HatchLoopSet { Outer = outer });
+                    continue;
                 }
-                for (int d = 0; d < disks.Count; d++)
+                var diff = PolyUnion.Difference(
+                    new List<List<WellPt>> { outer }, cuts, z);
+                var groups = GroupHatchLoops(diff);
+                if (groups.Count == 0)
                 {
-                    if (!DiskHits(outer, dx[d], dy[d], dr[d])) continue;
-                    var hole = HoleAgainst(disks[d], outer);
-                    if (hole != null) holes.Add(hole);
+                    ForceWinding(outer, true);
+                    fill.Add(new HatchLoopSet { Outer = outer });
+                    continue;
                 }
-                pack.Fill.Add(new HatchLoopSet { Outer = outer, Holes = holes });
+                for (int g = 0; g < groups.Count; g++)
+                {
+                    var set = groups[g];
+                    if (set == null || set.Outer == null) continue;
+                    ForceWinding(set.Outer, true);
+                    if (set.Holes != null)
+                    {
+                        for (int h = 0; h < set.Holes.Count; h++)
+                            ForceWinding(set.Holes[h], false);
+                    }
+                    fill.Add(set);
+                }
             }
-            return pack;
+            return fill;
         }
 
         static bool DiskHits(IList<WellPt> outer, double x, double y, double r)

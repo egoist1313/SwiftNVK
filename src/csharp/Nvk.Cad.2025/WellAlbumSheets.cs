@@ -21,6 +21,7 @@ namespace Nvk.Cad
         public double Rim, BottomZ, Height, Diam, OuterR;
         public double SandW, SandArea, Thick;
         public double SBerm, SFloor, TrenchArea, FloorW;
+        public double HExc, SandTop, SandBot, HSand, BfTop, BfBot, HBf;
         public double BermL, BermR;
         public List<WellPt> Sand;
         public List<WellPt> Floor;
@@ -326,6 +327,13 @@ namespace Nvk.Cad
                 f.SandBot = WellAlbum.Fact(r.BottomZ, ampZ, seed, 12);
                 f.SBerm = r.SBerm;
                 f.SFloor = r.SFloor;
+                f.HExc = r.HExc;
+                f.SandTopA = r.SandTop;
+                f.SandBotA = r.SandBot;
+                f.HSand = r.HSand;
+                f.BfTop = r.BfTop;
+                f.BfBot = r.BfBot;
+                f.HBf = r.HBf;
                 f.FloorW0 = r.FloorW;
                 f.FloorW = WellAlbum.Fact(r.FloorW, ampS, seed, 3);
                 f.BermL = WellAlbum.Fact(r.BermL, ampZ, seed, 10);
@@ -342,8 +350,9 @@ namespace Nvk.Cad
                 if (f.Height < 0.0) f.Height = 0.0;
                 f.HalfL = WellAlbum.Fact(r.OuterR, ampS, seed, 4);
                 f.HalfR = WellAlbum.Fact(r.OuterR, ampS, seed, 5);
-                f.Ex = WellAlbum.RoundedExcavation(f.SBerm, f.SFloor, f.DepthL, f.DepthR, f.Trench);
-                f.SandV = WellAlbum.RoundedSand(f.SandArea, f.Thick);
+                f.Ex = WellAlbum.RoundedPrism(r.SBerm, r.SFloor, r.HExc);
+                f.SandV = WellAlbum.RoundedPrism(r.SandTop, r.SandBot, r.HSand);
+                f.BfV = WellAlbum.RoundedPrism(r.BfTop, r.BfBot, r.HBf);
                 int sampleSeed = seed + (sheet == 0 ? 101 : 307);
                 double sx, sy;
                 bool ok = false;
@@ -713,33 +722,34 @@ namespace Nvk.Cad
         static string Volume(int sheet, List<FactWell> facts)
         {
             if (sheet == 2) return "";
-            var areas = new List<double>();
-            var sb = new List<double>();
-            var sf = new List<double>();
-            var hl = new List<double>();
-            var hr = new List<double>();
-            var tr = new List<double>();
-            double sand = 0.0;
-            double ex = 0.0;
-            double thick = 0.10;
+            var a = new List<double>();
+            var b = new List<double>();
+            var h = new List<double>();
             for (int i = 0; i < facts.Count; i++)
             {
                 var f = facts[i];
-                areas.Add(f.SandArea);
-                thick = f.Thick;
-                sand += f.SandV;
-                ex += f.Ex;
-                sb.Add(f.SBerm);
-                sf.Add(f.SFloor);
-                hl.Add(f.DepthL);
-                hr.Add(f.DepthR);
-                tr.Add(f.Trench);
+                if (sheet == 0)
+                {
+                    a.Add(f.SandTopA);
+                    b.Add(f.SandBotA);
+                    h.Add(f.HSand);
+                }
+                else if (sheet == 1)
+                {
+                    a.Add(f.SBerm);
+                    b.Add(f.SFloor);
+                    h.Add(f.HExc);
+                }
+                else
+                {
+                    a.Add(f.BfTop);
+                    b.Add(f.BfBot);
+                    h.Add(f.HBf);
+                }
             }
-            sand = Math.Round(sand, 2);
-            ex = Math.Round(ex, 2);
-            if (sheet == 0) return WellAlbum.SandFormula(areas, thick);
-            if (sheet == 1) return WellAlbum.ExcavationFormula(sb, sf, hl, hr, tr);
-            return WellAlbum.BackfillFormula(ex, sand);
+            if (sheet == 0) return WellAlbum.SandFormula(a, b, h);
+            if (sheet == 1) return WellAlbum.ExcavationFormula(a, b, h);
+            return WellAlbum.BackfillFormula(a, b, h);
         }
 
         static string Catalog(List<FactWell> facts, CultureInfo ru)
@@ -971,7 +981,8 @@ namespace Nvk.Cad
             public string Name;
             public double X, Y, Diam, Thick;
             public double SandW0, SandW, SideL, SideR, SandArea, SandBot, SandV;
-            public double SBerm, SFloor, FloorW0, FloorW;
+            public double SandTopA, SandBotA, HSand, BfTop, BfBot, HBf, BfV;
+            public double SBerm, SFloor, FloorW0, FloorW, HExc;
             public double BermL, BermR, PitBot, DepthL, DepthR, Trench, Ex;
             public double Rim, WellBot, Height, HalfL, HalfR;
             public bool HasSample;
