@@ -229,7 +229,7 @@ namespace Nvk.Cad
             string title = WellCutStage.Title(stage, cut);
             double sandH = it.SandHalf > 1e-6 ? it.SandHalf : 0.0;
             DrawLevel(btr, tr, it.Geom, kind, scale, m, m, stage - 1, 0, 0, hw, false,
-                title, !cut, false, sandH);
+                title, !cut, false, sandH, false);
             double osh = TrenchGeom.Osh(it.Geom.Elev);
             double zSeat = it.Geom.Elev.SandTop;
             var well = it.Well;
@@ -239,8 +239,9 @@ namespace Nvk.Cad
             double wellR = 0.5;
             for (int i = 0; i < parts.Count; i++)
                 if (parts[i].OuterR > wellR) wellR = parts[i].OuterR;
-            if (WellCutStage.ShowsBackfill(stage))
-                DrawWellBackfill(btr, tr, it.Geom, wellR, zSeat, scale, osh, 0, 0, m, sandH);
+            if (stage >= 2)
+                DrawWellFill(btr, tr, it.Geom, wellR, scale, osh, 0, 0, m,
+                    WellCutStage.ShowsBackfill(stage));
             if (WellCutStage.ShowsWell(stage))
                 DrawWellBody(btr, tr, parts, zSeat, scale, osh, 0, 0);
             if (WellCutStage.ShowsPipes(stage))
@@ -318,60 +319,40 @@ namespace Nvk.Cad
             tr.AddNewlyCreatedDBObject(cir, true);
         }
 
-        static void DrawWellBackfill(BlockTableRecord btr, Transaction tr, SectionGeom g,
-            double wellR, double zSeat, double sc, double osh, double ox, double oy, double m, double sandHalf)
+        /// <summary>
+        /// Песок до второй TIN, местный грунт выше. Подсыпку под колодец не рисует.
+        /// Штрих неаннотативный: в блоке разреза аннотативный паттерн не виден.
+        /// </summary>
+        static void DrawWellFill(BlockTableRecord btr, Transaction tr, SectionGeom g,
+            double wellR, double sc, double osh, double ox, double oy, double m, bool soil)
         {
             if (g == null) return;
-            double xTopL = TrenchGeom.XTopLeft(g, m);
-            double xTopR = TrenchGeom.XTopRight(g, m);
-            double bL = TrenchGeom.BottomLeft(g);
-            double bR = TrenchGeom.BottomRight(g);
-            double zBot = g.Elev.TrenchBottom;
             if (wellR < 0.1) wellR = 0.5;
-            double sL = sandHalf > 1e-6 ? sandHalf : TrenchGeom.XAtLeft(g, m, zSeat);
-            double sR = sandHalf > 1e-6 ? sandHalf : TrenchGeom.XAtRight(g, m, zSeat);
-            if (sL > bL) sL = bL;
-            if (sR > bR) sR = bR;
-            var soil = SoilFill();
-            var sand = SandBedding(g);
-            double xHitL, zHitL, xHitR, zHitR;
-            TrenchGeom.BackfillDaylight(g, -bL, zBot, -xTopL, TrenchGeom.SurfZAt(g, -xTopL),
-                out xHitL, out zHitL);
-            TrenchGeom.BackfillDaylight(g, bR, zBot, xTopR, TrenchGeom.SurfZAt(g, xTopR),
-                out xHitR, out zHitR);
-            var left = WellBackfillPoly(xHitL, zHitL,
-                -wellR, TrenchGeom.BackfillZ(g, -wellR), zSeat, -sL, zBot, -bL);
-            if (left != null)
+            var bands = TrenchGeom.WellFillBands(g, m, m, wellR);
+            DrawOneBand(btr, tr, bands.Sand, sc, osh, ox, oy, Aci(2), SandBedding(g));
+            if (soil)
             {
-                var d = ToDraw(left, sc, osh, ox, oy);
-                AddPline(btr, tr, d, Aci(5), true, 0);
-                ApplyHatch(btr, tr, d, soil);
+                var soilFill = SoilFill();
+                DrawOneBand(btr, tr, bands.SoilLeft, sc, osh, ox, oy, Aci(5), soilFill);
+                DrawOneBand(btr, tr, bands.SoilRight, sc, osh, ox, oy, Aci(5), soilFill);
             }
-            var right = WellBackfillPoly(xHitR, zHitR,
-                wellR, TrenchGeom.BackfillZ(g, wellR), zSeat, sR, zBot, bR);
-            if (right != null)
-            {
-                var d = ToDraw(right, sc, osh, ox, oy);
-                AddPline(btr, tr, d, Aci(5), true, 0);
-                ApplyHatch(btr, tr, d, soil);
-            }
-            DrawSandSide(btr, tr, -wellR, -sL, zBot, zSeat, sc, osh, ox, oy, sand);
-            DrawSandSide(btr, tr, wellR, sR, zBot, zSeat, sc, osh, ox, oy, sand);
+            if (g.FillPts == null || g.FillPts.Count < 2) return;
+            double z = TrenchGeom.BackfillZ(g, wellR);
+            if (double.IsNaN(z)) return;
+            double th = NvkSession.Tbl().ForCs().TextH;
+            double px = ox + (wellR + 0.2) * sc;
+            double py = oy + (z - osh) * sc + 0.15 * th;
+            NvkText.Make(btr, tr, LayerTbl, px, py, WellAlbum.Num(z), 0.85 * th,
+                AttachmentPoint.BottomLeft, 0.0, 12.0 * th, false);
         }
 
-        static void DrawSandSide(BlockTableRecord btr, Transaction tr,
-            double xWell, double xSand, double zBot, double zSeat,
-            double sc, double osh, double ox, double oy, FillStyle sand)
+        static void DrawOneBand(BlockTableRecord btr, Transaction tr, List<CsPt> band,
+            double sc, double osh, double ox, double oy, AcadColor color, FillStyle fill)
         {
-            if (Math.Abs(xSand) < Math.Abs(xWell) + 0.02) return;
-            if (zSeat < zBot + 0.02) return;
-            var poly = new[]
-            {
-                P(xWell, zBot), P(xSand, zBot), P(xSand, zSeat), P(xWell, zSeat)
-            };
-            var d = ToDraw(poly, sc, osh, ox, oy);
-            AddPline(btr, tr, d, Aci(2), true, 0);
-            ApplyHatch(btr, tr, d, sand);
+            if (band == null || band.Count < 3) return;
+            var d = ToDraw(band, sc, osh, ox, oy);
+            AddPline(btr, tr, d, color, true, 0);
+            ApplyHatchPlain(btr, tr, d, fill);
         }
 
         static FillStyle SoilFill()
@@ -390,43 +371,6 @@ namespace Nvk.Cad
             var p = HatchOf(ProfileKind.Pesok, g);
             if (p != null && !string.IsNullOrEmpty(p.Pattern)) return p;
             return FillStyle.Rgb("AR-SAND", 0, 0, 255, HatchPat.SandScale);
-        }
-
-        static Point2d[] WellBackfillPoly(double xBerm, double zBerm, double xWell, double zWellSurf,
-            double zSeat, double xSand, double zBot, double xPit)
-        {
-            double bermAbs = Math.Abs(xBerm);
-            double wellAbs = Math.Abs(xWell);
-            double sandAbs = Math.Abs(xSand);
-            double pitAbs = Math.Abs(xPit);
-            if (pitAbs < wellAbs + 0.02) return null;
-            if (bermAbs < wellAbs + 0.02) return null;
-            if (zWellSurf <= zBot + 0.02) return null;
-            var pts = new List<Point2d>();
-            pts.Add(P(xBerm, zBerm));
-            pts.Add(P(xWell, zWellSurf));
-            if (zWellSurf < zSeat - 0.01)
-            {
-                pts.Add(P(xWell, zBot));
-                pts.Add(P(xPit, zBot));
-                return pts.ToArray();
-            }
-            if (sandAbs > wellAbs + 0.02 && sandAbs + 0.02 < pitAbs)
-            {
-                pts.Add(P(xWell, zSeat));
-                pts.Add(P(xSand, zSeat));
-                pts.Add(P(xSand, zBot));
-            }
-            else if (sandAbs + 0.02 >= pitAbs)
-            {
-                pts.Add(P(xWell, zSeat));
-                pts.Add(P(xPit, zSeat));
-                return pts.ToArray();
-            }
-            else
-                pts.Add(P(xWell, zBot));
-            pts.Add(P(xPit, zBot));
-            return pts.ToArray();
         }
 
         static void EraseWellCs(Database db, Transaction tr)
@@ -489,7 +433,7 @@ namespace Nvk.Cad
             DrawLevel(btr, tr, g, kind, sc, mL, mR, idx, ox, oy, hw, withDims, null, true, true);
         }
 
-        static void DrawLevel(BlockTableRecord btr, Transaction tr, SectionGeom g, ProfileKind kind, double sc, double mL, double mR, int idx, double ox, double oy, double hw, bool withDims, string title, bool withTable, bool withPipe, double sandHalf = 0.0)
+        static void DrawLevel(BlockTableRecord btr, Transaction tr, SectionGeom g, ProfileKind kind, double sc, double mL, double mR, int idx, double ox, double oy, double hw, bool withDims, string title, bool withTable, bool withPipe, double sandHalf = 0.0, bool layerHatch = true)
         {
             var e = g.Elev;
             double osh = TrenchGeom.Osh(e);
@@ -540,7 +484,7 @@ namespace Nvk.Cad
                 ApplyHatch(btr, tr, earth, HatchOf(ProfileKind.Razrabotka, g));
             }
 
-            if (level >= 2)
+            if (layerHatch && level >= 2)
             {
                 double sBotL = sandHalf > 1e-6 ? xInvL : bL;
                 double sBotR = sandHalf > 1e-6 ? xInvR : bR;
@@ -585,7 +529,7 @@ namespace Nvk.Cad
                 tr.AddNewlyCreatedDBObject(cir, true);
             }
 
-            if (level >= 5 && e.HasBackfill)
+            if (layerHatch && level >= 5 && e.HasBackfill)
             {
                 var zas = ToDraw(TrenchGeom.BackfillDrawPoly(g, mL, mR), sc, osh, ox, oy);
                 AddPline(btr, tr, zas, Aci(cur), closed: true, lw: 30);
@@ -1058,7 +1002,13 @@ namespace Nvk.Cad
         static void ApplyHatch(BlockTableRecord btr, Transaction tr, Point2d[] pts, FillStyle fill)
         {
             if (fill == null || string.IsNullOrEmpty(fill.Pattern)) return;
-            TryHatch(btr, tr, pts, fill.Pattern, HatchPat.Scale(fill), CadColor.Of(fill));
+            TryHatch(btr, tr, pts, fill.Pattern, HatchPat.Scale(fill), CadColor.Of(fill), true);
+        }
+
+        static void ApplyHatchPlain(BlockTableRecord btr, Transaction tr, Point2d[] pts, FillStyle fill)
+        {
+            if (fill == null || string.IsNullOrEmpty(fill.Pattern)) return;
+            TryHatch(btr, tr, pts, fill.Pattern, HatchPat.Scale(fill), CadColor.Of(fill), false);
         }
 
         static void ApplyHatchHole(BlockTableRecord btr, Transaction tr, Point2d[] pts,
@@ -1118,12 +1068,24 @@ namespace Nvk.Cad
             }
         }
 
-        static void TryHatch(BlockTableRecord btr, Transaction tr, Point2d[] pts, string pat, double patScale, AcadColor color)
+        static void TryHatch(BlockTableRecord btr, Transaction tr, Point2d[] pts, string pat, double patScale, AcadColor color, bool annotative = true)
         {
             if (pts == null || pts.Length < 3) return;
+            if (TryHatchOnce(btr, tr, pts, pat, patScale, color, annotative)) return;
+            if (string.Equals(pat, "ANSI31", StringComparison.OrdinalIgnoreCase)) return;
+            double fallback = patScale < 0.05 ? 1.0 : patScale;
+            TryHatchOnce(btr, tr, pts, "ANSI31", fallback, color, annotative);
+        }
+
+        static bool TryHatchOnce(BlockTableRecord btr, Transaction tr, Point2d[] pts, string pat, double patScale, AcadColor color, bool annotative)
+        {
+            Polyline pl = null;
+            Hatch h = null;
+            bool plIn = false;
+            bool hIn = false;
             try
             {
-                var pl = new Polyline(pts.Length);
+                pl = new Polyline(pts.Length);
                 pl.SetDatabaseDefaults();
                 pl.Layer = LayerIns;
                 pl.Closed = true;
@@ -1132,26 +1094,63 @@ namespace Nvk.Cad
                     pl.AddVertexAt(i, pts[i], 0, 0, 0);
                 btr.AppendEntity(pl);
                 tr.AddNewlyCreatedDBObject(pl, true);
+                plIn = true;
 
-                var h = new Hatch();
+                h = new Hatch();
                 h.SetDatabaseDefaults();
                 h.Layer = LayerIns;
                 h.Color = color;
                 btr.AppendEntity(h);
                 tr.AddNewlyCreatedDBObject(h, true);
-                NvkAnno.HatchStart(h);
-                h.SetHatchPattern(HatchPatternType.PreDefined, pat);
-                h.PatternScale = patScale < 0.001 ? 0.001 : patScale;
-                h.Associative = false;
+                hIn = true;
+                if (patScale < 0.001) patScale = 0.001;
+                if (annotative)
+                {
+                    NvkAnno.HatchStart(h);
+                    h.SetHatchPattern(HatchPatternType.PreDefined, pat);
+                    h.PatternScale = patScale;
+                    h.Associative = false;
+                }
+                else
+                {
+                    try { h.Annotative = AnnotativeStates.False; }
+                    catch (Exc) { }
+                    try { h.SetHatchPattern(HatchPatternType.PreDefined, pat); }
+                    catch (Exc) { h.SetHatchPattern(HatchPatternType.PreDefined, "ANSI31"); }
+                    h.PatternScale = patScale;
+                    h.Associative = true;
+                }
                 var ids = new ObjectIdCollection();
                 ids.Add(pl.ObjectId);
                 h.AppendLoop(HatchLoopTypes.Outermost, ids);
                 h.EvaluateHatch(true);
-                NvkAnno.HatchEnd(h, patScale);
+                if (annotative)
+                    NvkAnno.HatchEnd(h, patScale);
+                else
+                {
+                    try
+                    {
+                        NvkLog.Write("[НВК] штрих разреза " + pat + " площадь " + h.Area.ToString("0.00"));
+                    }
+                    catch (Exc ex)
+                    {
+                        NvkLog.Write("[НВК] штрих разреза " + pat + " площадь недоступна: " + ex.Message);
+                    }
+                }
+                return true;
             }
-            catch (Exc)
+            catch (Exc ex)
             {
-                // нет паттерна DOTS/ANSI31 в чертеже — оставляем контур
+                NvkLog.Write("[НВК] штрих " + pat + " " + ex.Message);
+                if (hIn && h != null)
+                {
+                    try { h.Erase(); } catch (Exc) { }
+                }
+                if (plIn && pl != null)
+                {
+                    try { pl.Erase(); } catch (Exc) { }
+                }
+                return false;
             }
         }
 

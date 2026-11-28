@@ -252,5 +252,50 @@ namespace Nvk.Core.Tests
             Assert.Equal(105.0, z, 6);
             Assert.Equal(105.0, TrenchGeom.BackfillZ(g, 0.0), 6);
         }
+
+        [Fact]
+        public void WellFillBandsStopAtTheCapAndStayEmptyWithoutIt()
+        {
+            var g = new SectionGeom
+            {
+                Elev = new StationElevations(0, 100, 0.2, 0.1, 0, 105, 105, 0),
+                TrenchLeft = 1.0,
+                TrenchRight = 1.0,
+                SurfPts = new List<SurfPt> { new SurfPt(-10, 105), new SurfPt(10, 105) },
+                FillPts = new List<SurfPt> { new SurfPt(-10, 101), new SurfPt(10, 101) }
+            };
+            g.Elev.SetDrawn(100, 100.1, 100.2, 100.4, 100.4, 105);
+            var b = TrenchGeom.WellFillBands(g, 1.0, 0.5);
+            Assert.True(b.Sand.Count >= 4);
+            double sandTop = -1e9;
+            double sandBot = 1e9;
+            for (int i = 0; i < b.Sand.Count; i++)
+            {
+                if (b.Sand[i].Z > sandTop) sandTop = b.Sand[i].Z;
+                if (b.Sand[i].Z < sandBot) sandBot = b.Sand[i].Z;
+            }
+            Assert.InRange(sandTop, 100.8, 101.2);
+            Assert.InRange(sandBot, 99.9, 100.1);
+            Assert.True(b.SoilLeft.Count >= 4);
+            Assert.True(b.SoilRight.Count >= 4);
+            double soilBot = 1e9;
+            double soilTop = -1e9;
+            bool berm = false;
+            for (int i = 0; i < b.SoilLeft.Count; i++)
+            {
+                if (b.SoilLeft[i].Z < soilBot) soilBot = b.SoilLeft[i].Z;
+                if (b.SoilLeft[i].Z > soilTop) soilTop = b.SoilLeft[i].Z;
+                Assert.True(b.SoilLeft[i].X < -0.4);
+                if (b.SoilLeft[i].X < -5.5) berm = true;
+            }
+            Assert.InRange(soilBot, 100.8, 101.2);
+            Assert.True(soilTop > 104.5);
+            Assert.True(berm);
+            g.FillPts = null;
+            b = TrenchGeom.WellFillBands(g, 1.0, 0.5);
+            Assert.Empty(b.Sand);
+            Assert.Empty(b.SoilLeft);
+            Assert.Empty(b.SoilRight);
+        }
     }
 }

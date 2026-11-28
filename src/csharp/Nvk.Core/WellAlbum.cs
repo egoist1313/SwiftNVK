@@ -18,6 +18,11 @@ namespace Nvk.Core
         public double SandTop;
         public double SandBot;
         public double HSand;
+        public double SCapGross;
+        public double SWellFloor;
+        public double SWellCap;
+        public double HSoilSand;
+        public double HSoilBerm;
         public double BfTop;
         public double BfBot;
         public double HBf;
@@ -126,37 +131,36 @@ namespace Nvk.Core
                 + parts + "=" + Num(sum) + " м3";
         }
 
-        /// <summary>Sбровка=полная−траншея=остаток. То же для подошвы. Единицы снизу.</summary>
+        /// <summary>Sбровка=полная−траншея=остатокм2. То же для подошвы. Высота со своей единицей.</summary>
         public static string LeaderRazr(double berm, double trench, double floor, double floorTrench, double h)
         {
-            return MinusLine("Sбровка", berm, trench)
-                + "\\P" + MinusLine("Sподошва", floor, floorTrench)
-                + "\\P" + "Hср=" + Num(h)
-                + "\\P" + "м2, м";
+            return AreaLine("Sбровка", berm, trench)
+                + "\\P" + AreaLine("Sподошва", floor, floorTrench)
+                + "\\P" + HeightLine("Hср", h);
         }
 
-        public static string LeaderSand(double top, double bot, double h)
+        /// <summary>
+        /// Песок засыпки: подошва минус колодец и бровка песка минус колодец.
+        /// На лист песка эта выноска не ставится.
+        /// </summary>
+        public static string LeaderSand(double floor, double wellFloor, double cap, double wellCap, double h)
         {
-            return "Sпов=" + Num(top)
-                + "\\P" + "Sпод=" + Num(bot)
-                + "\\P" + "Hср=" + Num(h)
-                + "\\P" + "м2, м";
+            return AreaLine("Sоснования", floor, wellFloor)
+                + "\\P" + AreaLine("Sверха", cap, wellCap)
+                + "\\P" + HeightLine("Hср", h);
         }
 
-        /// <summary>Бровка песка целиком: траншея из этой площади не вычитается.</summary>
-        public static string LeaderSandBerm(double area, double h)
+        /// <summary>
+        /// Местный грунт: песок минус колодец и верх бровки котлована.
+        /// У каждой площади своя высота.
+        /// </summary>
+        public static string LeaderZas(double cap, double wellCap, double hSand,
+            double berm, double trench, double hBerm)
         {
-            return "Sбровка=" + Num(area)
-                + "\\P" + "Hср=" + Num(h)
-                + "\\P" + "м2, м";
-        }
-
-        public static string LeaderZas(double top, double bot, double h)
-        {
-            return "Sбр=" + Num(top)
-                + "\\P" + "Sпес=" + Num(bot)
-                + "\\P" + "Hср=" + Num(h)
-                + "\\P" + "м2, м";
+            return AreaLine("Sпеска", cap, wellCap)
+                + "\\P" + HeightLine("Hпеска", hSand)
+                + "\\P" + AreaLine("Sбровка", berm, trench)
+                + "\\P" + HeightLine("Hбровка", hBerm);
         }
 
         public static double RoundedBermMinusTrench(double berm, double trench, double floor, double h)
@@ -182,6 +186,16 @@ namespace Nvk.Core
             if (c > g) c = g;
             double n = Math.Round(g - c, 2);
             return name + "=" + Num(g) + "−" + Num(c) + "=" + Num(n);
+        }
+
+        static string AreaLine(string name, double gross, double cut)
+        {
+            return MinusLine(name, gross, cut) + "м2";
+        }
+
+        static string HeightLine(string name, double h)
+        {
+            return name + "=" + Num(h) + "м";
         }
 
         public static string BackfillFormula(IList<double> tops, IList<double> bots, IList<double> hs)
@@ -300,7 +314,7 @@ namespace Nvk.Core
                 case 0:
                     return Eq(layer, "NVK-MH-SAND") || Eq(layer, "NVK-MH-PIT")
                         || Eq(layer, "NVK-MH-TXT") || Eq(layer, "NVK-MH-BERM")
-                        || Eq(layer, "NVK-MH-КОЛ-ПЕСОК") || Eq(layer, "NVK-MH-В-ПЕСОК");
+                        || Eq(layer, "NVK-MH-КОЛ-ПЕСОК");
                 case 1:
                     return Eq(layer, "NVK-MH-BERM") || Eq(layer, "NVK-MH-PIT")
                         || Eq(layer, "NVK-MH-SLOPE") || Eq(layer, "NVK-MH-TXT")
@@ -313,7 +327,7 @@ namespace Nvk.Core
                 default:
                     return Eq(layer, "NVK-MH-BERM") || Eq(layer, "NVK-MH-TXT")
                         || Eq(layer, "NVK-MH-PIPE-R") || Eq(layer, "NVK-MH-ЗАСЫПКА")
-                        || Eq(layer, "NVK-MH-В-ЗАС");
+                        || Eq(layer, "NVK-MH-В-ПЕСОК") || Eq(layer, "NVK-MH-В-ЗАС");
             }
         }
 
@@ -438,8 +452,13 @@ namespace Nvk.Core
             s.STrenchFloor = AreaInside(floor, trenchCuts, step);
             s.SFloor = s.SFloorGross - s.STrenchFloor;
             if (s.SFloor < 0.0) s.SFloor = 0.0;
+            s.SCapGross = WellPitGeom.PolyArea(cap);
             s.SandTop = NetArea(cap, diskCuts, step);
+            s.SWellCap = s.SCapGross - s.SandTop;
+            if (s.SWellCap < 0.0) s.SWellCap = 0.0;
             s.SandBot = NetArea(floor, diskCuts, step);
+            s.SWellFloor = s.SFloorGross - s.SandBot;
+            if (s.SWellFloor < 0.0) s.SWellFloor = 0.0;
             s.BfTop = NetArea(berm, both, step);
             s.BfBot = NetArea(cap, both, step);
             s.HExc = MeanOutside(floor, trenchCuts, delegate(double x, double y)
@@ -456,15 +475,24 @@ namespace Nvk.Core
             if (double.IsNaN(s.HExc) || s.HExc < 0.0) s.HExc = 0.0;
             s.HSand = MeanOutside(floor, diskCuts, delegate(double x, double y)
             {
-                return SandH(sandZ, x, y, floorZ, bedding);
+                return SandH(sandZ, x, y, floorZ);
             }, step);
-            if (double.IsNaN(s.HSand)) s.HSand = bedding;
-            if (s.HSand < 0.0) s.HSand = 0.0;
+            if (double.IsNaN(s.HSand) || s.HSand < 0.0) s.HSand = 0.0;
             s.HBf = MeanOutside(berm, both, delegate(double x, double y)
             {
-                return BackH(ground, sandZ, x, y, floorZ, bedding);
+                return BackH(ground, sandZ, x, y, floorZ);
             }, step);
             if (double.IsNaN(s.HBf) || s.HBf < 0.0) s.HBf = 0.0;
+            s.HSoilSand = MeanOutside(cap, diskCuts, delegate(double x, double y)
+            {
+                return BackH(ground, sandZ, x, y, floorZ);
+            }, step);
+            if (double.IsNaN(s.HSoilSand) || s.HSoilSand < 0.0) s.HSoilSand = 0.0;
+            s.HSoilBerm = MeanOutside(berm, trenchCuts, delegate(double x, double y)
+            {
+                return BackH(ground, sandZ, x, y, floorZ);
+            }, step);
+            if (double.IsNaN(s.HSoilBerm) || s.HSoilBerm < 0.0) s.HSoilBerm = 0.0;
             return s;
         }
 
@@ -488,32 +516,25 @@ namespace Nvk.Core
             return h > 0.0 ? h : 0.0;
         }
 
-        static double SandH(Func<double, double, double> sandZ, double x, double y,
-            double floorZ, double bedding)
+        static double SandH(Func<double, double, double> sandZ, double x, double y, double floorZ)
         {
-            double z = floorZ + bedding;
-            if (sandZ != null)
-            {
-                double c = sandZ(x, y);
-                if (!double.IsNaN(c) && c > -500.0 && c < 10000.0) z = c;
-            }
-            double h = z - floorZ;
-            return h > 0.0 ? h : 0.0;
+            if (sandZ == null) return double.NaN;
+            double c = sandZ(x, y);
+            if (double.IsNaN(c) || c < -500.0 || c > 10000.0) return double.NaN;
+            if (c < floorZ) c = floorZ;
+            return c - floorZ;
         }
 
         static double BackH(Func<double, double, double> ground, Func<double, double, double> sandZ,
-            double x, double y, double floorZ, double bedding)
+            double x, double y, double floorZ)
         {
-            if (ground == null) return double.NaN;
+            if (ground == null || sandZ == null) return double.NaN;
             double g = ground(x, y);
             if (double.IsNaN(g) || g < -500.0 || g > 10000.0) return double.NaN;
-            double z = floorZ + bedding;
-            if (sandZ != null)
-            {
-                double c = sandZ(x, y);
-                if (!double.IsNaN(c) && c > -500.0 && c < 10000.0) z = c;
-            }
-            double h = g - z;
+            double c = sandZ(x, y);
+            if (double.IsNaN(c) || c < -500.0 || c > 10000.0) return double.NaN;
+            if (c < floorZ) c = floorZ;
+            double h = g - c;
             return h > 0.0 ? h : 0.0;
         }
 

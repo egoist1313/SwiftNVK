@@ -325,12 +325,13 @@ namespace Nvk.Core
         }
 
         /// <summary>
-        /// Контур котлована на отметке поверхности песка.
-        /// Без второй TIN это горизонталь на толщину подсыпки над подошвой.
+        /// Контур котлована на отметке указанной поверхности песка.
+        /// Нет поверхности — кольца нет. Подсыпка под колодец сюда не подставляется.
         /// </summary>
         public static List<WellPt> SandCapRing(WellPitShape s,
             Func<double, double, double> cap, double bedding)
         {
+            if (cap == null) return null;
             if (s == null || s.SlopeRays == null || s.SlopeRays.Count < 3)
                 return null;
             if (bedding < 0.0) bedding = 0.0;
@@ -363,25 +364,19 @@ namespace Nvk.Core
             double bedding, out WellPt hit)
         {
             hit = a;
+            if (cap == null) return false;
+            if (bedding < 0.0) bedding = 0.0;
             double dx = b.X - a.X, dy = b.Y - a.Y, dz = b.Z - a.Z;
-            if (cap == null)
-            {
-                double z = a.Z + bedding;
-                double t = Math.Abs(dz) < 1e-6 ? 0.0 : (z - a.Z) / dz;
-                if (t < 0.0) t = 0.0;
-                if (t > 1.0) t = 1.0;
-                hit = new WellPt(a.X + dx * t, a.Y + dy * t, a.Z + dz * t);
-                return true;
-            }
             double F(double t)
             {
                 double x = a.X + dx * t, y = a.Y + dy * t, z = a.Z + dz * t;
                 double c = cap(x, y);
-                if (double.IsNaN(c)) c = a.Z + bedding;
+                if (double.IsNaN(c) || c < -500.0 || c > 10000.0) return double.NaN;
                 return z - c;
             }
             double lo = 0.0, hi = 1.0;
             double flo = F(0.0), fhi = F(1.0);
+            if (double.IsNaN(flo) || double.IsNaN(fhi)) return false;
             if (flo >= -1e-4)
             {
                 hit = a;
@@ -395,7 +390,9 @@ namespace Nvk.Core
             for (int k = 0; k < 18; k++)
             {
                 double mid = 0.5 * (lo + hi);
-                if (F(mid) < 0.0) lo = mid;
+                double fm = F(mid);
+                if (double.IsNaN(fm)) return false;
+                if (fm < 0.0) lo = mid;
                 else hi = mid;
             }
             double u = 0.5 * (lo + hi);

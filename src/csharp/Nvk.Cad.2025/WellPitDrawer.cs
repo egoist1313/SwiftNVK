@@ -739,16 +739,14 @@ namespace Nvk.Cad
         }
 
         /// <summary>
-        /// Бровка на отметке поверхности песка: слой NVK-MH-ЗАСЫПКА и мультивыноска
-        /// площади этого контура. Траншея из песка не вычитается.
+        /// Бровка на отметке указанной поверхности песка, слой NVK-MH-ЗАСЫПКА.
+        /// Нет второй TIN — контур не рисуется. Подсыпка под колодец сюда не попадает.
         /// </summary>
         static void DrawSandBerm(BlockTableRecord ms, Transaction tr, List<WellItem> grp, WellPitShape s)
         {
             if (s == null) return;
             Func<double, double, double> fill = null;
             double bed = 0.0;
-            double cx = 0.0, cy = 0.0, hSum = 0.0;
-            int n = 0, hn = 0;
             if (grp != null)
             {
                 for (int i = 0; i < grp.Count; i++)
@@ -757,50 +755,11 @@ namespace Nvk.Cad
                     if (it == null) continue;
                     if (fill == null) fill = it.FillTin;
                     if (it.Cfg != null && it.Cfg.Bedding > bed) bed = it.Cfg.Bedding;
-                    if (it.W != null)
-                    {
-                        cx += it.W.X;
-                        cy += it.W.Y;
-                        n++;
-                    }
-                    if (it.S != null && it.W != null)
-                    {
-                        hSum += MeasureOf(it).HSand;
-                        hn++;
-                    }
                 }
             }
             var ring = WellPitGeom.SandCapRing(s, fill, bed);
             if (ring == null || ring.Count < 3) return;
             AddPline3(ms, tr, ring, true, LayerZasyp, 5, null);
-            if (n > 0)
-            {
-                cx /= n;
-                cy /= n;
-            }
-            else
-            {
-                cx = ring[0].X;
-                cy = ring[0].Y;
-            }
-            double px = s.Px, py = s.Py;
-            if (px * px + py * py < 1e-8) { px = 0.0; py = 1.0; }
-            int best = 0;
-            double bestD = double.MaxValue;
-            for (int i = 0; i < ring.Count; i++)
-            {
-                double d = (ring[i].X - cx) * px + (ring[i].Y - cy) * py;
-                if (d < bestD)
-                {
-                    bestD = d;
-                    best = i;
-                }
-            }
-            double ax = ring[best].X;
-            double ay = ring[best].Y;
-            double h = hn > 0 ? hSum / hn : bed;
-            NvkLeader.Make(ms, tr, LayerZasyp, ax, ay, ax - 3.5, ay + 1.2,
-                WellAlbum.LeaderSandBerm(WellPitGeom.PolyArea(ring), h));
         }
 
         static void DrawPitStats(BlockTableRecord ms, Transaction tr, List<WellItem> grp, WellPitShape s)
@@ -1484,10 +1443,12 @@ namespace Nvk.Cad
             double tx = ax + 3.5;
             NvkLeader.Make(ms, tr, LayerLeadRazr, ax, ay, tx, ay + 2.2,
                 WellAlbum.LeaderRazr(m.SBermGross, m.STrenchBerm, m.SFloorGross, m.STrenchFloor, m.HExc));
-            NvkLeader.Make(ms, tr, LayerLeadSand, it.W.X, it.W.Y, tx, ay - 0.4,
-                WellAlbum.LeaderSand(m.SandTop, m.SandBot, m.HSand));
+            if (m.SCapGross > 0.05)
+                NvkLeader.Make(ms, tr, LayerLeadSand, it.W.X, it.W.Y, tx, ay - 0.4,
+                    WellAlbum.LeaderSand(m.SFloorGross, m.SWellFloor, m.SCapGross, m.SWellCap, m.HSand));
             NvkLeader.Make(ms, tr, LayerLeadZas, ax, ay, tx, ay - 3.0,
-                WellAlbum.LeaderZas(m.BfTop, m.BfBot, m.HBf));
+                WellAlbum.LeaderZas(m.SCapGross, m.SWellCap, m.HSoilSand,
+                    m.SBermGross, m.STrenchBerm, m.HSoilBerm));
             NvkText.Make(ms, tr, LayerAlbumZ, it.W.X, it.W.Y + 0.45,
                 it.W.Sump.ToString("0.000", ru), 0.25,
                 AttachmentPoint.BottomCenter, 0.0, 8.0, true);
@@ -1603,7 +1564,6 @@ namespace Nvk.Cad
                 : FirstRing(it.S.Berms);
             if (berm == null) berm = CopyRing(it.S.Outer);
             var cap = WellPitGeom.SandCapRing(it.S, it.FillTin, bed);
-            if (cap == null) cap = WellPitGeom.SandRect(it.W, cfg);
             var disk = WellPitGeom.DiskPoly(it.W.X, it.W.Y, WellPitGeom.Radius(it.W), floorZ);
             var trenches = new List<List<WellPt>>();
             CollectRects(it, WellPipeCfg(), trenches);

@@ -100,7 +100,8 @@ namespace Nvk.Core.Tests
             Assert.True(WellAlbum.PlanLayerOn(0, "NVK-MH-КОЛ-ПЕСОК"));
             Assert.False(WellAlbum.PlanLayerOn(1, "NVK-MH-КОЛ-ПЕСОК"));
             Assert.True(WellAlbum.PlanLayerOn(1, "NVK-MH-В-РАЗР"));
-            Assert.True(WellAlbum.PlanLayerOn(0, "NVK-MH-В-ПЕСОК"));
+            Assert.False(WellAlbum.PlanLayerOn(0, "NVK-MH-В-ПЕСОК"));
+            Assert.True(WellAlbum.PlanLayerOn(3, "NVK-MH-В-ПЕСОК"));
             Assert.True(WellAlbum.PlanLayerOn(3, "NVK-MH-В-ЗАС"));
             Assert.True(WellAlbum.PlanLayerOn(3, "NVK-MH-ЗАСЫПКА"));
             Assert.False(WellAlbum.PlanLayerOn(3, "NVK-MH-КОЛ-ЗАС"));
@@ -128,15 +129,19 @@ namespace Nvk.Core.Tests
             Assert.Contains("(6,00−1,00+2,00)/2×2,00", pit);
             Assert.Contains("7,00", pit);
             string lead = WellAlbum.LeaderRazr(6.46, 1.26, 4.0, 0.40, 1.85);
-            Assert.Contains("Sбровка=6,46−1,26=5,20", lead);
-            Assert.Contains("Sподошва=4,00−0,40=3,60", lead);
-            Assert.Contains("Hср=1,85", lead);
-            Assert.Contains("м2, м", lead);
-            string bermLead = WellAlbum.LeaderSandBerm(20.5, 0.20);
-            Assert.Contains("Sбровка=20,50", bermLead);
-            Assert.Contains("Hср=0,20", bermLead);
-            Assert.Contains("м2, м", bermLead);
-            Assert.DoesNotContain("−", bermLead);
+            Assert.Contains("Sбровка=6,46−1,26=5,20м2", lead);
+            Assert.Contains("Sподошва=4,00−0,40=3,60м2", lead);
+            Assert.Contains("Hср=1,85м", lead);
+            Assert.DoesNotContain("м2, м", lead);
+            string sandLead = WellAlbum.LeaderSand(4.0, 0.79, 4.60, 0.79, 0.20);
+            Assert.Contains("Sоснования=4,00−0,79=3,21м2", sandLead);
+            Assert.Contains("Sверха=4,60−0,79=3,81м2", sandLead);
+            Assert.Contains("Hср=0,20м", sandLead);
+            string soil = WellAlbum.LeaderZas(4.60, 0.79, 1.15, 6.46, 2.34, 0.40);
+            Assert.Contains("Sпеска=4,60−0,79=3,81м2", soil);
+            Assert.Contains("Hпеска=1,15м", soil);
+            Assert.Contains("Sбровка=6,46−2,34=4,12м2", soil);
+            Assert.Contains("Hбровка=0,40м", soil);
             Assert.DoesNotContain("−", sand);
             string back = WellAlbum.BackfillFormula(new[] { 5.0 }, new[] { 3.0 }, new[] { 1.0 });
             Assert.Contains("(5,00+3,00)/2×1,00", back);
@@ -172,10 +177,30 @@ namespace Nvk.Core.Tests
             Assert.InRange(m.SandTop, 36.0 - well - 0.35, 36.0 - well + 0.35);
             Assert.InRange(m.SandBot, 16.0 - well - 0.35, 16.0 - well + 0.35);
             Assert.InRange(m.HSand, 0.18, 0.22);
+            Assert.Equal(36.0, m.SCapGross, 3);
+            Assert.InRange(m.SWellCap, 0.55, 1.05);
+            Assert.InRange(m.SWellFloor, 0.55, 1.05);
+            Assert.InRange(m.HSoilSand, 2.6, 3.0);
+            Assert.InRange(m.HSoilBerm, 2.6, 3.0);
             Assert.True(m.BfTop < m.SBerm - 0.05);
             Assert.True(m.BfBot < m.SandTop - 2.0);
             Assert.InRange(m.HBf, 2.7, 2.9);
             Assert.Equal(4.0, WellAlbum.RoundedPrism(5.0, 3.0, 1.0), 6);
+        }
+
+        [Fact]
+        public void SandSurfaceMissingDoesNotUseThePad()
+        {
+            var berm = Square(-4, 4);
+            var floor = Square(-2, 2);
+            var m = WellAlbum.Measure(
+                berm, floor, null, null, null,
+                delegate(double x, double y) { return 103.0; },
+                null, 100.0, 0.20, 0.5);
+            Assert.Equal(0.0, m.SCapGross, 6);
+            Assert.Equal(0.0, m.SandTop, 6);
+            Assert.Equal(0.0, m.HSand, 6);
+            Assert.Equal(0.0, m.HSoilSand, 6);
         }
 
         static List<WellPt> Square(double a, double b)

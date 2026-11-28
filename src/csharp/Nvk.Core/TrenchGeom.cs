@@ -453,6 +453,135 @@ namespace Nvk.Core
             poly.Add(new CsPt(-xInvL, sand));
             return poly;
         }
+
+        /// <summary>
+        /// Песок колодца до указанной поверхности и местный грунт выше неё.
+        /// Нет второй TIN — пусто: подсыпка и бровка котлована сюда не подставляются.
+        /// Песок на всю ширину подошвы, грунт снаружи стенок колодца.
+        /// </summary>
+        public static WellFillBands WellFillBands(SectionGeom g, double mSlope, double wellR)
+        {
+            return WellFillBands(g, mSlope, mSlope, wellR);
+        }
+
+        public static WellFillBands WellFillBands(SectionGeom g, double mLeft, double mRight, double wellR)
+        {
+            var bands = new WellFillBands();
+            if (g == null || g.Elev == null) return bands;
+            if (g.FillPts == null || g.FillPts.Count < 2) return bands;
+            if (mLeft < 0.0) mLeft = 0.0;
+            if (mRight < 0.0) mRight = 0.0;
+            if (wellR < 0.05) wellR = 0.5;
+            double zBot = g.Elev.TrenchBottom;
+            double bL = BottomLeft(g);
+            double bR = BottomRight(g);
+            double xTopL = XTopLeft(g, mLeft);
+            double xTopR = XTopRight(g, mRight);
+            double zDayL = SurfZAt(g, -xTopL);
+            double zDayR = SurfZAt(g, xTopR);
+            if (zDayL < zBot) zDayL = zBot;
+            if (zDayR < zBot) zDayR = zBot;
+            double xHitL, zHitL, xHitR, zHitR;
+            BackfillDaylight(g, -bL, zBot, -xTopL, zDayL, out xHitL, out zHitL);
+            BackfillDaylight(g, bR, zBot, xTopR, zDayR, out xHitR, out zHitR);
+            var sand = new List<CsPt>();
+            BandAdd(sand, xHitL, zHitL);
+            BandAdd(sand, -bL, zBot);
+            BandAdd(sand, bR, zBot);
+            BandAdd(sand, xHitR, zHitR);
+            BandSpan(sand, g, xHitR, xHitL, zBot, true);
+            BandFinish(sand);
+            if (BandArea(sand) > 1e-4) bands.Sand = sand;
+            if (xHitL < -wellR - 0.02 && -xTopL < -wellR - 0.02)
+                bands.SoilLeft = SoilPocket(g, -xTopL, zDayL, xHitL, zHitL, -wellR, zBot);
+            if (xHitR > wellR + 0.02 && xTopR > wellR + 0.02)
+                bands.SoilRight = SoilPocket(g, xTopR, zDayR, xHitR, zHitR, wellR, zBot);
+            return bands;
+        }
+
+        static List<CsPt> SoilPocket(SectionGeom g, double xBerm, double zBerm,
+            double xHit, double zHit, double xWall, double zBot)
+        {
+            var soil = new List<CsPt>();
+            BandAdd(soil, xBerm, zBerm);
+            BandAdd(soil, xHit, zHit);
+            BandSpan(soil, g, xHit, xWall, zBot, true);
+            double zCap = BackfillZ(g, xWall);
+            if (double.IsNaN(zCap) || zCap < zBot) zCap = zBot;
+            double zGround = SurfZAt(g, xWall);
+            if (double.IsNaN(zGround) || zGround < zCap) zGround = zCap;
+            BandAdd(soil, xWall, zCap);
+            BandAdd(soil, xWall, zGround);
+            BandSpan(soil, g, xWall, xBerm, zBot, false);
+            BandFinish(soil);
+            if (BandArea(soil) <= 1e-4) return new List<CsPt>();
+            return soil;
+        }
+
+        static void BandSpan(List<CsPt> pts, SectionGeom g, double x0, double x1, double zBot, bool cap)
+        {
+            double span = x1 - x0;
+            double len = Math.Abs(span);
+            if (len < 1e-4) return;
+            int n = (int)Math.Ceiling(len / 0.25);
+            if (n < 1) n = 1;
+            if (n > 64) n = 64;
+            for (int i = 1; i <= n; i++)
+            {
+                double u = i / (double)n;
+                double x = x0 + span * u;
+                double z = cap ? BackfillZ(g, x) : SurfZAt(g, x);
+                if (double.IsNaN(z) || z < zBot) z = zBot;
+                BandAdd(pts, x, z);
+            }
+        }
+
+        static void BandAdd(List<CsPt> pts, double x, double z)
+        {
+            if (pts.Count > 0)
+            {
+                var p = pts[pts.Count - 1];
+                if (Math.Abs(p.X - x) < 1e-4 && Math.Abs(p.Z - z) < 1e-4) return;
+            }
+            pts.Add(new CsPt(x, z));
+        }
+
+        static void BandFinish(List<CsPt> pts)
+        {
+            if (pts.Count >= 2)
+            {
+                var a = pts[0];
+                var b = pts[pts.Count - 1];
+                if (Math.Abs(a.X - b.X) < 1e-4 && Math.Abs(a.Z - b.Z) < 1e-4)
+                    pts.RemoveAt(pts.Count - 1);
+            }
+            if (BandSigned(pts) < 0.0) pts.Reverse();
+        }
+
+        static double BandArea(List<CsPt> pts)
+        {
+            return Math.Abs(BandSigned(pts));
+        }
+
+        static double BandSigned(List<CsPt> pts)
+        {
+            if (pts == null || pts.Count < 3) return 0.0;
+            double a = 0.0;
+            for (int i = 0; i < pts.Count; i++)
+            {
+                var q = pts[(i + 1) % pts.Count];
+                a += pts[i].X * q.Z - q.X * pts[i].Z;
+            }
+            return a * 0.5;
+        }
+    }
+
+    /// <summary>Песок до поверхности засыпки и грунт по бокам колодца. Пустые списки — рисовать нечего.</summary>
+    public sealed class WellFillBands
+    {
+        public List<CsPt> Sand = new List<CsPt>();
+        public List<CsPt> SoilLeft = new List<CsPt>();
+        public List<CsPt> SoilRight = new List<CsPt>();
     }
 
     public struct CsPt

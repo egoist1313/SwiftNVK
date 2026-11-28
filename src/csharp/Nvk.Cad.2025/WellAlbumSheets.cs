@@ -859,9 +859,17 @@ namespace Nvk.Cad
                 new Point2d(bot0, y0), new Point2d(bot1, y0),
                 new Point2d(top1, y1), new Point2d(top0, y1)
             };
-            if (fill)
+            if (fill && f.HSand > 0.02)
             {
-                double ySand = y0 + (y1 - y0) * 0.28;
+                double depth = 0.5 * (f.DepthL + f.DepthR);
+                double frac = 0.45;
+                if (depth > 0.05)
+                {
+                    frac = f.HSand / depth;
+                    if (frac < 0.15) frac = 0.15;
+                    if (frac > 0.90) frac = 0.90;
+                }
+                double ySand = y0 + (y1 - y0) * frac;
                 double t = (ySand - y0) / (y1 - y0);
                 double sx0 = bot0 + (top0 - bot0) * t;
                 double sx1 = bot1 + (top1 - bot1) * t;
@@ -960,10 +968,29 @@ namespace Nvk.Cad
         static void PaperHatch(BlockTableRecord ps, Transaction tr, Point2d[] pts, string pat, double scale, short color)
         {
             if (pts == null || pts.Length < 3) return;
+            if (PaperHatchOnce(ps, tr, pts, pat, scale, color)) return;
+            if (string.Equals(pat, "ANSI31", StringComparison.OrdinalIgnoreCase)) return;
+            PaperHatchOnce(ps, tr, pts, "ANSI31", scale < 0.5 ? 1.0 : scale, color);
+        }
+
+        static bool PaperHatchOnce(BlockTableRecord ps, Transaction tr, Point2d[] pts, string pat, double scale, short color)
+        {
             Hatch h = null;
-            bool added = false;
+            Polyline pl = null;
+            bool hatchIn = false;
+            bool lineIn = false;
             try
             {
+                pl = new Polyline();
+                pl.SetDatabaseDefaults();
+                pl.Layer = AlbumLayer;
+                pl.Color = AcadColor.FromColorIndex(ColorMethod.ByAci, color);
+                for (int i = 0; i < pts.Length; i++)
+                    pl.AddVertexAt(i, pts[i], 0.0, 0.0, 0.0);
+                pl.Closed = true;
+                ps.AppendEntity(pl);
+                tr.AddNewlyCreatedDBObject(pl, true);
+                lineIn = true;
                 h = new Hatch();
                 h.SetDatabaseDefaults();
                 h.Layer = AlbumLayer;
@@ -971,35 +998,47 @@ namespace Nvk.Cad
                 h.Normal = Vector3d.ZAxis;
                 ps.AppendEntity(h);
                 tr.AddNewlyCreatedDBObject(h, true);
-                added = true;
+                hatchIn = true;
                 try { h.Annotative = AnnotativeStates.False; } catch (Exc) { }
                 try { h.SetHatchPattern(HatchPatternType.PreDefined, pat); }
                 catch (Exc) { h.SetHatchPattern(HatchPatternType.PreDefined, "ANSI31"); }
                 h.PatternScale = scale < 0.01 ? 1.0 : scale;
-                h.Associative = false;
+                h.Associative = true;
                 h.HatchStyle = HatchStyle.Normal;
-                var c = new Point2dCollection();
-                var b = new DoubleCollection();
+                var ids = new ObjectIdCollection();
+                ids.Add(pl.ObjectId);
+                h.AppendLoop(HatchLoopTypes.Outermost, ids);
+                double ox = 0.0, oy = 0.0;
                 for (int i = 0; i < pts.Length; i++)
                 {
-                    c.Add(pts[i]);
-                    b.Add(0.0);
+                    ox += pts[i].X;
+                    oy += pts[i].Y;
                 }
-                h.AppendLoop(HatchLoopTypes.Outermost | HatchLoopTypes.Polyline, c, b);
-                if (c.Count > 0)
-                {
-                    try { h.Origin = c[0]; }
-                    catch (Exc) { }
-                }
+                try { h.Origin = new Point2d(ox / pts.Length, oy / pts.Length); }
+                catch (Exc) { }
                 h.EvaluateHatch(true);
+                try
+                {
+                    NvkLog.Write("[НВК] альбом штрих " + pat + " площадь " + h.Area.ToString("0.00"));
+                }
+                catch (Exc ex)
+                {
+                    NvkLog.Write("[НВК] альбом штрих площадь недоступна: " + ex.Message);
+                }
+                return true;
             }
             catch (Exc ex)
             {
-                NvkLog.Write("[НВК] альбом штрих " + ex.Message);
-                if (added && h != null)
+                NvkLog.Write("[НВК] альбом штрих " + pat + " " + ex.Message);
+                if (hatchIn && h != null)
                 {
                     try { h.Erase(); } catch (Exc) { }
                 }
+                if (lineIn && pl != null)
+                {
+                    try { pl.Erase(); } catch (Exc) { }
+                }
+                return false;
             }
         }
 
