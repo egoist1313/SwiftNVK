@@ -963,7 +963,12 @@ namespace Nvk.Cad
                     c.Add(pts[i]);
                     b.Add(0.0);
                 }
-                h.AppendLoop(HatchLoopTypes.Outermost, c, b);
+                h.AppendLoop(HatchLoopTypes.Outermost | HatchLoopTypes.Polyline, c, b);
+                if (c.Count > 0)
+                {
+                    try { h.Origin = c[0]; }
+                    catch (Exc) { }
+                }
                 h.EvaluateHatch(true);
             }
             catch (Exc ex)

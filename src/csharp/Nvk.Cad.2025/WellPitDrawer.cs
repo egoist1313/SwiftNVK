@@ -1174,11 +1174,17 @@ namespace Nvk.Cad
                 h.PatternScale = scale;
                 h.Associative = false;
                 h.HatchStyle = HatchStyle.Normal;
-                AppendRing(h, outer, HatchLoopTypes.Outermost);
+                if (!AppendRing(h, outer, true))
+                {
+                    err = "внешний контур короче 3 точек";
+                    h.Erase();
+                    id = ObjectId.Null;
+                    return false;
+                }
                 if (holes != null)
                 {
                     for (int i = 0; i < holes.Count; i++)
-                        AppendRing(h, holes[i], HatchLoopTypes.Default);
+                        AppendRing(h, holes[i], false);
                 }
                 double ox = outer[0].X, oy = outer[0].Y;
                 double cx, cy;
@@ -1193,6 +1199,16 @@ namespace Nvk.Cad
                 if (anno) NvkAnno.HatchEnd(h, scale);
                 NvkTag.Stamp(tr, h);
                 id = h.ObjectId;
+                try
+                {
+                    double area = h.Area;
+                    NvkLog.Write("[НВК] штриховка " + layer + " площадь "
+                        + area.ToString("0.00", CultureInfo.InvariantCulture));
+                }
+                catch (Exc ex)
+                {
+                    NvkLog.Write("[НВК] штриховка " + layer + " площадь недоступна: " + ex.Message);
+                }
                 return true;
             }
             catch (Exc ex)
@@ -1208,25 +1224,60 @@ namespace Nvk.Cad
             }
         }
 
-        static void AppendRing(Hatch h, List<WellPt> pts, HatchLoopTypes kind)
+        /// <summary>
+        /// Петля штриховки — замкнутая полилиния. Без флага Polyline AutoCAD
+        /// рисует контур, но не считает площадь и заливает внутренность рвано.
+        /// Внешняя петля CCW, дырка CW.
+        /// </summary>
+        static bool AppendRing(Hatch h, List<WellPt> pts, bool outer)
         {
-            if (h == null || pts == null) return;
+            if (h == null || pts == null) return false;
+            var raw = new List<Point2d>();
             int n = pts.Count;
             if (n >= 2)
             {
                 double dx = pts[0].X - pts[n - 1].X;
                 double dy = pts[0].Y - pts[n - 1].Y;
-                if (dx * dx + dy * dy < 1e-12) n--;
+                if (dx * dx + dy * dy < 1e-8) n--;
             }
-            if (n < 3) return;
-            var c = new Point2dCollection();
-            var b = new DoubleCollection();
             for (int i = 0; i < n; i++)
             {
-                c.Add(new Point2d(pts[i].X, pts[i].Y));
+                double x = pts[i].X, y = pts[i].Y;
+                if (raw.Count > 0)
+                {
+                    double dx = x - raw[raw.Count - 1].X;
+                    double dy = y - raw[raw.Count - 1].Y;
+                    if (dx * dx + dy * dy < 1e-8) continue;
+                }
+                raw.Add(new Point2d(x, y));
+            }
+            if (raw.Count >= 2)
+            {
+                double dx = raw[0].X - raw[raw.Count - 1].X;
+                double dy = raw[0].Y - raw[raw.Count - 1].Y;
+                if (dx * dx + dy * dy < 1e-8) raw.RemoveAt(raw.Count - 1);
+            }
+            if (raw.Count < 3) return false;
+            double a = 0.0;
+            for (int i = 0; i < raw.Count; i++)
+            {
+                var p = raw[i];
+                var q = raw[(i + 1) % raw.Count];
+                a += p.X * q.Y - q.X * p.Y;
+            }
+            if ((a > 0.0) != outer) raw.Reverse();
+            var c = new Point2dCollection();
+            var b = new DoubleCollection();
+            for (int i = 0; i < raw.Count; i++)
+            {
+                c.Add(raw[i]);
                 b.Add(0.0);
             }
+            var kind = outer
+                ? HatchLoopTypes.Outermost | HatchLoopTypes.Polyline
+                : HatchLoopTypes.Default | HatchLoopTypes.Polyline;
             h.AppendLoop(kind, c, b);
+            return true;
         }
 
         static void SendUnder(BlockTableRecord ms, Transaction tr, List<ObjectId> ids)
