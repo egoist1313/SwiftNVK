@@ -461,10 +461,20 @@ namespace Nvk.Core
         /// </summary>
         public static WellFillBands WellFillBands(SectionGeom g, double mSlope, double wellR)
         {
-            return WellFillBands(g, mSlope, mSlope, wellR);
+            return WellFillBands(g, mSlope, mSlope, wellR, double.NaN);
         }
 
         public static WellFillBands WellFillBands(SectionGeom g, double mLeft, double mRight, double wellR)
+        {
+            return WellFillBands(g, mLeft, mRight, wellR, double.NaN);
+        }
+
+        /// <summary>
+        /// sandRaise &gt; 0 поднимает низ песка над подошвой на эту высоту.
+        /// Подсыпка рисуется отдельно. NaN — песок от подошвы, как раньше.
+        /// </summary>
+        public static WellFillBands WellFillBands(SectionGeom g, double mLeft, double mRight,
+            double wellR, double sandRaise)
         {
             var bands = new WellFillBands();
             if (g == null || g.Elev == null) return bands;
@@ -473,6 +483,8 @@ namespace Nvk.Core
             if (mRight < 0.0) mRight = 0.0;
             if (wellR < 0.05) wellR = 0.5;
             double zBot = g.Elev.TrenchBottom;
+            double zCut = zBot;
+            if (!double.IsNaN(sandRaise) && sandRaise > 1e-4) zCut = zBot + sandRaise;
             double bL = BottomLeft(g);
             double bR = BottomRight(g);
             double xTopL = XTopLeft(g, mLeft);
@@ -484,19 +496,38 @@ namespace Nvk.Core
             double xHitL, zHitL, xHitR, zHitR;
             BackfillDaylight(g, -bL, zBot, -xTopL, zDayL, out xHitL, out zHitL);
             BackfillDaylight(g, bR, zBot, xTopR, zDayR, out xHitR, out zHitR);
+            double xCutL, xCutR;
+            bool cutL = SlopeAtZ(-bL, zBot, xHitL, zHitL, zCut, out xCutL);
+            bool cutR = SlopeAtZ(bR, zBot, xHitR, zHitR, zCut, out xCutR);
             var sand = new List<CsPt>();
-            BandAdd(sand, xHitL, zHitL);
-            BandAdd(sand, -bL, zBot);
-            BandAdd(sand, bR, zBot);
-            BandAdd(sand, xHitR, zHitR);
-            BandSpan(sand, g, xHitR, xHitL, zBot, true);
-            BandFinish(sand);
+            if (cutL && cutR)
+            {
+                BandAdd(sand, xHitL, zHitL);
+                BandAdd(sand, xCutL, zCut);
+                BandAdd(sand, xCutR, zCut);
+                BandAdd(sand, xHitR, zHitR);
+                BandSpan(sand, g, xHitR, xHitL, zBot, true);
+                BandFinish(sand);
+            }
             if (BandArea(sand) > 1e-4) bands.Sand = sand;
             if (xHitL < -wellR - 0.02 && -xTopL < -wellR - 0.02)
                 bands.SoilLeft = SoilPocket(g, -xTopL, zDayL, xHitL, zHitL, -wellR, zBot);
             if (xHitR > wellR + 0.02 && xTopR > wellR + 0.02)
                 bands.SoilRight = SoilPocket(g, xTopR, zDayR, xHitR, zHitR, wellR, zBot);
             return bands;
+        }
+
+        static bool SlopeAtZ(double x0, double z0, double x1, double z1, double z, out double x)
+        {
+            x = x0;
+            double dz = z1 - z0;
+            if (Math.Abs(dz) < 1e-9) return Math.Abs(z - z0) < 1e-4;
+            double u = (z - z0) / dz;
+            if (u < -1e-4 || u > 1.0001) return false;
+            if (u < 0.0) u = 0.0;
+            if (u > 1.0) u = 1.0;
+            x = x0 + (x1 - x0) * u;
+            return true;
         }
 
         static List<CsPt> SoilPocket(SectionGeom g, double xBerm, double zBerm,

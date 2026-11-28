@@ -97,6 +97,17 @@ namespace Nvk.Core
             return Math.Round(v, 2).ToString("0.00", Ru);
         }
 
+        /// <summary>
+        /// Высота подсыпки на разрезе: проект и факт второй строкой размера.
+        /// Факт = проект + Д. «\X» — вторая строка размера AutoCAD.
+        /// </summary>
+        public static string ThickDim(double design, double fact)
+        {
+            if (design < 0.0) design = 0.0;
+            if (fact < 0.0) fact = 0.0;
+            return Num(design) + "\\XД" + Num(fact);
+        }
+
         public static string SandFormula(IList<double> tops, IList<double> bots, IList<double> hs)
         {
             return PrismText("Объем песчаного основания: (Sпов+Sпод)/2×Hср=", tops, bots, hs);

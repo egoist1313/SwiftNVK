@@ -147,6 +147,8 @@ namespace Nvk.Core.Tests
             Assert.DoesNotContain("Sпеска", soil);
             Assert.DoesNotContain("Hпеска", soil);
             Assert.DoesNotContain("Hбровка", soil);
+            Assert.Equal("0,10\\XД0,12", WellAlbum.ThickDim(0.10, 0.12));
+            Assert.Equal("0,00\\XД0,00", WellAlbum.ThickDim(-1.0, -0.05));
             Assert.DoesNotContain("−", sand);
             string back = WellAlbum.BackfillFormula(new[] { 5.0 }, new[] { 3.0 }, new[] { 1.0 });
             Assert.Contains("(5,00+3,00)/2×1,00", back);

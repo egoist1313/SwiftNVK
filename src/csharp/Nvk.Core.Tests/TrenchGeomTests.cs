@@ -297,5 +297,32 @@ namespace Nvk.Core.Tests
             Assert.Empty(b.SoilLeft);
             Assert.Empty(b.SoilRight);
         }
+
+        [Fact]
+        public void WellFillBandsCanStartAboveTheBedding()
+        {
+            var g = new SectionGeom
+            {
+                Elev = new StationElevations(0, 100, 0.2, 0.1, 0, 105, 105, 0),
+                TrenchLeft = 1.0,
+                TrenchRight = 1.0,
+                SurfPts = new List<SurfPt> { new SurfPt(-10, 105), new SurfPt(10, 105) },
+                FillPts = new List<SurfPt> { new SurfPt(-10, 101), new SurfPt(10, 101) }
+            };
+            g.Elev.SetDrawn(100, 100.1, 100.2, 100.4, 100.4, 105);
+            var b = TrenchGeom.WellFillBands(g, 1.0, 1.0, 0.5, 0.10);
+            Assert.True(b.Sand.Count >= 4);
+            double sandBot = 1e9;
+            double sandTop = -1e9;
+            for (int i = 0; i < b.Sand.Count; i++)
+            {
+                if (b.Sand[i].Z < sandBot) sandBot = b.Sand[i].Z;
+                if (b.Sand[i].Z > sandTop) sandTop = b.Sand[i].Z;
+            }
+            Assert.InRange(sandBot, 100.08, 100.15);
+            Assert.InRange(sandTop, 100.8, 101.2);
+            Assert.True(b.SoilLeft.Count >= 4);
+            Assert.True(b.SoilRight.Count >= 4);
+        }
     }
 }

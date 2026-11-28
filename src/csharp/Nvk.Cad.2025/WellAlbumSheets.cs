@@ -320,6 +320,8 @@ namespace Nvk.Cad
                 f.Y = r.Y;
                 f.Diam = r.Diam;
                 f.Thick = r.Thick;
+                f.ThickFact = WellAlbum.Fact(r.Thick, ampS, seed, 6);
+                if (f.ThickFact < 0.0) f.ThickFact = 0.0;
                 f.SandW0 = r.SandW;
                 f.SandW = WellAlbum.Fact(r.SandW, ampS, seed, 0);
                 f.SideL = WellAlbum.Fact(r.SandW * 0.5, ampS, seed, 1);
@@ -836,7 +838,7 @@ namespace Nvk.Cad
             Paper(ps, tr, x1 + 0.4, (y0 + y1) * 0.5, "Д" + WellAlbum.Num(f.SideR),
                 1.6, 16.0, AttachmentPoint.MiddleLeft);
             Paper(ps, tr, (x0 + x1) * 0.5, y0 - 0.4,
-                "h=" + WellAlbum.Num(f.Thick) + "  Д" + WellAlbum.Num(f.SandBot),
+                "h=" + WellAlbum.Num(f.Thick) + "\\PД" + WellAlbum.Num(f.ThickFact),
                 1.6, w - 2.0, AttachmentPoint.TopCenter);
         }
 
@@ -859,30 +861,66 @@ namespace Nvk.Cad
                 new Point2d(bot0, y0), new Point2d(bot1, y0),
                 new Point2d(top1, y1), new Point2d(top0, y1)
             };
-            if (fill && f.HSand > 0.02)
+            if (fill && (f.HSand > 0.02 || f.Thick > 0.005))
             {
                 double depth = 0.5 * (f.DepthL + f.DepthR);
-                double frac = 0.45;
+                double frac = 0.0;
+                double bedFrac = 0.0;
                 if (depth > 0.05)
                 {
-                    frac = f.HSand / depth;
-                    if (frac < 0.15) frac = 0.15;
-                    if (frac > 0.90) frac = 0.90;
+                    if (f.HSand > 0.02)
+                    {
+                        frac = f.HSand / depth;
+                        if (frac < 0.15) frac = 0.15;
+                        if (frac > 0.90) frac = 0.90;
+                    }
+                    if (f.Thick > 0.005)
+                    {
+                        bedFrac = f.Thick / depth;
+                        if (bedFrac < 0.04) bedFrac = 0.04;
+                        if (bedFrac > 0.80) bedFrac = 0.80;
+                    }
                 }
-                double ySand = y0 + (y1 - y0) * frac;
-                double t = (ySand - y0) / (y1 - y0);
-                double sx0 = bot0 + (top0 - bot0) * t;
-                double sx1 = bot1 + (top1 - bot1) * t;
-                PaperHatch(ps, tr, new Point2d[]
+                else
                 {
-                    new Point2d(sx0, ySand), new Point2d(sx1, ySand),
-                    new Point2d(top1, y1), new Point2d(top0, y1)
-                }, "DOTS", 4.0, 5);
-                PaperHatch(ps, tr, new Point2d[]
+                    if (f.HSand > 0.02) frac = 0.45;
+                    if (f.Thick > 0.005) bedFrac = 0.12;
+                }
+                if (frac > 0.02 && bedFrac > frac - 0.03) bedFrac = frac * 0.45;
+                if (frac > 0.02)
                 {
-                    new Point2d(bot0, y0), new Point2d(bot1, y0),
-                    new Point2d(sx1, ySand), new Point2d(sx0, ySand)
-                }, "AR-SAND", 6.0, 2);
+                    double ySand = y0 + (y1 - y0) * frac;
+                    double sx0 = bot0 + (top0 - bot0) * frac;
+                    double sx1 = bot1 + (top1 - bot1) * frac;
+                    PaperHatch(ps, tr, new Point2d[]
+                    {
+                        new Point2d(sx0, ySand), new Point2d(sx1, ySand),
+                        new Point2d(top1, y1), new Point2d(top0, y1)
+                    }, "DOTS", 4.0, 5);
+                    PaperHatch(ps, tr, new Point2d[]
+                    {
+                        new Point2d(bot0, y0), new Point2d(bot1, y0),
+                        new Point2d(sx1, ySand), new Point2d(sx0, ySand)
+                    }, "AR-SAND", 6.0, 2);
+                }
+                if (bedFrac > 0.01)
+                {
+                    double yBed = y0 + (y1 - y0) * bedFrac;
+                    double bx0 = bot0 + (top0 - bot0) * bedFrac;
+                    double bx1 = bot1 + (top1 - bot1) * bedFrac;
+                    if (frac <= 0.02)
+                    {
+                        PaperHatch(ps, tr, new Point2d[]
+                        {
+                            new Point2d(bot0, y0), new Point2d(bot1, y0),
+                            new Point2d(bx1, yBed), new Point2d(bx0, yBed)
+                        }, "AR-SAND", 6.0, 2);
+                    }
+                    PaperPoly(ps, tr, new Point2d[] { new Point2d(bx0, yBed), new Point2d(bx1, yBed) }, false, 2);
+                    Paper(ps, tr, (bx0 + bx1) * 0.5, yBed + 0.3,
+                        "h=" + WellAlbum.Num(f.Thick) + "\\PД" + WellAlbum.Num(f.ThickFact),
+                        1.4, w - 8.0, AttachmentPoint.BottomCenter);
+                }
             }
             PaperPoly(ps, tr, ring, true, fill ? (short)5 : (short)7);
             Paper(ps, tr, top0, y1 + 0.3, "Д" + WellAlbum.Num(f.BermL),
@@ -1045,7 +1083,7 @@ namespace Nvk.Cad
         sealed class FactWell
         {
             public string Name;
-            public double X, Y, Diam, Thick;
+            public double X, Y, Diam, Thick, ThickFact;
             public double SandW0, SandW, SideL, SideR, SandArea, SandBot, SandV;
             public double SandTopA, SandBotA, HSand, BfTop, BfBot, HBf, BfV;
             public double SBerm, SBermGross, SFloor, SFloorGross, STrenchFloor, FloorW0, FloorW, HExc;
