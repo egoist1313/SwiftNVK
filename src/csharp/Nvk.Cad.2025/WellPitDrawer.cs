@@ -735,6 +735,31 @@ namespace Nvk.Cad
                 for (int i = 0; i < s.SlopeTicks.Count; i++)
                     AddPline3(ms, tr, new List<WellPt>(s.SlopeTicks[i]), false, LayerSlope, 4, null);
             }
+            DrawSandBerm(ms, tr, grp, s);
+        }
+
+        /// <summary>
+        /// Бровка на отметке поверхности песка. Слой обратной засыпки котлована,
+        /// его включает лист «Кол. засыпка».
+        /// </summary>
+        static void DrawSandBerm(BlockTableRecord ms, Transaction tr, List<WellItem> grp, WellPitShape s)
+        {
+            if (s == null) return;
+            Func<double, double, double> fill = null;
+            double bed = 0.0;
+            if (grp != null)
+            {
+                for (int i = 0; i < grp.Count; i++)
+                {
+                    if (grp[i] == null) continue;
+                    if (fill == null) fill = grp[i].FillTin;
+                    if (grp[i].Cfg != null && grp[i].Cfg.Bedding > bed)
+                        bed = grp[i].Cfg.Bedding;
+                }
+            }
+            var ring = WellPitGeom.SandCapRing(s, fill, bed);
+            if (ring == null || ring.Count < 3) return;
+            AddPline3(ms, tr, ring, true, LayerAlbumFill, 5, null);
         }
 
         static void DrawPitStats(BlockTableRecord ms, Transaction tr, List<WellItem> grp, WellPitShape s)

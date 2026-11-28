@@ -773,6 +773,27 @@ namespace Nvk.Core.Tests
         }
 
         [Fact]
+        public void SandCapRingSitsBetweenFloorAndBerm()
+        {
+            var w = Well();
+            w.X = 0;
+            w.Y = 0;
+            w.Diam = 1.0;
+            w.Sump = 100;
+            w.Rim = 105;
+            var c = new WellPitCfg { TrenchGap = 0.50, SlopeM = 1.0, Bedding = 0.20, CornerFan = false };
+            var s = WellPitGeom.Build(w, c, (x, y) => 105.0);
+            var ring = WellPitGeom.SandCapRing(s, null, c.Bedding);
+            Assert.NotNull(ring);
+            Assert.True(ring.Count >= 3);
+            double cap = WellPitGeom.PolyArea(ring);
+            double floor = WellPitGeom.PolyArea(s.Outer);
+            double berm = WellPitGeom.PolyArea(s.Berm);
+            Assert.True(cap > floor + 0.05);
+            Assert.True(cap < berm - 1.0);
+        }
+
+        [Fact]
         public void BuildSquareHasNoInnerFrame()
         {
             var s = WellPitGeom.Build(Well(), Cfg(), (x, y) => 105.0);
