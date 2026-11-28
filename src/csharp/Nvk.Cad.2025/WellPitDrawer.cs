@@ -1151,8 +1151,28 @@ namespace Nvk.Cad
             err = "";
             Hatch h = null;
             bool added = false;
+            var bounds = new List<ObjectId>();
             try
             {
+                ObjectId outerId;
+                if (!BoundaryPline(ms, tr, outer, layer, color, z, true, out outerId))
+                {
+                    err = "внешний контур короче 3 точек";
+                    return false;
+                }
+                bounds.Add(outerId);
+                var holeIds = new List<ObjectId>();
+                if (holes != null)
+                {
+                    for (int i = 0; i < holes.Count; i++)
+                    {
+                        ObjectId hid;
+                        if (!BoundaryPline(ms, tr, holes[i], layer, color, z, false, out hid))
+                            continue;
+                        bounds.Add(hid);
+                        holeIds.Add(hid);
+                    }
+                }
                 h = new Hatch();
                 h.SetDatabaseDefaults();
                 h.Layer = layer;
@@ -1172,19 +1192,16 @@ namespace Nvk.Cad
                 catch (Exc) { h.SetHatchPattern(HatchPatternType.PreDefined, "ANSI31"); }
                 if (scale < 0.001) scale = 0.001;
                 h.PatternScale = scale;
-                h.Associative = false;
+                h.Associative = true;
                 h.HatchStyle = HatchStyle.Normal;
-                if (!AppendRing(h, outer, true))
+                var ids = new ObjectIdCollection();
+                ids.Add(outerId);
+                h.AppendLoop(HatchLoopTypes.Outermost, ids);
+                for (int i = 0; i < holeIds.Count; i++)
                 {
-                    err = "внешний контур короче 3 точек";
-                    h.Erase();
-                    id = ObjectId.Null;
-                    return false;
-                }
-                if (holes != null)
-                {
-                    for (int i = 0; i < holes.Count; i++)
-                        AppendRing(h, holes[i], false);
+                    var hc = new ObjectIdCollection();
+                    hc.Add(holeIds[i]);
+                    h.AppendLoop(HatchLoopTypes.Default, hc);
                 }
                 double ox = outer[0].X, oy = outer[0].Y;
                 double cx, cy;
@@ -1219,19 +1236,49 @@ namespace Nvk.Cad
                     try { h.Erase(); }
                     catch (Exc) { }
                 }
+                for (int i = 0; i < bounds.Count; i++)
+                {
+                    try
+                    {
+                        var ent = tr.GetObject(bounds[i], OpenMode.ForWrite, false) as Entity;
+                        if (ent != null && !ent.IsErased) ent.Erase();
+                    }
+                    catch (Exc) { }
+                }
                 id = ObjectId.Null;
                 return false;
             }
         }
 
         /// <summary>
-        /// Петля штриховки — замкнутая полилиния. Без флага Polyline AutoCAD
-        /// рисует контур, но не считает площадь и заливает внутренность рвано.
+        /// Замкнутая полилиния границы. Штриховка потом садится на неё,
+        /// как после «извлечь границы» и команды ШТРИХ.
         /// Внешняя петля CCW, дырка CW.
         /// </summary>
-        static bool AppendRing(Hatch h, List<WellPt> pts, bool outer)
+        static bool BoundaryPline(BlockTableRecord ms, Transaction tr, List<WellPt> pts,
+            string layer, short color, double z, bool outer, out ObjectId id)
         {
-            if (h == null || pts == null) return false;
+            id = ObjectId.Null;
+            var raw = RingPts(pts, outer);
+            if (raw == null || raw.Count < 3) return false;
+            var pl = new Polyline();
+            pl.SetDatabaseDefaults();
+            pl.Layer = layer;
+            pl.Color = Aci(color);
+            pl.Elevation = z;
+            for (int i = 0; i < raw.Count; i++)
+                pl.AddVertexAt(i, raw[i], 0.0, 0.0, 0.0);
+            pl.Closed = true;
+            ms.AppendEntity(pl);
+            tr.AddNewlyCreatedDBObject(pl, true);
+            NvkTag.Stamp(tr, pl);
+            id = pl.ObjectId;
+            return true;
+        }
+
+        static List<Point2d> RingPts(List<WellPt> pts, bool outer)
+        {
+            if (pts == null) return null;
             var raw = new List<Point2d>();
             int n = pts.Count;
             if (n >= 2)
@@ -1257,7 +1304,7 @@ namespace Nvk.Cad
                 double dy = raw[0].Y - raw[raw.Count - 1].Y;
                 if (dx * dx + dy * dy < 1e-8) raw.RemoveAt(raw.Count - 1);
             }
-            if (raw.Count < 3) return false;
+            if (raw.Count < 3) return null;
             double a = 0.0;
             for (int i = 0; i < raw.Count; i++)
             {
@@ -1266,18 +1313,7 @@ namespace Nvk.Cad
                 a += p.X * q.Y - q.X * p.Y;
             }
             if ((a > 0.0) != outer) raw.Reverse();
-            var c = new Point2dCollection();
-            var b = new DoubleCollection();
-            for (int i = 0; i < raw.Count; i++)
-            {
-                c.Add(raw[i]);
-                b.Add(0.0);
-            }
-            var kind = outer
-                ? HatchLoopTypes.Outermost | HatchLoopTypes.Polyline
-                : HatchLoopTypes.Default | HatchLoopTypes.Polyline;
-            h.AppendLoop(kind, c, b);
-            return true;
+            return raw;
         }
 
         static void SendUnder(BlockTableRecord ms, Transaction tr, List<ObjectId> ids)
