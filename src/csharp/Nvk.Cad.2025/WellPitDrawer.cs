@@ -46,6 +46,9 @@ namespace Nvk.Cad
         const string LayerAlbumSand = "NVK-MH-КОЛ-ПЕСОК";
         const string LayerAlbumFill = "NVK-MH-КОЛ-ЗАС";
         const string LayerAlbumS = "NVK-MH-КОЛ-S";
+        const string LayerLeadRazr = "NVK-MH-В-РАЗР";
+        const string LayerLeadSand = "NVK-MH-В-ПЕСОК";
+        const string LayerLeadZas = "NVK-MH-В-ЗАС";
         const string LayerAlbumZ = "NVK-MH-КОЛ-Z";
 
         [CommandMethod("НВК-КОЛОДЦЫ", CommandFlags.UsePickSet)]
@@ -1408,20 +1411,17 @@ namespace Nvk.Cad
             if (it == null || it.W == null || it.S == null) return;
             var ru = CultureInfo.GetCultureInfo("ru-RU");
             var m = MeasureOf(it);
-            if (m.SFloor > 1e-4 || m.SBerm > 1e-4 || m.SandTop > 1e-4 || m.BfTop > 1e-4)
-            {
-                string t = "Hср=" + WellAlbum.Num(m.HExc)
-                    + "\\PS" + "Sбровка=" + WellAlbum.Num(m.SBerm)
-                    + " Sподошва=" + WellAlbum.Num(m.SFloor)
-                    + "\\PS" + "Песок Sпов=" + WellAlbum.Num(m.SandTop)
-                    + " Sпод=" + WellAlbum.Num(m.SandBot)
-                    + " Hср=" + WellAlbum.Num(m.HSand)
-                    + "\\PS" + "Засыпка Sбр=" + WellAlbum.Num(m.BfTop)
-                    + " Sпес=" + WellAlbum.Num(m.BfBot)
-                    + " Hср=" + WellAlbum.Num(m.HBf);
-                NvkText.Make(ms, tr, LayerAlbumS, it.W.X, it.W.Y - 0.7, t, 0.25,
-                    AttachmentPoint.TopCenter, 0.0, 22.0, true);
-            }
+            double reach = 2.0;
+            if (it.S.BermAcross > 0.2) reach = it.S.BermAcross;
+            double ax = it.W.X + it.S.Px * reach;
+            double ay = it.W.Y + it.S.Py * reach;
+            double tx = ax + 3.5;
+            NvkLeader.Make(ms, tr, LayerLeadRazr, ax, ay, tx, ay + 2.2,
+                WellAlbum.LeaderRazr(m.SBermGross, m.STrenchBerm, m.SFloorGross, m.STrenchFloor, m.HExc));
+            NvkLeader.Make(ms, tr, LayerLeadSand, it.W.X, it.W.Y, tx, ay - 0.4,
+                WellAlbum.LeaderSand(m.SandTop, m.SandBot, m.HSand));
+            NvkLeader.Make(ms, tr, LayerLeadZas, ax, ay, tx, ay - 3.0,
+                WellAlbum.LeaderZas(m.BfTop, m.BfBot, m.HBf));
             NvkText.Make(ms, tr, LayerAlbumZ, it.W.X, it.W.Y + 0.45,
                 it.W.Sump.ToString("0.000", ru), 0.25,
                 AttachmentPoint.BottomCenter, 0.0, 8.0, true);
@@ -1488,9 +1488,6 @@ namespace Nvk.Cad
                 var floor = FirstRing(it.S.Bottoms);
                 if (floor == null) floor = CopyRing(it.S.Outer);
                 var m = MeasureOf(it);
-                double fullBerm = WellPitGeom.BermArea(it.S);
-                double cut = fullBerm - m.SBerm;
-                if (cut < 0.0) cut = 0.0;
                 var row = new WellAlbumRow
                 {
                     Name = w.Name,
@@ -1506,7 +1503,10 @@ namespace Nvk.Cad
                     SandArea = WellPitGeom.PolyArea(sand),
                     Thick = bed,
                     SBerm = m.SBerm,
+                    SBermGross = m.SBermGross,
                     SFloor = m.SFloor,
+                    SFloorGross = m.SFloorGross,
+                    STrenchFloor = m.STrenchFloor,
                     HExc = m.HExc,
                     SandTop = m.SandTop,
                     SandBot = m.SandBot,
@@ -1514,7 +1514,7 @@ namespace Nvk.Cad
                     BfTop = m.BfTop,
                     BfBot = m.BfBot,
                     HBf = m.HBf,
-                    TrenchArea = cut,
+                    TrenchArea = m.STrenchBerm,
                     FloorW = WellPitGeom.BottomHalf(w, cfg) * 2.0,
                     BermL = zL,
                     BermR = zR,
@@ -1595,6 +1595,9 @@ namespace Nvk.Cad
             Ensure(db, tr, LayerAlbumSand, 2, "Песок под колодец");
             Ensure(db, tr, LayerAlbumFill, 5, "Обратная засыпка котлована колодца");
             Ensure(db, tr, LayerAlbumS, 7, null);
+            Ensure(db, tr, LayerLeadRazr, 8, "Площади разработки колодца");
+            Ensure(db, tr, LayerLeadSand, 2, "Площади песка колодца");
+            Ensure(db, tr, LayerLeadZas, 5, "Площади засыпки колодца");
             Ensure(db, tr, LayerAlbumZ, 7, null);
         }
 

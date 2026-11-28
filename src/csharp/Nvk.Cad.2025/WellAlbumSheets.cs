@@ -20,7 +20,7 @@ namespace Nvk.Cad
         public double X, Y;
         public double Rim, BottomZ, Height, Diam, OuterR;
         public double SandW, SandArea, Thick;
-        public double SBerm, SFloor, TrenchArea, FloorW;
+        public double SBerm, SBermGross, SFloor, SFloorGross, STrenchFloor, TrenchArea, FloorW;
         public double HExc, SandTop, SandBot, HSand, BfTop, BfBot, HBf;
         public double BermL, BermR;
         public List<WellPt> Sand;
@@ -56,6 +56,7 @@ namespace Nvk.Cad
             "NVK-MH-PIT", "NVK-MH-SAND", "NVK-MH-BERM", "NVK-MH-SLOPE",
             "NVK-MH-TXT", "NVK-MH-PIPE-C", "NVK-MH-PIPE-R",
             "NVK-MH-КОЛ-ПЕСОК", "NVK-MH-КОЛ-ЗАС", "NVK-MH-КОЛ-S", "NVK-MH-КОЛ-Z",
+            "NVK-MH-В-РАЗР", "NVK-MH-В-ПЕСОК", "NVK-MH-В-ЗАС",
             "NVK-MH-HATCH-WELL"
         };
 
@@ -326,7 +327,10 @@ namespace Nvk.Cad
                 f.SandArea = WellAlbum.SandAreaFact(r.SandArea, r.SandW, f.SandW);
                 f.SandBot = WellAlbum.Fact(r.BottomZ, ampZ, seed, 12);
                 f.SBerm = r.SBerm;
+                f.SBermGross = r.SBermGross;
                 f.SFloor = r.SFloor;
+                f.SFloorGross = r.SFloorGross;
+                f.STrenchFloor = r.STrenchFloor;
                 f.HExc = r.HExc;
                 f.SandTopA = r.SandTop;
                 f.SandBotA = r.SandBot;
@@ -350,7 +354,7 @@ namespace Nvk.Cad
                 if (f.Height < 0.0) f.Height = 0.0;
                 f.HalfL = WellAlbum.Fact(r.OuterR, ampS, seed, 4);
                 f.HalfR = WellAlbum.Fact(r.OuterR, ampS, seed, 5);
-                f.Ex = WellAlbum.RoundedPrism(r.SBerm, r.SFloor, r.HExc);
+                f.Ex = WellAlbum.RoundedBermMinusTrench(r.SBermGross, r.TrenchArea, r.SFloor, r.HExc);
                 f.SandV = WellAlbum.RoundedPrism(r.SandTop, r.SandBot, r.HSand);
                 f.BfV = WellAlbum.RoundedPrism(r.BfTop, r.BfBot, r.HBf);
                 int sampleSeed = seed + (sheet == 0 ? 101 : 307);
@@ -724,6 +728,7 @@ namespace Nvk.Cad
             if (sheet == 2) return "";
             var a = new List<double>();
             var b = new List<double>();
+            var c = new List<double>();
             var h = new List<double>();
             for (int i = 0; i < facts.Count; i++)
             {
@@ -736,8 +741,9 @@ namespace Nvk.Cad
                 }
                 else if (sheet == 1)
                 {
-                    a.Add(f.SBerm);
-                    b.Add(f.SFloor);
+                    a.Add(f.SBermGross);
+                    b.Add(f.Trench);
+                    c.Add(f.SFloor);
                     h.Add(f.HExc);
                 }
                 else
@@ -748,7 +754,7 @@ namespace Nvk.Cad
                 }
             }
             if (sheet == 0) return WellAlbum.SandFormula(a, b, h);
-            if (sheet == 1) return WellAlbum.ExcavationFormula(a, b, h);
+            if (sheet == 1) return WellAlbum.ExcavationFormula(a, b, c, h);
             return WellAlbum.BackfillFormula(a, b, h);
         }
 
@@ -853,7 +859,23 @@ namespace Nvk.Cad
                 new Point2d(bot0, y0), new Point2d(bot1, y0),
                 new Point2d(top1, y1), new Point2d(top0, y1)
             };
-            if (fill) PaperHatch(ps, tr, ring, "ANSI31", 3.0, 5);
+            if (fill)
+            {
+                double ySand = y0 + (y1 - y0) * 0.28;
+                double t = (ySand - y0) / (y1 - y0);
+                double sx0 = bot0 + (top0 - bot0) * t;
+                double sx1 = bot1 + (top1 - bot1) * t;
+                PaperHatch(ps, tr, new Point2d[]
+                {
+                    new Point2d(sx0, ySand), new Point2d(sx1, ySand),
+                    new Point2d(top1, y1), new Point2d(top0, y1)
+                }, "DOTS", 4.0, 5);
+                PaperHatch(ps, tr, new Point2d[]
+                {
+                    new Point2d(bot0, y0), new Point2d(bot1, y0),
+                    new Point2d(sx1, ySand), new Point2d(sx0, ySand)
+                }, "AR-SAND", 6.0, 2);
+            }
             PaperPoly(ps, tr, ring, true, fill ? (short)5 : (short)7);
             Paper(ps, tr, top0, y1 + 0.3, "Д" + WellAlbum.Num(f.BermL),
                 1.6, 22.0, AttachmentPoint.BottomLeft);
@@ -987,7 +1009,7 @@ namespace Nvk.Cad
             public double X, Y, Diam, Thick;
             public double SandW0, SandW, SideL, SideR, SandArea, SandBot, SandV;
             public double SandTopA, SandBotA, HSand, BfTop, BfBot, HBf, BfV;
-            public double SBerm, SFloor, FloorW0, FloorW, HExc;
+            public double SBerm, SBermGross, SFloor, SFloorGross, STrenchFloor, FloorW0, FloorW, HExc;
             public double BermL, BermR, PitBot, DepthL, DepthR, Trench, Ex;
             public double Rim, WellBot, Height, HalfL, HalfR;
             public bool HasSample;

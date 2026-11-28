@@ -99,7 +99,9 @@ namespace Nvk.Core.Tests
             }
             Assert.True(WellAlbum.PlanLayerOn(0, "NVK-MH-КОЛ-ПЕСОК"));
             Assert.False(WellAlbum.PlanLayerOn(1, "NVK-MH-КОЛ-ПЕСОК"));
-            Assert.True(WellAlbum.PlanLayerOn(1, "NVK-MH-КОЛ-S"));
+            Assert.True(WellAlbum.PlanLayerOn(1, "NVK-MH-В-РАЗР"));
+            Assert.True(WellAlbum.PlanLayerOn(0, "NVK-MH-В-ПЕСОК"));
+            Assert.True(WellAlbum.PlanLayerOn(3, "NVK-MH-В-ЗАС"));
             Assert.True(WellAlbum.PlanLayerOn(3, "NVK-MH-КОЛ-ЗАС"));
             Assert.False(WellAlbum.PlanLayerOn(2, "NVK-MH-КОЛ-ЗАС"));
             Assert.Contains("К1", WellAlbum.TitleOf(0, "3, 6", "К1"));
@@ -119,9 +121,15 @@ namespace Nvk.Core.Tests
             Assert.Contains("0,50", sand);
             Assert.Contains("0,75", sand);
             Assert.Contains("Объем песчаного основания", sand);
-            string pit = WellAlbum.ExcavationFormula(new[] { 6.0 }, new[] { 2.0 }, new[] { 2.0 });
-            Assert.Contains("(6,00+2,00)/2×2,00", pit);
-            Assert.Contains("8,00", pit);
+            string pit = WellAlbum.ExcavationFormula(
+                new[] { 6.0 }, new[] { 1.0 }, new[] { 2.0 }, new[] { 2.0 });
+            Assert.Contains("(6,00−1,00+2,00)/2×2,00", pit);
+            Assert.Contains("7,00", pit);
+            string lead = WellAlbum.LeaderRazr(6.46, 1.26, 4.0, 0.40, 1.85);
+            Assert.Contains("Sбровка=6,46−1,26=5,20", lead);
+            Assert.Contains("Sподошва=4,00−0,40=3,60", lead);
+            Assert.Contains("Hср=1,85", lead);
+            Assert.Contains("м2, м", lead);
             string back = WellAlbum.BackfillFormula(new[] { 5.0 }, new[] { 3.0 }, new[] { 1.0 });
             Assert.Contains("(5,00+3,00)/2×1,00", back);
             Assert.Contains("4,00", back);

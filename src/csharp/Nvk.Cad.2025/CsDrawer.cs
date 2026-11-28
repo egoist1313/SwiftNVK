@@ -332,7 +332,8 @@ namespace Nvk.Cad
             double sR = sandHalf > 1e-6 ? sandHalf : TrenchGeom.XAtRight(g, m, zSeat);
             if (sL > bL) sL = bL;
             if (sR > bR) sR = bR;
-            var fill = HatchOf(ProfileKind.Zasypka, g);
+            var soil = SoilFill();
+            var sand = SandBedding(g);
             double xHitL, zHitL, xHitR, zHitR;
             TrenchGeom.BackfillDaylight(g, -bL, zBot, -xTopL, TrenchGeom.SurfZAt(g, -xTopL),
                 out xHitL, out zHitL);
@@ -344,7 +345,7 @@ namespace Nvk.Cad
             {
                 var d = ToDraw(left, sc, osh, ox, oy);
                 AddPline(btr, tr, d, Aci(5), true, 0);
-                ApplyHatch(btr, tr, d, fill);
+                ApplyHatch(btr, tr, d, soil);
             }
             var right = WellBackfillPoly(xHitR, zHitR,
                 wellR, TrenchGeom.BackfillZ(g, wellR), zSeat, sR, zBot, bR);
@@ -352,8 +353,43 @@ namespace Nvk.Cad
             {
                 var d = ToDraw(right, sc, osh, ox, oy);
                 AddPline(btr, tr, d, Aci(5), true, 0);
-                ApplyHatch(btr, tr, d, fill);
+                ApplyHatch(btr, tr, d, soil);
             }
+            DrawSandSide(btr, tr, -wellR, -sL, zBot, zSeat, sc, osh, ox, oy, sand);
+            DrawSandSide(btr, tr, wellR, sR, zBot, zSeat, sc, osh, ox, oy, sand);
+        }
+
+        static void DrawSandSide(BlockTableRecord btr, Transaction tr,
+            double xWell, double xSand, double zBot, double zSeat,
+            double sc, double osh, double ox, double oy, FillStyle sand)
+        {
+            if (Math.Abs(xSand) < Math.Abs(xWell) + 0.02) return;
+            if (zSeat < zBot + 0.02) return;
+            var poly = new[]
+            {
+                P(xWell, zBot), P(xSand, zBot), P(xSand, zSeat), P(xWell, zSeat)
+            };
+            var d = ToDraw(poly, sc, osh, ox, oy);
+            AddPline(btr, tr, d, Aci(2), true, 0);
+            ApplyHatch(btr, tr, d, sand);
+        }
+
+        static FillStyle SoilFill()
+        {
+            var sh = NvkSession.Sheet(ProfileKind.Zasypka);
+            if (sh != null && sh.HatchSoil != null && !string.IsNullOrEmpty(sh.HatchSoil.Pattern))
+                return sh.HatchSoil;
+            return FillStyle.Rgb("DOTS", 80, 50, 20, HatchPat.SoilScale);
+        }
+
+        static FillStyle SandBedding(SectionGeom g)
+        {
+            var sh = NvkSession.Sheet(ProfileKind.Zasypka);
+            if (sh != null && sh.HatchSand != null && !string.IsNullOrEmpty(sh.HatchSand.Pattern))
+                return sh.HatchSand;
+            var p = HatchOf(ProfileKind.Pesok, g);
+            if (p != null && !string.IsNullOrEmpty(p.Pattern)) return p;
+            return FillStyle.Rgb("AR-SAND", 0, 0, 255, HatchPat.SandScale);
         }
 
         static Point2d[] WellBackfillPoly(double xBerm, double zBerm, double xWell, double zWellSurf,

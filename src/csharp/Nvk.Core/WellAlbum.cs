@@ -9,7 +9,11 @@ namespace Nvk.Core
     public sealed class WellSlice
     {
         public double SBerm;
+        public double SBermGross;
+        public double STrenchBerm;
         public double SFloor;
+        public double SFloorGross;
+        public double STrenchFloor;
         public double HExc;
         public double SandTop;
         public double SandBot;
@@ -26,7 +30,7 @@ namespace Nvk.Core
     /// Песок — поверхность песка и подошва минус колодец.
     /// Засыпка — бровка и поверхность песка минус траншея и минус часть
     /// колодца, которая шире траншеи.
-    /// Объём каждого листа — (S1+S2)/2×Hср по уже вычтенным площадям.
+    /// Песок и засыпка: (S1+S2)/2×Hср. Разработка печатает (Sбр−Sтр+Sпод)/2×Hср.
     /// Штриховка песка на плане — прямоугольник подушки, его контур не режется.
     /// </summary>
     public static class WellAlbum
@@ -93,9 +97,83 @@ namespace Nvk.Core
             return PrismText("Объем песчаного основания: (Sпов+Sпод)/2×Hср=", tops, bots, hs);
         }
 
-        public static string ExcavationFormula(IList<double> sBerm, IList<double> sFloor, IList<double> h)
+        public static string ExcavationFormula(
+            IList<double> sBerm, IList<double> sTrench, IList<double> sFloor, IList<double> h)
         {
-            return PrismText("Объем разработки котлована: (Sбр+Sпод)/2×Hср=", sBerm, sFloor, h);
+            var parts = new StringBuilder();
+            double sum = 0.0;
+            int n = sBerm == null ? 0 : sBerm.Count;
+            for (int i = 0; i < n; i++)
+            {
+                double sb = Math.Round(sBerm[i], 2);
+                double tr = sTrench != null && i < sTrench.Count ? Math.Round(sTrench[i], 2) : 0.0;
+                double sf = sFloor != null && i < sFloor.Count ? Math.Round(sFloor[i], 2) : 0.0;
+                double z = h != null && i < h.Count ? Math.Round(h[i], 2) : 0.0;
+                if (sb < 0.0) sb = 0.0;
+                if (tr < 0.0) tr = 0.0;
+                if (tr > sb) tr = sb;
+                if (sf < 0.0) sf = 0.0;
+                if (z < 0.0) z = 0.0;
+                double v = Math.Round((sb - tr + sf) * 0.5 * z, 2);
+                sum += v;
+                if (parts.Length > 0) parts.Append("+");
+                parts.Append("(").Append(Num(sb)).Append("−").Append(Num(tr))
+                    .Append("+").Append(Num(sf)).Append(")/2×").Append(Num(z));
+            }
+            sum = Math.Round(sum, 2);
+            if (parts.Length == 0) parts.Append("0,00");
+            return "Объем разработки котлована: (Sбр−Sтр+Sпод)/2×Hср="
+                + parts + "=" + Num(sum) + " м3";
+        }
+
+        /// <summary>Sбровка=полная−траншея=остаток. То же для подошвы. Единицы снизу.</summary>
+        public static string LeaderRazr(double berm, double trench, double floor, double floorTrench, double h)
+        {
+            return MinusLine("Sбровка", berm, trench)
+                + "\\P" + MinusLine("Sподошва", floor, floorTrench)
+                + "\\P" + "Hср=" + Num(h)
+                + "\\P" + "м2, м";
+        }
+
+        public static string LeaderSand(double top, double bot, double h)
+        {
+            return "Sпов=" + Num(top)
+                + "\\P" + "Sпод=" + Num(bot)
+                + "\\P" + "Hср=" + Num(h)
+                + "\\P" + "м2, м";
+        }
+
+        public static string LeaderZas(double top, double bot, double h)
+        {
+            return "Sбр=" + Num(top)
+                + "\\P" + "Sпес=" + Num(bot)
+                + "\\P" + "Hср=" + Num(h)
+                + "\\P" + "м2, м";
+        }
+
+        public static double RoundedBermMinusTrench(double berm, double trench, double floor, double h)
+        {
+            double sb = Math.Round(berm, 2);
+            double tr = Math.Round(trench, 2);
+            double sf = Math.Round(floor, 2);
+            double z = Math.Round(h, 2);
+            if (sb < 0.0) sb = 0.0;
+            if (tr < 0.0) tr = 0.0;
+            if (tr > sb) tr = sb;
+            if (sf < 0.0) sf = 0.0;
+            if (z < 0.0) z = 0.0;
+            return Math.Round((sb - tr + sf) * 0.5 * z, 2);
+        }
+
+        static string MinusLine(string name, double gross, double cut)
+        {
+            double g = Math.Round(gross, 2);
+            double c = Math.Round(cut, 2);
+            if (g < 0.0) g = 0.0;
+            if (c < 0.0) c = 0.0;
+            if (c > g) c = g;
+            double n = Math.Round(g - c, 2);
+            return name + "=" + Num(g) + "−" + Num(c) + "=" + Num(n);
         }
 
         public static string BackfillFormula(IList<double> tops, IList<double> bots, IList<double> hs)
@@ -214,19 +292,20 @@ namespace Nvk.Core
                 case 0:
                     return Eq(layer, "NVK-MH-SAND") || Eq(layer, "NVK-MH-PIT")
                         || Eq(layer, "NVK-MH-TXT") || Eq(layer, "NVK-MH-BERM")
-                        || Eq(layer, "NVK-MH-КОЛ-ПЕСОК");
+                        || Eq(layer, "NVK-MH-КОЛ-ПЕСОК") || Eq(layer, "NVK-MH-В-ПЕСОК");
                 case 1:
                     return Eq(layer, "NVK-MH-BERM") || Eq(layer, "NVK-MH-PIT")
                         || Eq(layer, "NVK-MH-SLOPE") || Eq(layer, "NVK-MH-TXT")
                         || Eq(layer, "NVK-MH-PIPE-C") || Eq(layer, "NVK-MH-PIPE-R")
-                        || Eq(layer, "NVK-MH-КОЛ-S");
+                        || Eq(layer, "NVK-MH-В-РАЗР");
                 case 2:
                     return Eq(layer, "NVK-MH-PIT") || Eq(layer, "NVK-MH-TXT")
                         || Eq(layer, "NVK-MH-HATCH-WELL") || Eq(layer, "NVK-MH-PIPE-C")
                         || Eq(layer, "NVK-MH-КОЛ-Z");
                 default:
                     return Eq(layer, "NVK-MH-BERM") || Eq(layer, "NVK-MH-TXT")
-                        || Eq(layer, "NVK-MH-PIPE-R") || Eq(layer, "NVK-MH-КОЛ-ЗАС");
+                        || Eq(layer, "NVK-MH-PIPE-R") || Eq(layer, "NVK-MH-КОЛ-ЗАС")
+                        || Eq(layer, "NVK-MH-В-ЗАС");
             }
         }
 
@@ -342,8 +421,14 @@ namespace Nvk.Core
             var both = new List<List<WellPt>>();
             for (int i = 0; i < trenchCuts.Count; i++) both.Add(trenchCuts[i]);
             for (int i = 0; i < diskCuts.Count; i++) both.Add(diskCuts[i]);
-            s.SBerm = NetArea(berm, trenchCuts, step);
-            s.SFloor = NetArea(floor, trenchCuts, step);
+            s.SBermGross = WellPitGeom.PolyArea(berm);
+            s.STrenchBerm = AreaInside(berm, trenchCuts, step);
+            s.SBerm = s.SBermGross - s.STrenchBerm;
+            if (s.SBerm < 0.0) s.SBerm = 0.0;
+            s.SFloorGross = WellPitGeom.PolyArea(floor);
+            s.STrenchFloor = AreaInside(floor, trenchCuts, step);
+            s.SFloor = s.SFloorGross - s.STrenchFloor;
+            if (s.SFloor < 0.0) s.SFloor = 0.0;
             s.SandTop = NetArea(cap, diskCuts, step);
             s.SandBot = NetArea(floor, diskCuts, step);
             s.BfTop = NetArea(berm, both, step);
