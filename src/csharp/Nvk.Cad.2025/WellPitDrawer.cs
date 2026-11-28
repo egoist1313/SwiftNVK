@@ -1448,7 +1448,7 @@ namespace Nvk.Cad
                     WellAlbum.LeaderSand(m.SFloorGross, m.SWellFloor, m.SCapGross, m.SWellCap, m.HSand));
             NvkLeader.Make(ms, tr, LayerLeadZas, ax, ay, tx, ay - 3.0,
                 WellAlbum.LeaderZas(m.SCapGross, m.SWellCap, m.HSoilSand,
-                    m.SBermGross, m.STrenchBerm, m.HSoilBerm));
+                    m.SBermGross, m.STrenchBerm));
             NvkText.Make(ms, tr, LayerAlbumZ, it.W.X, it.W.Y + 0.45,
                 it.W.Sump.ToString("0.000", ru), 0.25,
                 AttachmentPoint.BottomCenter, 0.0, 8.0, true);

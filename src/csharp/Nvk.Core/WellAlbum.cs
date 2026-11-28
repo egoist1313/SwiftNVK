@@ -140,27 +140,27 @@ namespace Nvk.Core
         }
 
         /// <summary>
-        /// Песок засыпки: подошва минус колодец и бровка песка минус колодец.
+        /// Песок засыпки: подошва минус колодец и верх поверхности минус колодец.
         /// На лист песка эта выноска не ставится.
         /// </summary>
         public static string LeaderSand(double floor, double wellFloor, double cap, double wellCap, double h)
         {
-            return AreaLine("Sоснования", floor, wellFloor)
-                + "\\P" + AreaLine("Sверха", cap, wellCap)
+            return "Песок:"
+                + "\\P" + AreaLine("Sоснования", floor, wellFloor)
+                + "\\P" + AreaLine("Sверх", cap, wellCap)
                 + "\\P" + HeightLine("Hср", h);
         }
 
         /// <summary>
-        /// Местный грунт: песок минус колодец и верх бровки котлована.
-        /// У каждой площади своя высота.
+        /// Местный грунт: основание на поверхности песка и бровка котлована, одна Hср.
         /// </summary>
-        public static string LeaderZas(double cap, double wellCap, double hSand,
-            double berm, double trench, double hBerm)
+        public static string LeaderZas(double cap, double wellCap, double h,
+            double berm, double trench)
         {
-            return AreaLine("Sпеска", cap, wellCap)
-                + "\\P" + HeightLine("Hпеска", hSand)
+            return "Местный грунт:"
+                + "\\P" + AreaLine("Sосн", cap, wellCap)
                 + "\\P" + AreaLine("Sбровка", berm, trench)
-                + "\\P" + HeightLine("Hбровка", hBerm);
+                + "\\P" + HeightLine("Hср", h);
         }
 
         public static double RoundedBermMinusTrench(double berm, double trench, double floor, double h)
