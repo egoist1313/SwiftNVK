@@ -102,7 +102,9 @@ namespace Nvk.Core.Tests
             Assert.True(WellAlbum.PlanLayerOn(1, "NVK-MH-В-РАЗР"));
             Assert.True(WellAlbum.PlanLayerOn(0, "NVK-MH-В-ПЕСОК"));
             Assert.True(WellAlbum.PlanLayerOn(3, "NVK-MH-В-ЗАС"));
-            Assert.True(WellAlbum.PlanLayerOn(3, "NVK-MH-КОЛ-ЗАС"));
+            Assert.True(WellAlbum.PlanLayerOn(3, "NVK-MH-ЗАСЫПКА"));
+            Assert.False(WellAlbum.PlanLayerOn(3, "NVK-MH-КОЛ-ЗАС"));
+            Assert.False(WellAlbum.PlanLayerOn(0, "NVK-MH-ЗАСЫПКА"));
             Assert.False(WellAlbum.PlanLayerOn(2, "NVK-MH-КОЛ-ЗАС"));
             Assert.Contains("К1", WellAlbum.TitleOf(0, "3, 6", "К1"));
             Assert.Contains("песчаного", WellAlbum.TitleOf(0, "3", "К1"));
@@ -130,6 +132,12 @@ namespace Nvk.Core.Tests
             Assert.Contains("Sподошва=4,00−0,40=3,60", lead);
             Assert.Contains("Hср=1,85", lead);
             Assert.Contains("м2, м", lead);
+            string bermLead = WellAlbum.LeaderSandBerm(20.5, 0.20);
+            Assert.Contains("Sбровка=20,50", bermLead);
+            Assert.Contains("Hср=0,20", bermLead);
+            Assert.Contains("м2, м", bermLead);
+            Assert.DoesNotContain("−", bermLead);
+            Assert.DoesNotContain("−", sand);
             string back = WellAlbum.BackfillFormula(new[] { 5.0 }, new[] { 3.0 }, new[] { 1.0 });
             Assert.Contains("(5,00+3,00)/2×1,00", back);
             Assert.Contains("4,00", back);

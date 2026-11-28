@@ -739,27 +739,68 @@ namespace Nvk.Cad
         }
 
         /// <summary>
-        /// Бровка на отметке поверхности песка. Слой обратной засыпки котлована,
-        /// его включает лист «Кол. засыпка».
+        /// Бровка на отметке поверхности песка: слой NVK-MH-ЗАСЫПКА и мультивыноска
+        /// площади этого контура. Траншея из песка не вычитается.
         /// </summary>
         static void DrawSandBerm(BlockTableRecord ms, Transaction tr, List<WellItem> grp, WellPitShape s)
         {
             if (s == null) return;
             Func<double, double, double> fill = null;
             double bed = 0.0;
+            double cx = 0.0, cy = 0.0, hSum = 0.0;
+            int n = 0, hn = 0;
             if (grp != null)
             {
                 for (int i = 0; i < grp.Count; i++)
                 {
-                    if (grp[i] == null) continue;
-                    if (fill == null) fill = grp[i].FillTin;
-                    if (grp[i].Cfg != null && grp[i].Cfg.Bedding > bed)
-                        bed = grp[i].Cfg.Bedding;
+                    var it = grp[i];
+                    if (it == null) continue;
+                    if (fill == null) fill = it.FillTin;
+                    if (it.Cfg != null && it.Cfg.Bedding > bed) bed = it.Cfg.Bedding;
+                    if (it.W != null)
+                    {
+                        cx += it.W.X;
+                        cy += it.W.Y;
+                        n++;
+                    }
+                    if (it.S != null && it.W != null)
+                    {
+                        hSum += MeasureOf(it).HSand;
+                        hn++;
+                    }
                 }
             }
             var ring = WellPitGeom.SandCapRing(s, fill, bed);
             if (ring == null || ring.Count < 3) return;
-            AddPline3(ms, tr, ring, true, LayerAlbumFill, 5, null);
+            AddPline3(ms, tr, ring, true, LayerZasyp, 5, null);
+            if (n > 0)
+            {
+                cx /= n;
+                cy /= n;
+            }
+            else
+            {
+                cx = ring[0].X;
+                cy = ring[0].Y;
+            }
+            double px = s.Px, py = s.Py;
+            if (px * px + py * py < 1e-8) { px = 0.0; py = 1.0; }
+            int best = 0;
+            double bestD = double.MaxValue;
+            for (int i = 0; i < ring.Count; i++)
+            {
+                double d = (ring[i].X - cx) * px + (ring[i].Y - cy) * py;
+                if (d < bestD)
+                {
+                    bestD = d;
+                    best = i;
+                }
+            }
+            double ax = ring[best].X;
+            double ay = ring[best].Y;
+            double h = hn > 0 ? hSum / hn : bed;
+            NvkLeader.Make(ms, tr, LayerZasyp, ax, ay, ax - 3.5, ay + 1.2,
+                WellAlbum.LeaderSandBerm(WellPitGeom.PolyArea(ring), h));
         }
 
         static void DrawPitStats(BlockTableRecord ms, Transaction tr, List<WellItem> grp, WellPitShape s)

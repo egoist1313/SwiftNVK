@@ -55,7 +55,7 @@ namespace Nvk.Cad
         {
             "NVK-MH-PIT", "NVK-MH-SAND", "NVK-MH-BERM", "NVK-MH-SLOPE",
             "NVK-MH-TXT", "NVK-MH-PIPE-C", "NVK-MH-PIPE-R",
-            "NVK-MH-КОЛ-ПЕСОК", "NVK-MH-КОЛ-ЗАС", "NVK-MH-КОЛ-S", "NVK-MH-КОЛ-Z",
+            "NVK-MH-КОЛ-ПЕСОК", "NVK-MH-КОЛ-ЗАС", "NVK-MH-ЗАСЫПКА", "NVK-MH-КОЛ-S", "NVK-MH-КОЛ-Z",
             "NVK-MH-В-РАЗР", "NVK-MH-В-ПЕСОК", "NVK-MH-В-ЗАС",
             "NVK-MH-HATCH-WELL"
         };

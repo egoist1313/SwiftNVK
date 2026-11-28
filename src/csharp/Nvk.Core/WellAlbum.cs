@@ -143,6 +143,14 @@ namespace Nvk.Core
                 + "\\P" + "м2, м";
         }
 
+        /// <summary>Бровка песка целиком: траншея из этой площади не вычитается.</summary>
+        public static string LeaderSandBerm(double area, double h)
+        {
+            return "Sбровка=" + Num(area)
+                + "\\P" + "Hср=" + Num(h)
+                + "\\P" + "м2, м";
+        }
+
         public static string LeaderZas(double top, double bot, double h)
         {
             return "Sбр=" + Num(top)
@@ -304,7 +312,7 @@ namespace Nvk.Core
                         || Eq(layer, "NVK-MH-КОЛ-Z");
                 default:
                     return Eq(layer, "NVK-MH-BERM") || Eq(layer, "NVK-MH-TXT")
-                        || Eq(layer, "NVK-MH-PIPE-R") || Eq(layer, "NVK-MH-КОЛ-ЗАС")
+                        || Eq(layer, "NVK-MH-PIPE-R") || Eq(layer, "NVK-MH-ЗАСЫПКА")
                         || Eq(layer, "NVK-MH-В-ЗАС");
             }
         }
@@ -403,8 +411,9 @@ namespace Nvk.Core
         }
 
         /// <summary>
-        /// Три пары площадей и Hср. Траншея вычитается из разработки и засыпки.
-        /// Колодец вычитается из песка и засыпки. Из разработки колодец не вычитается.
+        /// Три пары площадей и Hср. Траншея вычитается из разработки и из верха засыпки.
+        /// Из песка траншея не вычитается. Колодец вычитается из песка и засыпки.
+        /// Из разработки колодец не вычитается.
         /// </summary>
         public static WellSlice Measure(
             IList<WellPt> berm, IList<WellPt> floor, IList<WellPt> cap,
