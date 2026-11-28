@@ -15,7 +15,7 @@ namespace Nvk.Cad
 {
     public sealed class LispBridge
     {
-        const string PingOk = "NVK ok 0.289";
+        const string PingOk = "NVK ok 0.290";
 
         [LispFunction("NVK-PING")]
         public static ResultBuffer Ping(ResultBuffer args)
@@ -86,6 +86,7 @@ namespace Nvk.Cad
         {
             NvkSession.FreshRandom = true;
             NvkSession.FreshRandomKind = 0;
+            NvkSession.WellFactFresh = true;
             if (args != null)
             {
                 var arr = args.AsArray();
@@ -718,6 +719,7 @@ namespace Nvk.Cad
                 {
                     NvkSession.FreshRandom = true;
                     NvkSession.FreshRandomKind = 0;
+                    NvkSession.WellFactFresh = true;
                 }
             }
             return Text("ok");

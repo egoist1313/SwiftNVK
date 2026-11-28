@@ -42,7 +42,7 @@ namespace Nvk.Cad
         readonly CheckBox _useBe, _l1mh;
         readonly Button _btnRoad, _btnEarth, _btnBot, _btnHat, _btnPav, _btnCs;
         readonly ComboBox _cL0, _cL6;
-        readonly TextBox _mhGap, _mhSand, _mhSlope, _mhBed, _mhTrL, _mhTrR, _mhVpPlan, _mhVpCs, _mhSitW, _mhSitH;
+        readonly TextBox _mhGap, _mhSand, _mhSlope, _mhBed, _mhTrL, _mhTrR, _mhVpPlan, _mhVpCs, _mhSitW, _mhSitH, _mhDSize, _mhDZ;
         readonly ComboBox _mhSurf, _mhBf, _mhCorners, _mhScale, _mhJoint;
         readonly CheckBox _mhJoin, _mhSheets;
         readonly Label _mhFenceLbl;
@@ -405,10 +405,12 @@ namespace Nvk.Cad
             pMh.Controls.Add(Btn("Набор выбранным…", OpenWellSetsPicked, 240));
             pMhSet.Controls.Add(Head("Листы"));
             _mhSheets = Chk(pMhSet, "Листы + видовые экраны", true);
-            _mhVpPlan = Num(pMhSet, "Лист план 1:", "500");
+            _mhVpPlan = Num(pMhSet, "Лист план 1:", "200");
             _mhVpCs = Num(pMhSet, "Лист сечения 1:", "200");
             _mhSitW = Num(pMhSet, "Ситуация ширина, мм", "108");
             _mhSitH = Num(pMhSet, "Ситуация высота, мм", "104");
+            _mhDSize = Num(pMhSet, "Д размеры, ± м", "0.15");
+            _mhDZ = Num(pMhSet, "Д отметки, ± м", "0.05");
             pMhSet.Controls.Add(Head("Поверхности"));
             _mhSurf = SurfCombo(pMhSet, "TIN бровки и откосов (пусто = L0)");
             _mhBf = SurfCombo(pMhSet, "TIN засыпки (песок и объём)");
@@ -494,6 +496,8 @@ namespace Nvk.Cad
             Pick(_mhJoint, string.IsNullOrEmpty(NvkUiState.WellJoint) ? "SOCKET" : NvkUiState.WellJoint);
             if (_mhSheets != null) _mhSheets.Checked = NvkUiState.WellDoSheets;
             if (_mhVpPlan != null) _mhVpPlan.Text = NvkUiState.WellVpPlan.ToString("0");
+            if (_mhDSize != null) _mhDSize.Text = NvkUiState.WellDSize.ToString("0.###");
+            if (_mhDZ != null) _mhDZ.Text = NvkUiState.WellDZ.ToString("0.###");
             if (_mhVpCs != null) _mhVpCs.Text = NvkUiState.WellVpCs.ToString("0");
             if (_mhSitW != null) _mhSitW.Text = NvkUiState.WellSitW.ToString("0.#");
             if (_mhSitH != null) _mhSitH.Text = NvkUiState.WellSitH.ToString("0.#");
@@ -710,8 +714,8 @@ namespace Nvk.Cad
             if (_mhSheets != null) NvkUiState.WellDoSheets = _mhSheets.Checked;
             if (_mhVpPlan != null)
             {
-                NvkUiState.WellVpPlan = Parse(_mhVpPlan, 500);
-                if (NvkUiState.WellVpPlan < 1) NvkUiState.WellVpPlan = 500;
+                NvkUiState.WellVpPlan = Parse(_mhVpPlan, 200);
+                if (NvkUiState.WellVpPlan < 1) NvkUiState.WellVpPlan = 200;
             }
             if (_mhVpCs != null)
             {
@@ -720,6 +724,8 @@ namespace Nvk.Cad
             }
             if (_mhSitW != null) NvkUiState.WellSitW = Parse(_mhSitW, PlanGeom.SitPaperW);
             if (_mhSitH != null) NvkUiState.WellSitH = Parse(_mhSitH, PlanGeom.SitPaperH);
+            if (_mhDSize != null) NvkUiState.WellDSize = Math.Max(0.0, Parse(_mhDSize, 0.15));
+            if (_mhDZ != null) NvkUiState.WellDZ = Math.Max(0.0, Parse(_mhDZ, 0.05));
             PlanGeom.ClampSitPaper(ref NvkUiState.WellSitW, ref NvkUiState.WellSitH);
             if (_mhSand != null) NvkUiState.WellSandGap = Math.Max(0.0, Parse(_mhSand, 0.20));
             if (_mhBed != null) NvkUiState.WellBedding = Math.Max(0.0, Parse(_mhBed, 0.10));

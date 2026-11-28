@@ -1,0 +1,139 @@
+using System.Collections.Generic;
+using Nvk.Core;
+using Xunit;
+
+namespace Nvk.Core.Tests
+{
+    public class WellAlbumTests
+    {
+        [Fact]
+        public void SandVolumeIsPadAreaTimesThickness()
+        {
+            double area = 1.4 * 1.4;
+            Assert.Equal(0.196, WellAlbum.SandVolume(area, 0.10), 3);
+            Assert.Equal(0.0, WellAlbum.SandVolume(area, 0.0), 6);
+        }
+
+        [Fact]
+        public void ExcavationIsPitPrismMinusTrench()
+        {
+            double prism = WellAlbum.PitPrism(10.0, 4.0, 2.0, 2.0);
+            Assert.Equal(14.0, prism, 6);
+            double net = WellAlbum.ExcavationVolume(10.0, 4.0, 2.0, 2.0, 1.0);
+            Assert.Equal(12.0, net, 6);
+            Assert.Equal(12.0 - 0.196, WellAlbum.BackfillVolume(net, 0.196), 3);
+        }
+
+        [Fact]
+        public void TrenchAreaInsideBermIgnoresThePartOutside()
+        {
+            var berm = Square(-5, 5);
+            var trench = new List<List<WellPt>>
+            {
+                new List<WellPt>
+                {
+                    new WellPt(0, -0.5, 0), new WellPt(8, -0.5, 0),
+                    new WellPt(8, 0.5, 0), new WellPt(0, 0.5, 0)
+                }
+            };
+            double a = WellAlbum.AreaInside(berm, trench, 0.25);
+            Assert.InRange(a, 4.0, 6.0);
+        }
+
+        [Fact]
+        public void SampleOnSandStaysInThePad()
+        {
+            var sand = Square(-0.7, 0.7);
+            double x, y;
+            Assert.True(WellAlbum.SamplePoint(sand, null, 42, out x, out y));
+            Assert.True(WellPitGeom.PointInPoly(sand, x, y));
+        }
+
+        [Fact]
+        public void SampleOnFloorMissesTheTrench()
+        {
+            var floor = Square(-2, 2);
+            var trench = new List<List<WellPt>>
+            {
+                new List<WellPt>
+                {
+                    new WellPt(-2, -0.4, 0), new WellPt(2, -0.4, 0),
+                    new WellPt(2, 0.4, 0), new WellPt(-2, 0.4, 0)
+                }
+            };
+            double x, y;
+            Assert.True(WellAlbum.SamplePoint(floor, trench, 7, out x, out y));
+            Assert.True(WellPitGeom.PointInPoly(floor, x, y));
+            Assert.False(WellPitGeom.PointInPoly(trench[0], x, y));
+            Assert.True(System.Math.Abs(y) > 0.4);
+        }
+
+        [Fact]
+        public void FactStaysInsideTheAmpAndRepeats()
+        {
+            double a = WellAlbum.Fact(203.70, 0.05, WellAlbum.SeedOf("1A2B"), 3);
+            double b = WellAlbum.Fact(203.70, 0.05, WellAlbum.SeedOf("1A2B"), 3);
+            Assert.Equal(a, b, 9);
+            Assert.InRange(a, 203.65, 203.75);
+            Assert.Equal(1.10, WellAlbum.Fact(1.10, 0.0, 5, 1), 6);
+        }
+
+        [Fact]
+        public void AlbumLayoutsAreNotPipeSheets()
+        {
+            Assert.Equal(4, WellAlbum.LayoutNames.Length);
+            Assert.Equal("Кол. песок", WellAlbum.LayoutNames[0]);
+            Assert.Equal("Кол. разработка", WellAlbum.LayoutNames[1]);
+            Assert.Equal("Кол. положение", WellAlbum.LayoutNames[2]);
+            Assert.Equal("Кол. засыпка", WellAlbum.LayoutNames[3]);
+            for (int i = 0; i < WellAlbum.LayoutNames.Length; i++)
+            {
+                string n = WellAlbum.LayoutNames[i];
+                Assert.NotEqual("Разработка", n);
+                Assert.NotEqual("Труба", n);
+                Assert.NotEqual("Обратная засыпка", n);
+                Assert.False(n.StartsWith("Песок"));
+                Assert.False(n.StartsWith("Защитный слой"));
+                Assert.False(WellAlbum.PlanLayerOn(i, "NVK-MH-HATCH-TR"));
+                Assert.False(WellAlbum.PlanLayerOn(i, "NVK-MH-РАЗРАБОТКА"));
+            }
+            Assert.True(WellAlbum.PlanLayerOn(0, "NVK-MH-КОЛ-ПЕСОК"));
+            Assert.False(WellAlbum.PlanLayerOn(1, "NVK-MH-КОЛ-ПЕСОК"));
+            Assert.True(WellAlbum.PlanLayerOn(1, "NVK-MH-КОЛ-S"));
+            Assert.True(WellAlbum.PlanLayerOn(3, "NVK-MH-КОЛ-ЗАС"));
+            Assert.False(WellAlbum.PlanLayerOn(2, "NVK-MH-КОЛ-ЗАС"));
+            Assert.Contains("К1", WellAlbum.TitleOf(0, "3, 6", "К1"));
+            Assert.Contains("песчаного", WellAlbum.TitleOf(0, "3", "К1"));
+            Assert.Contains("котлована", WellAlbum.TitleOf(1, "3", ""));
+            Assert.Contains("положение", WellAlbum.TitleOf(2, "3", ""));
+            Assert.Contains("засыпка", WellAlbum.TitleOf(3, "3", ""));
+        }
+
+        [Fact]
+        public void PrintedFormulaMatchesTheAreas()
+        {
+            Assert.Equal(4.84, WellAlbum.SandAreaFact(4.0, 2.0, 2.2), 6);
+            string sand = WellAlbum.SandFormula(new[] { 2.0 }, 0.50);
+            Assert.Contains("2,00", sand);
+            Assert.Contains("0,50", sand);
+            Assert.Contains("1,00", sand);
+            string pit = WellAlbum.ExcavationFormula(
+                new[] { 10.0 }, new[] { 4.0 }, new[] { 2.0 }, new[] { 2.0 }, new[] { 1.0 });
+            Assert.Contains("12,00", pit);
+            string back = WellAlbum.BackfillFormula(12.0, 0.20);
+            Assert.Contains("12,00", back);
+            Assert.Contains("0,20", back);
+            Assert.Contains("11,80", back);
+            Assert.Contains("∅1000", WellAlbum.PlasticLine(4, 1.0));
+        }
+
+        static List<WellPt> Square(double a, double b)
+        {
+            return new List<WellPt>
+            {
+                new WellPt(a, a, 0), new WellPt(b, a, 0),
+                new WellPt(b, b, 0), new WellPt(a, b, 0)
+            };
+        }
+    }
+}

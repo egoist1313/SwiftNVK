@@ -193,6 +193,12 @@ namespace Nvk.Cad
             return Build(doc, false);
         }
 
+        /// <summary>Включить видовые без перехода на вкладку. Альбом колодцев зовёт после своих листов.</summary>
+        public static void Wake(Database db)
+        {
+            EntModAllVps(db);
+        }
+
         /// <summary>
         /// forcePlan — схема колодцев: окно плана берётся со слоёв NVK-MH-*,
         /// даже если этап «План» труб выключен.
@@ -660,7 +666,7 @@ namespace Nvk.Cad
 
             int nEp = ScaleN(NvkUiState.VpScaleEp, 1000);
             int nCs = ScaleN(_forcePlan ? NvkUiState.WellVpCs : NvkUiState.VpScaleCs, 200);
-            int nPlan = ScaleN(_forcePlan ? NvkUiState.WellVpPlan : NvkUiState.VpScalePlan, 500);
+            int nPlan = ScaleN(_forcePlan ? NvkUiState.WellVpPlan : NvkUiState.VpScalePlan, _forcePlan ? 200 : 500);
             if (_forcePlan) epCells = null;
             SheetWin vol = null;
             if (!_forcePlan && NvkUiState.DoVol && NvkSession.VolWins != null)

@@ -183,6 +183,7 @@ namespace Nvk.Cad
         {
             NvkSession.FreshRandom = true;
             NvkSession.FreshRandomKind = 0;
+            NvkSession.WellFactFresh = true;
             var doc = AcadApp.DocumentManager.MdiActiveDocument;
             if (doc != null)
                 doc.Editor.WriteMessage("\n[НВК] новый набор случайных отклонений по всем уровням.");

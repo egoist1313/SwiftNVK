@@ -49,7 +49,7 @@ namespace Nvk.Cad
 
     static class NvkSession
     {
-        public const string Version = "0.289";
+        public const string Version = "0.290";
         public static int RunId;
         public static DomainResult Last;
         public static List<DomainResult> Runs = new List<DomainResult>();
@@ -120,6 +120,8 @@ namespace Nvk.Cad
         public static List<double> CachePlanLat;
         public static string CachePlanLdr = "";
         public static bool FreshRandom;
+        /// <summary>Следующий альбом колодцев берёт новый набор Д. Обновить без этого флага держит прежний.</summary>
+        public static bool WellFactFresh;
         /// <summary>0 = все уровни, 1..5 = только этот ProfileKind.</summary>
         public static int FreshRandomKind;
         public static readonly Point3d[] EpLvl = new Point3d[5];

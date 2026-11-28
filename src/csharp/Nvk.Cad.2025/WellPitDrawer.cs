@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Windows.Forms;
 using Autodesk.AutoCAD.ApplicationServices;
 using Autodesk.AutoCAD.Colors;
@@ -42,6 +43,10 @@ namespace Nvk.Cad
         const string LayerRazrab = "NVK-MH-РАЗРАБОТКА";
         const string LayerZasyp = "NVK-MH-ЗАСЫПКА";
         const string LayerTxt = "NVK-MH-TXT";
+        const string LayerAlbumSand = "NVK-MH-КОЛ-ПЕСОК";
+        const string LayerAlbumFill = "NVK-MH-КОЛ-ЗАС";
+        const string LayerAlbumS = "NVK-MH-КОЛ-S";
+        const string LayerAlbumZ = "NVK-MH-КОЛ-Z";
 
         [CommandMethod("НВК-КОЛОДЦЫ", CommandFlags.UsePickSet)]
         public void RunRu() { Run(false); }
@@ -83,11 +88,13 @@ namespace Nvk.Cad
             var doc = AcadApp.DocumentManager.MdiActiveDocument;
             if (doc == null) return;
             NvkPalette.Flush();
+            WellAlbumSession.Clear();
             var ed = doc.Editor;
             var cfg = CfgFromUi();
             LoadFence(doc.Database, cfg);
             var csItems = new List<WellCsDraw>();
             int nOk = 0, nSkip = 0, nKept = 0;
+            string albumNet = "";
             List<ObjectId> ids = null;
             var kept = new Dictionary<string, double[]>(StringComparer.OrdinalIgnoreCase);
             if (!keepRot)
@@ -147,6 +154,7 @@ namespace Nvk.Cad
                             nSkip++;
                             continue;
                         }
+                        if (albumNet.Length == 0) albumNet = NetOf(st);
                         string h = well.Handle ?? id.Handle.ToString();
                         double[] rot;
                         if (kept.TryGetValue(h, out rot) && rot != null && rot.Length >= 2)
@@ -231,6 +239,7 @@ namespace Nvk.Cad
                         {
                             DrawSand(ms, tr, grp[i].W, cfg);
                             DrawName(ms, tr, grp[i].W, grp[i].S != null ? grp[i].S : shape);
+                            DrawAlbumMarks(ms, tr, grp[i]);
                         }
                         var berm = shape != null && shape.Berm != null && shape.Berm.Count >= 3
                             ? shape.Berm
@@ -241,6 +250,8 @@ namespace Nvk.Cad
                             CollectPipes(batch, grp[i].W, berm);
                     }
                     DrawPipeBatch(ms, tr, batch, berms);
+                    DrawAlbumHatches(ms, tr, items, batch, berms);
+                    RememberAlbum(items, batch, albumNet);
                     tr.Commit();
                 }
             }
@@ -299,10 +310,11 @@ namespace Nvk.Cad
         {
             try
             {
-                string msg = NvkSheets.Build(doc, true);
+                NvkPipeline.StageCodes();
+                string msg = WellAlbumSheets.Build(doc);
                 NvkLog.Write(msg);
                 ed.WriteMessage("\n" + msg);
-                NvkPipeline.StageCodes();
+                NvkPipeline.SaveNod();
             }
             catch (Exc ex)
             {
@@ -323,7 +335,9 @@ namespace Nvk.Cad
                 n += EraseCs(doc.Database, tr);
                 tr.Commit();
             }
-            doc.Editor.WriteMessage("\n[НВК] колодцы: снято " + n + " объектов.");
+            int nLay = WellAlbumSheets.Delete();
+            doc.Editor.WriteMessage("\n[НВК] колодцы: снято " + n + " объектов."
+                + (nLay > 0 ? "  листов " + nLay : ""));
         }
 
         static bool AskCsPoint(Editor ed)
@@ -1283,6 +1297,177 @@ namespace Nvk.Cad
             return (BlockTableRecord)tr.GetObject(bt[BlockTableRecord.ModelSpace], OpenMode.ForWrite);
         }
 
+        static string NetOf(CivilDb.Structure st)
+        {
+            if (st == null) return "";
+            try
+            {
+                var p = st.GetType().GetProperty("NetworkName");
+                if (p == null) return "";
+                var v = p.GetValue(st, null) as string;
+                return v ?? "";
+            }
+            catch (Exc) { return ""; }
+        }
+
+        static void DrawAlbumMarks(BlockTableRecord ms, Transaction tr, WellItem it)
+        {
+            if (it == null || it.W == null || it.S == null) return;
+            var ru = CultureInfo.GetCultureInfo("ru-RU");
+            double sF = WellPitGeom.FloorArea(it.S);
+            double sB = WellPitGeom.BermArea(it.S);
+            if (sF > 1e-4 || sB > 1e-4)
+            {
+                string t = "Sподошва=" + sF.ToString("0.00", ru)
+                    + "\\PS" + "Sбровка=" + sB.ToString("0.00", ru);
+                NvkText.Make(ms, tr, LayerAlbumS, it.W.X, it.W.Y - 0.7, t, 0.25,
+                    AttachmentPoint.TopCenter, 0.0, 14.0, true);
+            }
+            NvkText.Make(ms, tr, LayerAlbumZ, it.W.X, it.W.Y + 0.45,
+                it.W.Sump.ToString("0.000", ru), 0.25,
+                AttachmentPoint.BottomCenter, 0.0, 8.0, true);
+        }
+
+        static void DrawAlbumHatches(BlockTableRecord ms, Transaction tr,
+            List<WellItem> items, PipeBatch batch, List<List<WellPt>> berms)
+        {
+            if (items == null) return;
+            var under = new List<ObjectId>();
+            double z = batch != null ? batch.Z : 0.0;
+            var sands = new List<List<WellPt>>();
+            for (int i = 0; i < items.Count; i++)
+            {
+                var it = items[i];
+                if (it == null || it.W == null) continue;
+                var sand = WellPitGeom.SandRect(it.W, it.Cfg);
+                if (sand == null || sand.Count < 3) continue;
+                sands.Add(sand);
+                AddHatch(ms, tr, sand, null, LayerAlbumSand, "AR-SAND", 0.1, 2, z, under);
+            }
+            var trenches = TrenchRings(batch);
+            if (berms == null) return;
+            for (int i = 0; i < berms.Count; i++)
+            {
+                var berm = berms[i];
+                if (berm == null || berm.Count < 3) continue;
+                var holes = new List<List<WellPt>>();
+                AddInside(holes, berm, trenches);
+                AddInside(holes, berm, sands);
+                AddHatch(ms, tr, berm, holes, LayerAlbumFill, "AR-SAND", 0.1, 5, z, under);
+            }
+            SendUnder(ms, tr, under);
+        }
+
+        static void AddInside(List<List<WellPt>> holes, IList<WellPt> berm, List<List<WellPt>> rings)
+        {
+            if (holes == null || berm == null || rings == null) return;
+            for (int i = 0; i < rings.Count; i++)
+            {
+                var r = rings[i];
+                if (r == null || r.Count < 3) continue;
+                double cx, cy;
+                if (!WellPitGeom.PolyCentroid(r, out cx, out cy)) continue;
+                if (!WellPitGeom.PointInPoly(berm, cx, cy)) continue;
+                holes.Add(r);
+            }
+        }
+
+        static List<List<WellPt>> TrenchRings(PipeBatch batch)
+        {
+            var list = new List<List<WellPt>>();
+            if (batch == null || batch.Rects == null || batch.Rects.Count == 0) return list;
+            var loops = WellPitGeom.UnionRects(batch.Rects, batch.Z, false);
+            for (int i = 0; i < loops.Count; i++)
+            {
+                var lp = loops[i];
+                if (lp == null || lp.Pts == null || lp.Pts.Count < 3) continue;
+                list.Add(new List<WellPt>(lp.Pts));
+            }
+            return list;
+        }
+
+        static void RememberAlbum(List<WellItem> items, PipeBatch batch, string net)
+        {
+            WellAlbumSession.Clear();
+            WellAlbumSession.Net = net ?? "";
+            WellAlbumSession.Trenches = TrenchRings(batch);
+            if (items == null) return;
+            for (int i = 0; i < items.Count; i++)
+            {
+                var it = items[i];
+                if (it == null || it.W == null || it.S == null) continue;
+                var w = it.W;
+                var cfg = it.Cfg ?? new WellPitCfg();
+                double bed = Math.Max(0.0, cfg.Bedding);
+                double bot = w.Sump - bed;
+                double zL = SideZ(it, -1, w.Rim);
+                double zR = SideZ(it, 1, w.Rim);
+                var sand = WellPitGeom.SandRect(w, cfg);
+                var floor = FirstRing(it.S.Bottoms);
+                if (floor == null) floor = CopyRing(it.S.Outer);
+                var row = new WellAlbumRow
+                {
+                    Name = w.Name,
+                    Handle = string.IsNullOrEmpty(it.Handle) ? w.Handle : it.Handle,
+                    X = w.X,
+                    Y = w.Y,
+                    Rim = w.Rim,
+                    BottomZ = bot,
+                    Height = w.Height,
+                    Diam = w.Diam,
+                    OuterR = WellPitGeom.Radius(w),
+                    SandW = WellPitGeom.SandHalf(w, cfg) * 2.0,
+                    SandArea = WellPitGeom.PolyArea(sand),
+                    Thick = bed,
+                    SBerm = WellPitGeom.BermArea(it.S),
+                    SFloor = WellPitGeom.FloorArea(it.S),
+                    FloorW = WellPitGeom.BottomHalf(w, cfg) * 2.0,
+                    BermL = zL,
+                    BermR = zR,
+                    Sand = CopyRing(sand),
+                    Floor = floor
+                };
+                var berm = it.S.Berm != null && it.S.Berm.Count >= 3
+                    ? it.S.Berm
+                    : FirstRing(it.S.Berms);
+                row.TrenchArea = WellAlbum.AreaInside(berm, WellAlbumSession.Trenches, 0.25);
+                WellAlbumSession.Rows.Add(row);
+            }
+        }
+
+        static double SideZ(WellItem it, int sign, double fallback)
+        {
+            var w = it.W;
+            var s = it.S;
+            double px = s != null ? s.Px : 0.0;
+            double py = s != null ? s.Py : 1.0;
+            double reach = 1.0;
+            if (s != null && s.BermAcross > 0.05) reach = s.BermAcross;
+            else if (s != null && s.AcrossHalf > 0.05) reach = s.AcrossHalf + 0.5;
+            double x = w.X + sign * px * reach;
+            double y = w.Y + sign * py * reach;
+            double z = it.Tin != null ? it.Tin(x, y) : fallback;
+            if (double.IsNaN(z) || z < -500.0 || z > 10000.0) z = fallback;
+            return z;
+        }
+
+        static List<WellPt> FirstRing(List<List<WellPt>> rings)
+        {
+            if (rings == null) return null;
+            for (int i = 0; i < rings.Count; i++)
+            {
+                if (rings[i] != null && rings[i].Count >= 3)
+                    return CopyRing(rings[i]);
+            }
+            return null;
+        }
+
+        static List<WellPt> CopyRing(IList<WellPt> pts)
+        {
+            if (pts == null || pts.Count < 3) return null;
+            return new List<WellPt>(pts);
+        }
+
         static void EnsureLayers(Database db, Transaction tr)
         {
             Ensure(db, tr, LayerPit, 1);
@@ -1297,6 +1482,10 @@ namespace Nvk.Cad
             Ensure(db, tr, LayerRazrab, 8, "Разработка");
             Ensure(db, tr, LayerZasyp, 5, "Обратная засыпка колодца");
             Ensure(db, tr, LayerTxt, 7, null);
+            Ensure(db, tr, LayerAlbumSand, 2, "Песок под колодец");
+            Ensure(db, tr, LayerAlbumFill, 5, "Обратная засыпка котлована колодца");
+            Ensure(db, tr, LayerAlbumS, 7, null);
+            Ensure(db, tr, LayerAlbumZ, 7, null);
         }
 
         static void Ensure(Database db, Transaction tr, string name, short color)

@@ -177,7 +177,13 @@ namespace Nvk.Cad
         public static string WellJoint = "SOCKET";
         /// <summary>Листы схемы колодцев. Масштабы свои, к «Параметры» труб не привязаны.</summary>
         public static bool WellDoSheets = true;
-        public static double WellVpPlan = 500;
+        public static double WellVpPlan = 200;
+        /// <summary>Случайный Д размеров схемы, ± м. 0 — проект без сдвига.</summary>
+        public static double WellDSize = 0.15;
+        /// <summary>Случайный Д отметок схемы, ± м.</summary>
+        public static double WellDZ = 0.05;
+        /// <summary>Зерно Д альбома. Меняется по Рандом, Обновить его не трогает.</summary>
+        public static int WellFactSalt = 1;
         public static double WellVpCs = 200;
         public static double WellSitW = 108.0;
         public static double WellSitH = 104.0;
@@ -536,6 +542,9 @@ namespace Nvk.Cad
             Pair(rb, "MH_JOINT", WellJoint ?? "SOCKET");
             Pair(rb, "MH_SHEETS", WellDoSheets ? "1" : "0");
             Pair(rb, "MH_VP_PLAN", F(WellVpPlan, 0));
+            Pair(rb, "MH_D_SIZE", F(WellDSize, 3));
+            Pair(rb, "MH_D_Z", F(WellDZ, 3));
+            Pair(rb, "MH_D_SALT", WellFactSalt.ToString());
             Pair(rb, "MH_VP_CS", F(WellVpCs, 0));
             Pair(rb, "MH_SIT_W", F(WellSitW, 1));
             Pair(rb, "MH_SIT_H", F(WellSitH, 1));
@@ -813,7 +822,10 @@ namespace Nvk.Cad
             WellTrenchRight = 0.0;
             WellJoint = "SOCKET";
             WellDoSheets = true;
-            WellVpPlan = 500;
+            WellVpPlan = 200;
+            WellDSize = 0.15;
+            WellDZ = 0.05;
+            WellFactSalt = 1;
             WellVpCs = 200;
             WellSitW = PlanGeom.SitPaperW;
             WellSitH = PlanGeom.SitPaperH;
@@ -1031,7 +1043,13 @@ namespace Nvk.Cad
                 case "MH_TR_R": WellTrenchRight = D(v, WellTrenchRight); break;
                 case "MH_JOINT": if (v.Length > 0) WellJoint = v; break;
                 case "MH_SHEETS": WellDoSheets = v != "0"; break;
-                case "MH_VP_PLAN": WellVpPlan = D(v, WellVpPlan); if (WellVpPlan < 1) WellVpPlan = 500; break;
+                case "MH_VP_PLAN": WellVpPlan = D(v, WellVpPlan); if (WellVpPlan < 1) WellVpPlan = 200; break;
+                case "MH_D_SIZE": WellDSize = D(v, WellDSize); if (WellDSize < 0) WellDSize = 0; break;
+                case "MH_D_Z": WellDZ = D(v, WellDZ); if (WellDZ < 0) WellDZ = 0; break;
+                case "MH_D_SALT":
+                    WellFactSalt = (int)Math.Round(D(v, WellFactSalt));
+                    if (WellFactSalt == 0) WellFactSalt = 1;
+                    break;
                 case "MH_VP_CS": WellVpCs = D(v, WellVpCs); if (WellVpCs < 1) WellVpCs = 200; break;
                 case "MH_SIT_W": WellSitW = D(v, WellSitW); if (WellSitW < 20.0) WellSitW = 20.0; break;
                 case "MH_SIT_H": WellSitH = D(v, WellSitH); if (WellSitH < 20.0) WellSitH = 20.0; break;

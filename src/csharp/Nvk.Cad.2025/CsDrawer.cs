@@ -152,6 +152,8 @@ namespace Nvk.Cad
             NvkAnno.CaptureDim(db, tr);
 
             bool cut = NvkUiState.WellCsAsCut;
+            if (!cut && NvkUiState.WellDoSheets)
+                return "[НВК] колодцы: сечения на четырёх листах альбома";
             int nSt = WellCutStage.Count;
             double hw = 3.0;
             foreach (var it in items)
