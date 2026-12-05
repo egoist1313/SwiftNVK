@@ -230,7 +230,8 @@ namespace Nvk.Core
                 ProfileBand.Build(chain, axis, cfg, kind, band, out top, out bot);
             IList<WellNotch.Site> pits = WellNotch.UseSlope(kind)
                 ? ProfileBand.PitSites(chain, axis, cfg, band, kind) : null;
-            bool dropWell = kind != ProfileKind.Razrabotka || band == null || band.GapMh(kind);
+            // Диаметр шахты вычитается и на разработке, даже если знак колодца на листе выключен.
+            bool dropWell = true;
             double ch = 0.0;
             foreach (var seg in chain.Segs)
             {

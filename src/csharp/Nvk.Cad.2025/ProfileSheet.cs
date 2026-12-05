@@ -160,7 +160,8 @@ namespace Nvk.Cad
             if (kind == ProfileKind.Razrabotka)
             {
                 var l1 = NvkSession.L1 ?? L1Style.Default();
-                DrawL1Body(ms, tr, layer, last, o, lSc, hSc, osh, cfg, l1, l1.ShowManholes);
+                // Галочка прячет только знак колодца. Диаметр, отступ и откос из котлована вычитаются всегда.
+                DrawL1Body(ms, tr, layer, last, o, lSc, hSc, osh, cfg, l1, true);
                 if (l1.ShowManholes)
                     DrawManholes(ms, tr, layer, last, o, lSc, hSc, osh, cfg, kind);
             }

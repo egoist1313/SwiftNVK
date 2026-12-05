@@ -67,8 +67,7 @@ namespace Nvk.Cad
                 cfg.ApplyPavement();
             double mSt = cfg.SlopeLeft() > cfg.SlopeRight() ? cfg.SlopeLeft() : cfg.SlopeRight();
             var stations = StationCalc.Parse(stationsStr, chain, mSt, cfg.Zones);
-            bool showMh = NvkSession.L1 == null || NvkSession.L1.ShowManholes;
-            if (showMh)
+            // Шахта не попадает в поперечники трубы. Галочка L1 прячет только знак на продольнике.
             {
                 var keep = new List<double>();
                 foreach (var s in stations)
@@ -148,7 +147,7 @@ namespace Nvk.Cad
                 var g = SectionGeom.From(hit, cfg, z, pav);
                 g.ZoneType = zt;
                 g.LatOff = 0.0;
-                g.InManhole = showMh && chain.InManhole(s);
+                g.InManhole = chain.InManhole(s);
                 g.ManholeHalfW = chain.ManholeRAt(s, false);
                 if (g.InManhole) continue;
                 double fb = g.Elev.TrenchBottom + Scatter.Meters(s, chain.Total, scatter, RowScatter.Amp(HeightSrc.TrenchBottom));
