@@ -299,7 +299,7 @@ namespace Nvk.Core.Tests
             Assert.Equal(BackfillKind.Sand, rows[0].Fill);
             Assert.Equal(BackfillKind.Soil, rows[1].Fill);
             Assert.Equal(5.0, rows[0].Length, 6);
-            Assert.Equal(5.0, rows[1].Length, 6);
+            Assert.Equal(10.0, rows[1].Length, 6);
             var lv = new VolLevel { Kind = ProfileKind.Zasypka, Rows = rows };
             string t = VolumeCalc.FormatLevel(lv, cfg);
             Assert.Contains("Обратная засыпка песком", t);
@@ -307,7 +307,7 @@ namespace Nvk.Core.Tests
         }
 
         [Fact]
-        public void ExcavationIgnoresFuturePavement()
+        public void ExcavationIncludesPavement()
         {
             var cfg = new SectionConfig
             {
@@ -322,7 +322,7 @@ namespace Nvk.Core.Tests
             };
             var rows = VolumeCalc.ForLevel(OnePipe(), axis, ProfileKind.Razrabotka, cfg);
             double B = TrenchWidth.For(0.3, JointType.Socket);
-            Assert.Equal(2.1 * 10.0 * B, rows[0].Volume, 5);
+            Assert.Equal(3.12 * 10.0 * B, rows[0].Volume, 5);
         }
 
         [Fact]
@@ -403,7 +403,7 @@ namespace Nvk.Core.Tests
                 Assert.True(rows[0].Area > 0.01);
             }
             var l1 = VolumeCalc.ForLevel(chain, axis, ProfileKind.Razrabotka, cfg, null, opts);
-            Assert.Equal(20.0, l1[0].Length, 6);
+            Assert.Equal(19.0, l1[0].Length, 6);
             var l2 = VolumeCalc.ForLevel(chain, axis, ProfileKind.Pesok, cfg, null, opts);
             Assert.Equal(19.0, l2[0].Length, 6);
             var plain = VolumeCalc.ForLevel(chain, axis, ProfileKind.Pesok, cfg);

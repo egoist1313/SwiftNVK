@@ -26,9 +26,12 @@ namespace Nvk.Core
             switch (kind)
             {
                 case ProfileKind.Razrabotka:
-                    // Котлован до L6 (черная земля). L0 — будущее покрытие, в разработку не входит.
-                    if (g.Elev.Surface <= g.Elev.TrenchBottom + 1e-9) return 0.0;
-                    return Poly(TrenchGeom.EarthOutline(g, mLeft, mRight));
+                    // Котлован до L0: толщина покрытия входит в разработку.
+                    {
+                        double z0 = g.Elev.Surface + Math.Max(0.0, g.Pavement);
+                        if (z0 <= g.Elev.TrenchBottom + 1e-9) return 0.0;
+                        return Poly(TrenchGeom.EarthOutlineRaw(g, mLeft, mRight));
+                    }
                 case ProfileKind.Pesok:
                     {
                         double h = e.SandTop - e.TrenchBottom;
@@ -51,9 +54,9 @@ namespace Nvk.Core
                     }
                 case ProfileKind.Zasypka:
                     {
-                        double z5 = LineClamp.AfterScatterBackfill(e.Surface, e.ZashTop);
-                        if (z5 <= e.ZashTop + 1e-9) return 0.0;
-                        return Poly(TrenchGeom.BackfillOutline(g, mLeft, mRight));
+                        double z0 = e.Surface + Math.Max(0.0, g.Pavement);
+                        if (z0 <= e.ZashTop + 1e-9) return 0.0;
+                        return Poly(TrenchGeom.BackfillOutlineRaw(g, mLeft, mRight));
                     }
                 default:
                     return null;

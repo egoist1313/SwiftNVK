@@ -215,7 +215,7 @@ namespace Nvk.Core.Tests
             Assert.Equal(g.Elev.SandTop, g.Elev.ZashTop, 6);
             Assert.True(g.Elev.TrenchBottom <= g.Elev.SandTop + 1e-9);
             Assert.False(g.Elev.HasBackfill);
-            Assert.Equal(0.0, SectionArea.For(g, ProfileKind.Razrabotka, 0.5).Value, 6);
+            Assert.True(SectionArea.For(g, ProfileKind.Razrabotka, 0.5).Value > 0.0);
         }
 
         [Fact]

@@ -50,16 +50,14 @@ namespace Nvk.Core.Tests
         }
 
         [Fact]
-        public void L1AreaStopsAtL6NotL0()
+        public void L1AreaIncludesPavementToL0()
         {
             var hit = new StationHit { Station = 10, Invert = 100, Diam = 0.3 };
             var g = SectionGeom.From(hit, new SectionConfig { Bedding = 0.1, ThkZash = 0.3, Joint = JointType.Socket }, 102.0, pav: 1.02);
             double a = SectionArea.For(g, ProfileKind.Razrabotka, 0.0).Value;
             double B = g.TrenchW;
-            double toL6 = B * (g.Elev.Surface - g.Elev.TrenchBottom);
             double toL0 = B * (g.Elev.Surface + g.Pavement - g.Elev.TrenchBottom);
-            Assert.Equal(toL6, a, 5);
-            Assert.True(toL0 > toL6 + 0.5);
+            Assert.Equal(toL0, a, 5);
         }
 
         [Fact]
@@ -130,7 +128,7 @@ namespace Nvk.Core.Tests
             var hit = new StationHit { Station = 10, Invert = 100, Diam = 0.3 };
             var g = SectionGeom.From(hit, new SectionConfig { Bedding = 0.1, ThkZash = 0.3 }, 99.5, pav: 1.02);
             Assert.True(g.Elev.Surface < g.Elev.TrenchBottom);
-            Assert.Equal(0.0, SectionArea.For(g, ProfileKind.Razrabotka, 0.5).Value, 6);
+            Assert.True(SectionArea.For(g, ProfileKind.Razrabotka, 0.5).Value > 0.0);
         }
     }
 }

@@ -223,10 +223,7 @@ namespace Nvk.Core
             };
         }
 
-        /// <summary>
-        /// Контур до сырого TIN (L0). L1 разработка его не использует:
-        /// котлован до L6, L0 — будущее покрытие.
-        /// </summary>
+        /// <summary>Контур котлована до L0. Разработка берёт его целиком, вместе с одеждой.</summary>
         public static List<CsPt> EarthOutlineRaw(SectionGeom g, double mSlope)
         {
             return EarthOutlineRaw(g, mSlope, mSlope);
@@ -250,6 +247,58 @@ namespace Nvk.Core
                 new CsPt(-bL, zBot),
                 new CsPt(bR, zBot),
                 new CsPt(xTopR, zR)
+            };
+        }
+
+        /// <summary>L5 до L0. Пусто, только если верх не выше защиты.</summary>
+        public static List<CsPt> BackfillOutlineRaw(SectionGeom g, double mSlope)
+        {
+            return BackfillOutlineRaw(g, mSlope, mSlope);
+        }
+
+        public static List<CsPt> BackfillOutlineRaw(SectionGeom g, double mLeft, double mRight)
+        {
+            if (g == null || g.Elev == null) return new List<CsPt>();
+            if (mLeft < 0.0) mLeft = 0.0;
+            if (mRight < 0.0) mRight = 0.0;
+            double zZ = g.Elev.ZashTop;
+            double x0L = XTopRawLeft(g, mLeft);
+            double x0R = XTopRawRight(g, mRight);
+            double zL = Math.Max(zZ, SurfZAtRaw(g, -x0L));
+            double zR = Math.Max(zZ, SurfZAtRaw(g, x0R));
+            if (zL <= zZ + 1e-9 && zR <= zZ + 1e-9) return new List<CsPt>();
+            double xZL = XAtLeft(g, mLeft, zZ);
+            double xZR = XAtRight(g, mRight, zZ);
+            return new List<CsPt>
+            {
+                new CsPt(-xZL, zZ),
+                new CsPt(-x0L, zL),
+                new CsPt(x0R, zR),
+                new CsPt(xZR, zZ)
+            };
+        }
+
+        /// <summary>Шапка L6→L0 внутри котлована. Пусто, если одежды нет.</summary>
+        public static List<CsPt> PavementFill(SectionGeom g, double mLeft, double mRight)
+        {
+            if (g == null || g.Elev == null || g.Pavement < 1e-6) return new List<CsPt>();
+            if (mLeft < 0.0) mLeft = 0.0;
+            if (mRight < 0.0) mRight = 0.0;
+            double x6L = XTopLeft(g, mLeft);
+            double x6R = XTopRight(g, mRight);
+            double x0L = XTopRawLeft(g, mLeft);
+            double x0R = XTopRawRight(g, mRight);
+            double z6L = SurfZAt(g, -x6L);
+            double z6R = SurfZAt(g, x6R);
+            double z0L = SurfZAtRaw(g, -x0L);
+            double z0R = SurfZAtRaw(g, x0R);
+            if (z0L <= z6L + 1e-9 && z0R <= z6R + 1e-9) return new List<CsPt>();
+            return new List<CsPt>
+            {
+                new CsPt(-x0L, z0L),
+                new CsPt(-x6L, z6L),
+                new CsPt(x6R, z6R),
+                new CsPt(x0R, z0R)
             };
         }
 

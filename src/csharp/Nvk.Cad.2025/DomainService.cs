@@ -341,6 +341,8 @@ namespace Nvk.Cad
                 SlopeR = s.SlopeR,
                 TrenchLeft = s.TrenchLeft,
                 TrenchRight = s.TrenchRight,
+                WellGap = s.WellGap,
+                WellSlope = s.WellSlope,
                 ThkAsph = s.ThkAsph,
                 ThkGazn = s.ThkGazn,
                 ThkTrot = s.ThkTrot,

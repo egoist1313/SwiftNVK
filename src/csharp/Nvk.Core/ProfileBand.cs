@@ -73,14 +73,33 @@ namespace Nvk.Core
     /// </summary>
     public static class ProfileBand
     {
+        public sealed class FillPiece
+        {
+            public int DiamMm;
+            public double Diam;
+            public BackfillKind Fill;
+            public double Length;
+            public double Area;
+        }
+
         public static Dictionary<int, double> AreasByDiam(
             Chain chain, IList<AxisPt> axis, SectionConfig cfg, ProfileKind kind, BandOpts opts)
         {
             var result = new Dictionary<int, double>();
             if (kind == ProfileKind.Truba || chain == null) return result;
+            if (kind == ProfileKind.Zasypka)
+            {
+                foreach (var p in ZasypkaPieces(chain, axis, cfg, opts))
+                {
+                    if (!result.ContainsKey(p.DiamMm)) result[p.DiamMm] = 0.0;
+                    result[p.DiamMm] += p.Area;
+                }
+                return result;
+            }
             List<ChZ> top, bot;
             Build(chain, axis, cfg, kind, opts, out top, out bot);
-            SumByDiam(chain, top, bot, opts != null && opts.GapMh(kind), result);
+            var pits = kind == ProfileKind.Razrabotka ? PitSites(chain, axis, cfg, opts, kind) : null;
+            SumByDiam(chain, top, bot, opts != null && opts.GapMh(kind), pits, result);
             return result;
         }
 
@@ -89,35 +108,70 @@ namespace Nvk.Core
         {
             var acc = new Dictionary<string, Tuple<int, string, double>>();
             if (chain == null) return new List<Tuple<int, string, double>>();
-            List<ChZ> top, bot;
-            Build(chain, axis, cfg, ProfileKind.Zasypka, opts, out top, out bot);
-            bool gap = opts != null && opts.GapMh(ProfileKind.Zasypka);
-            double ch = 0.0;
-            foreach (var seg in chain.Segs)
+            foreach (var p in ZasypkaPieces(chain, axis, cfg, opts))
             {
-                double ch0 = gap ? ch + GapR(seg, true) : ch;
-                double ch1 = gap ? ch + seg.Length2d - GapR(seg, false) : ch + seg.Length2d;
-                int dmm = seg.DiamMm;
-                double x = ch0;
-                while (x < ch1 - 1e-6)
-                {
-                    double x1 = RoadZones.EndAt(x, cfg != null ? cfg.Zones : null, ch1);
-                    if (x1 <= x + 1e-9) x1 = ch1;
-                    double a = BandArea(top, bot, x, x1);
-                    string zt = cfg != null ? cfg.ZoneAt(x) : null;
-                    string ru = BackfillMap.Ru(BackfillMap.Of(zt, cfg));
-                    string key = dmm.ToString(System.Globalization.CultureInfo.InvariantCulture) + "|" + ru;
-                    Tuple<int, string, double> old;
-                    if (!acc.TryGetValue(key, out old))
-                        old = Tuple.Create(dmm, ru, 0.0);
-                    acc[key] = Tuple.Create(old.Item1, old.Item2, old.Item3 + a);
-                    x = x1;
-                }
-                ch += seg.Length2d;
+                string ru = BackfillMap.Ru(p.Fill);
+                string key = p.DiamMm.ToString(System.Globalization.CultureInfo.InvariantCulture) + "|" + ru;
+                Tuple<int, string, double> old;
+                if (!acc.TryGetValue(key, out old))
+                    old = Tuple.Create(p.DiamMm, ru, 0.0);
+                acc[key] = Tuple.Create(old.Item1, old.Item2, old.Item3 + p.Area);
             }
             var list = new List<Tuple<int, string, double>>(acc.Values);
             list.Sort((a, b) => a.Item1 != b.Item1 ? a.Item1.CompareTo(b.Item1) : string.CompareOrdinal(a.Item2, b.Item2));
             return list;
+        }
+
+        /// <summary>
+        /// L5 по зонам. Песок — до L6, выше до L0 местный грунт.
+        /// Грунт зоны — одна полоса до L0. Пустая шапка не удлиняет строку.
+        /// </summary>
+        public static List<FillPiece> ZasypkaPieces(Chain chain, IList<AxisPt> axis, SectionConfig cfg, BandOpts opts)
+        {
+            var merged = new Dictionary<string, FillPiece>();
+            if (chain == null || chain.Segs == null) return new List<FillPiece>();
+            List<ChZ> l6, zash;
+            Build(chain, axis, cfg, ProfileKind.Zasypka, opts, out l6, out zash);
+            var road = BuildSurfChZ(axis, cfg, HeightSrc.RoadTop);
+            bool capOn = PavementGap(axis, cfg);
+            var pits = PitSites(chain, axis, cfg, opts, ProfileKind.Zasypka);
+            double ch = 0.0;
+            foreach (var seg in chain.Segs)
+            {
+                double a0 = ch + seg.StartR;
+                double a1 = ch + seg.Length2d - seg.EndR;
+                if (a1 > a0 + 1e-9)
+                    WalkZas(merged, seg, cfg, a0, a1, l6, zash, road, capOn, pits);
+                ch += seg.Length2d;
+            }
+            var list = new List<FillPiece>(merged.Values);
+            list.Sort((a, b) =>
+            {
+                int c = a.DiamMm.CompareTo(b.DiamMm);
+                if (c != 0) return c;
+                return ((int)a.Fill).CompareTo((int)b.Fill);
+            });
+            return list;
+        }
+
+        /// <summary>Котлованы колодцев для L1 и L5, когда колодцы на листе включены.</summary>
+        public static List<WellNotch.Site> PitSites(Chain chain, IList<AxisPt> axis, SectionConfig cfg,
+            BandOpts opts, ProfileKind kind)
+        {
+            if (chain == null || cfg == null) return null;
+            if (!WellNotch.UseSlope(kind)) return null;
+            if (cfg.WellGap < 1e-9 && cfg.WellSlope < 1e-12) return null;
+            if (opts != null && !opts.GapMh(kind)) return null;
+            List<ChZ> top, bot;
+            Build(chain, axis, cfg, ProfileKind.Razrabotka, opts, out top, out bot);
+            var sites = WellNotch.Sites(chain, bot, cfg.WellGap, cfg.WellSlope);
+            return sites.Count == 0 ? null : sites;
+        }
+
+        public static double FreeArea(List<ChZ> top, List<ChZ> bot, double ch0, double ch1, IList<WellNotch.Site> sites)
+        {
+            if (sites == null || sites.Count == 0) return BandArea(top, bot, ch0, ch1);
+            return WellNotch.FreeArea(top, bot, ch0, ch1, sites);
         }
 
         /// <summary>Те же верх/низ, что у штриховки продольника (клип L2/L4/L6 + рандом).</summary>
@@ -132,7 +186,7 @@ namespace Nvk.Core
             if (kind == ProfileKind.Razrabotka)
             {
                 bot = trench;
-                top = earth;
+                top = BuildSurfChZ(axis, cfg, HeightSrc.RoadTop);
                 double amp = AmpOf(opts, HeightSrc.TrenchBottom);
                 if (amp > 1e-9)
                 {
@@ -228,14 +282,72 @@ namespace Nvk.Core
             }
         }
 
-        static void SumByDiam(Chain chain, List<ChZ> top, List<ChZ> bot, bool gapAtMh, Dictionary<int, double> result)
+        static void WalkZas(Dictionary<string, FillPiece> merged, PipeSeg seg, SectionConfig cfg,
+            double a0, double a1, List<ChZ> l6, List<ChZ> zash, List<ChZ> road, bool capOn, IList<WellNotch.Site> pits)
+        {
+            double x = a0;
+            while (x < a1 - 1e-9)
+            {
+                double x1 = RoadZones.EndAt(x, cfg != null ? cfg.Zones : null, a1);
+                if (x1 <= x + 1e-9) x1 = a1;
+                var fill = BackfillMap.Of(cfg != null ? cfg.ZoneAt((x + x1) * 0.5) : null, cfg);
+                double len = x1 - x;
+                if (capOn && fill == BackfillKind.Sand)
+                {
+                    var sandTop = ClipChZBelow(l6, road);
+                    AddPiece(merged, seg, BackfillKind.Sand, len, FreeArea(sandTop, zash, x, x1, pits));
+                    var capTop = ClipChZAbove(road, l6);
+                    AddPiece(merged, seg, BackfillKind.Soil, len, FreeArea(capTop, l6, x, x1, pits));
+                }
+                else if (capOn)
+                {
+                    var top = ClipChZAbove(road, zash);
+                    AddPiece(merged, seg, fill, len, FreeArea(top, zash, x, x1, pits));
+                }
+                else
+                {
+                    AddPiece(merged, seg, fill, len, FreeArea(l6, zash, x, x1, pits));
+                }
+                x = x1;
+            }
+        }
+
+        static void AddPiece(Dictionary<string, FillPiece> merged, PipeSeg seg, BackfillKind fill, double len, double area)
+        {
+            if (len < 1e-9 || area < 1e-8) return;
+            int dmm = seg.DiamMm;
+            string key = dmm.ToString(System.Globalization.CultureInfo.InvariantCulture) + ":" + ((int)fill).ToString();
+            FillPiece row;
+            if (!merged.TryGetValue(key, out row))
+            {
+                row = new FillPiece { DiamMm = dmm, Diam = seg.Diam, Fill = fill };
+                merged[key] = row;
+            }
+            row.Length += len;
+            row.Area += area;
+        }
+
+        static bool PavementGap(IList<AxisPt> axis, SectionConfig cfg)
+        {
+            if (axis == null) return false;
+            for (int i = 0; i < axis.Count; i++)
+            {
+                double road = ProfileRows.ZAt(HeightSrc.RoadTop, axis[i], cfg);
+                double earth = ProfileRows.ZAt(HeightSrc.BlackEarth, axis[i], cfg);
+                if (road - earth > 1e-3) return true;
+            }
+            return false;
+        }
+
+        static void SumByDiam(Chain chain, List<ChZ> top, List<ChZ> bot, bool gapAtMh,
+            IList<WellNotch.Site> pits, Dictionary<int, double> result)
         {
             double ch = 0.0;
             foreach (var seg in chain.Segs)
             {
                 double ch0 = gapAtMh ? ch + GapR(seg, true) : ch;
                 double ch1 = gapAtMh ? ch + seg.Length2d - GapR(seg, false) : ch + seg.Length2d;
-                double a = (ch1 > ch0 + 1e-6) ? BandArea(top, bot, ch0, ch1) : 0.0;
+                double a = (ch1 > ch0 + 1e-6) ? FreeArea(top, bot, ch0, ch1, pits) : 0.0;
                 int dmm = seg.DiamMm;
                 if (!result.ContainsKey(dmm)) result[dmm] = 0.0;
                 result[dmm] += a;

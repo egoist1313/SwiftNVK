@@ -18,6 +18,10 @@ namespace Nvk.Core
         /// <summary>0 = половина каталога. Иначе ширина дна слева/справа от оси, м.</summary>
         public double TrenchLeft { get; set; }
         public double TrenchRight { get; set; }
+        /// <summary>Отступ котлована колодца от стенки шахты, м. Вкладка «Колодец».</summary>
+        public double WellGap { get; set; }
+        /// <summary>Откос котлована колодца: горизонталь на 1 м высоты.</summary>
+        public double WellSlope { get; set; }
 
         public double SlopeLeft()
         {

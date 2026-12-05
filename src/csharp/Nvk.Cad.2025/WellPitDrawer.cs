@@ -1088,24 +1088,12 @@ namespace Nvk.Cad
             List<List<WellPt>> berms)
         {
             if (batch == null) return;
+            var saved = batch.Rects;
+            batch.Rects = new List<List<WellPt>>();
             var under = new List<ObjectId>();
             DrawPlanHatches(ms, tr, batch, berms, under);
             SendUnder(ms, tr, under);
-            var red = WellPitGeom.UnionRects(batch.Rects, batch.Z, false);
-            for (int i = 0; i < red.Count; i++)
-            {
-                var loop = red[i];
-                if (loop == null || loop.Pts == null) continue;
-                AddPline3(ms, tr, loop.Pts, loop.Closed, LayerPipeC, 1, null);
-            }
-            var blue = WellPitGeom.UnionTrenchesAll(
-                batch.Rects, batch.Wx, batch.Wy, batch.WR, batch.Z, false);
-            for (int i = 0; i < blue.Count; i++)
-            {
-                var loop = blue[i];
-                if (loop == null || loop.Pts == null) continue;
-                AddPline3(ms, tr, loop.Pts, loop.Closed, LayerPipeR, 5, null);
-            }
+            batch.Rects = saved;
         }
 
         /// <summary>
@@ -1499,7 +1487,7 @@ namespace Nvk.Cad
         {
             WellAlbumSession.Clear();
             WellAlbumSession.Net = net ?? "";
-            WellAlbumSession.Trenches = CopyRects(batch);
+            WellAlbumSession.Trenches = new List<List<WellPt>>();
             if (items == null) return;
             for (int i = 0; i < items.Count; i++)
             {
@@ -1566,7 +1554,6 @@ namespace Nvk.Cad
             var cap = WellPitGeom.SandCapRing(it.S, it.FillTin, bed);
             var disk = WellPitGeom.DiskPoly(it.W.X, it.W.Y, WellPitGeom.Radius(it.W), floorZ);
             var trenches = new List<List<WellPt>>();
-            CollectRects(it, WellPipeCfg(), trenches);
             return WellAlbum.Measure(
                 berm, floor, cap, trenches, disk, it.Tin, it.FillTin, floorZ, bed, 0.1);
         }

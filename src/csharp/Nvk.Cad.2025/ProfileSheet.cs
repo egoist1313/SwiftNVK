@@ -84,8 +84,11 @@ namespace Nvk.Cad
         static bool HasBackfill(IList<AxisPt> axis, SectionConfig cfg)
         {
             foreach (var p in axis)
-                if (p.NamedZ(NamedLine.Surface, cfg) > p.NamedZ(NamedLine.ZashTop, cfg) + 1e-4)
-                    return true;
+            {
+                double zash = p.NamedZ(NamedLine.ZashTop, cfg);
+                if (p.NamedZ(NamedLine.Surface, cfg) > zash + 1e-4) return true;
+                if (ProfileRows.ZAt(HeightSrc.RoadTop, p, cfg) > zash + 1e-4) return true;
+            }
             return false;
         }
 
@@ -169,7 +172,12 @@ namespace Nvk.Cad
                 if (gapOther)
                     DrawManholes(ms, tr, layer, last, o, lSc, hSc, osh, cfg, kind);
                 var cover = PtsFor(HeightSrc.RoadTop, last, cfg, o, lSc, hSc, osh);
-                StylePline(ms, tr, layer, cover, sh != null && sh.Cover != null ? sh.Cover : LineStyle.Rgb(255, 0, 0, "DASHED", 18));
+                var coverSt = sh != null && sh.Cover != null ? sh.Cover : LineStyle.Rgb(255, 0, 0, "DASHED", 18);
+                var pitSites = kind == ProfileKind.Zasypka ? PitSitesOf(last, cfg, gapOther) : null;
+                if (pitSites != null)
+                    DrawPitGappedStyled(ms, tr, layer, cover, last, o, lSc, hSc, osh, pitSites, coverSt);
+                else
+                    StylePline(ms, tr, layer, cover, coverSt);
                 LabelPts(ms, tr, layer, cover, CsAnnot.LineTag(HeightSrc.RoadTop), th);
                 Remember(kind, HeightSrc.RoadTop, cover, cover);
             }
@@ -235,22 +243,35 @@ namespace Nvk.Cad
                     bot = ClipPtsBelow(bot, sand);
                 RememberFact(ProfileKind.Razrabotka, HeightSrc.TrenchBottom, bot);
             }
-            // L6 не ниже L1 (вершина на пересечении).
+            // L6 остаётся линией внутри котлована. Штриховка идёт до L0.
             if (earth.Count >= 2 && bot.Count >= 2)
                 earth = ClipPtsAbove(earth, bot);
-            var hatchTop = earth;
+            var hatchTop = road;
+            if (hatchTop.Count >= 2 && bot.Count >= 2)
+                hatchTop = ClipPtsAbove(hatchTop, bot);
+            var pitSites = PitSitesOf(last, cfg, gapAtMh);
 
             if (hatchTop.Count >= 2 && bot.Count >= 2)
             {
                 var hx = HatchPat.ForKind(ProfileKind.Razrabotka, st, null)
                     ?? FillStyle.Rgb("ANSI31", 0, 0, 255, 1);
                 double hxSc = HatchPat.Scale(hx);
-                if (gapAtMh)
+                if (pitSites != null)
+                    HatchNotched(ms, tr, layer, hatchTop, bot, last, o, lSc, hSc, osh, pitSites,
+                        0.0, last.Chain.Total, hx.Pattern, hxSc, CadColor.Of(hx));
+                else if (gapAtMh)
                     HatchBandGapped(ms, tr, layer, hatchTop, bot, last, o, lSc, hx.Pattern, hxSc, CadColor.Of(hx));
                 else
                     Hatch(ms, tr, layer, Band(hatchTop, bot), hx.Pattern, hxSc, CadColor.Of(hx));
             }
-            if (gapAtMh)
+            if (pitSites != null)
+            {
+                Live(HeightSrc.BlackEarth, () => DrawPitGappedStyled(ms, tr, layer, earth, last, o, lSc, hSc, osh, pitSites, st.Earth));
+                Live(HeightSrc.TrenchBottom, () => DrawPitGappedStyled(ms, tr, layer, bot, last, o, lSc, hSc, osh, pitSites, st.Bottom));
+                Live(HeightSrc.RoadTop, () => DrawPitGappedStyled(ms, tr, layer, road, last, o, lSc, hSc, osh, pitSites, st.Road));
+                DrawPitRays(ms, tr, layer, pitSites, last, o, lSc, hSc, osh, cfg, ProfileKind.Razrabotka);
+            }
+            else if (gapAtMh)
             {
                 Live(HeightSrc.BlackEarth, () => DrawGappedStyled(ms, tr, layer, earth, last, o, lSc, st.Earth));
                 Live(HeightSrc.TrenchBottom, () => DrawGappedStyled(ms, tr, layer, bot, last, o, lSc, st.Bottom));
@@ -682,7 +703,10 @@ namespace Nvk.Cad
             }
 
             if (kind == ProfileKind.Zasypka)
-                HatchBackfill(ms, tr, layer, sh, cfg, last, o, lSc, topPts, botPts, gapAtMh);
+            {
+                var roadPts = PtsFor(HeightSrc.RoadTop, last, cfg, o, lSc, hSc, osh);
+                HatchBackfill(ms, tr, layer, sh, cfg, last, o, lSc, hSc, osh, roadPts, topPts, botPts, gapAtMh);
+            }
             else if (pat != null && topPts.Count >= 2 && botPts.Count >= 2
                 && AvgY(topPts) > AvgY(botPts) + 1e-4)
             {
@@ -748,7 +772,14 @@ namespace Nvk.Cad
             {
                 var topSt = sh != null && sh.Top != null ? sh.Top : LineStyle.Of(1, "Continuous", 30);
                 var botSt = sh != null && sh.Bot != null ? sh.Bot : LineStyle.Of(5, "Continuous", 30);
-                if (gapAtMh)
+                var bodyPits = kind == ProfileKind.Zasypka ? PitSitesOf(last, cfg, gapAtMh) : null;
+                if (bodyPits != null)
+                {
+                    Live(topSrc, () => DrawPitGappedStyled(ms, tr, layer, topPts, last, o, lSc, hSc, osh, bodyPits, topSt));
+                    Live(botSrc, () => DrawPitGappedStyled(ms, tr, layer, botPts, last, o, lSc, hSc, osh, bodyPits, botSt));
+                    DrawPitRays(ms, tr, layer, bodyPits, last, o, lSc, hSc, osh, cfg, ProfileKind.Zasypka);
+                }
+                else if (gapAtMh)
                 {
                     Live(topSrc, () => DrawGappedStyled(ms, tr, layer, topPts, last, o, lSc, topSt));
                     Live(botSrc, () => DrawGappedStyled(ms, tr, layer, botPts, last, o, lSc, botSt));
@@ -2033,17 +2064,19 @@ namespace Nvk.Cad
         }
 
         static void HatchBackfill(BlockTableRecord ms, Transaction tr, string layer,
-            SheetStyle sh, SectionConfig cfg, DomainResult last, Point3d o, double lSc,
-            List<Point2d> topPts, List<Point2d> botPts, bool gapAtMh)
+            SheetStyle sh, SectionConfig cfg, DomainResult last, Point3d o, double lSc, double hSc, double osh,
+            List<Point2d> roadPts, List<Point2d> topPts, List<Point2d> botPts, bool gapAtMh)
         {
             if (topPts == null || botPts == null || topPts.Count < 2 || botPts.Count < 2) return;
-            if (AvgY(topPts) <= AvgY(botPts) + 1e-4) return;
+            bool cap = CoverGap(last, cfg) && roadPts != null && roadPts.Count >= 2;
+            if (!cap && AvgY(topPts) <= AvgY(botPts) + 1e-4) return;
+            var pits = PitSitesOf(last, cfg, gapAtMh);
             double total = last != null && last.Chain != null ? last.Chain.Total : 0.0;
             if (cfg == null || cfg.Zones == null || cfg.Zones.Count == 0 || total < 1e-6)
             {
                 string zt = cfg != null ? cfg.ZoneType : null;
-                HatchFillBand(ms, tr, layer, last, o, lSc, topPts, botPts, gapAtMh,
-                    HatchPat.ForBackfill(sh, zt, cfg));
+                HatchZasSlice(ms, tr, layer, sh, cfg, last, o, lSc, hSc, osh, zt,
+                    roadPts, topPts, botPts, 0.0, total, gapAtMh, cap, pits);
                 return;
             }
             for (int i = 0; i < cfg.Zones.Count; i++)
@@ -2054,17 +2087,210 @@ namespace Nvk.Cad
                 double x2 = o.X + z.Ch1 * lSc;
                 var top = ClipPts(topPts, x1, x2);
                 var bot = ClipPts(botPts, x1, x2);
-                if (!BandHasHeight(top, bot)) continue;
+                var road = roadPts != null ? ClipPts(roadPts, x1, x2) : null;
+                bool tall = BandHasHeight(top, bot) || (cap && BandHasHeight(road, bot));
+                if (!tall) continue;
                 if (z.Ch0 > 1e-6)
                 {
-                    double yt = YAt(topPts, x1);
+                    double yt = cap && roadPts != null && roadPts.Count >= 2 ? YAt(roadPts, x1) : YAt(topPts, x1);
                     double yb = YAt(botPts, x1);
                     if (yt > yb + 1e-3)
                         AddLine(ms, tr, layer, x1, yb, x1, yt, Aci(7), 0);
                 }
-                HatchFillBand(ms, tr, layer, last, o, lSc, top, bot, gapAtMh,
-                    HatchPat.ForBackfill(sh, z.Type, cfg));
+                HatchZasSlice(ms, tr, layer, sh, cfg, last, o, lSc, hSc, osh, z.Type,
+                    road, top, bot, z.Ch0, z.Ch1, gapAtMh, cap, pits);
             }
+        }
+
+        static void HatchZasSlice(BlockTableRecord ms, Transaction tr, string layer,
+            SheetStyle sh, SectionConfig cfg, DomainResult last, Point3d o, double lSc, double hSc, double osh,
+            string zt, List<Point2d> road, List<Point2d> earth, List<Point2d> zash,
+            double ch0, double ch1, bool gapAtMh, bool cap, List<WellNotch.Site> pits)
+        {
+            var fill = BackfillMap.Of(zt, cfg);
+            if (cap && fill == BackfillKind.Sand)
+            {
+                var sandTop = earth;
+                if (road != null && road.Count >= 2 && earth != null && earth.Count >= 2)
+                    sandTop = ClipPtsBelow(earth, road);
+                HatchZasBand(ms, tr, layer, sh, last, o, lSc, hSc, osh, sandTop, zash, ch0, ch1, gapAtMh, pits, BackfillKind.Sand);
+                if (road != null && earth != null && earth.Count >= 2)
+                {
+                    var capTop = ClipPtsAbove(road, earth);
+                    HatchZasBand(ms, tr, layer, sh, last, o, lSc, hSc, osh, capTop, earth, ch0, ch1, gapAtMh, pits, BackfillKind.Soil);
+                }
+                return;
+            }
+            if (cap && road != null && road.Count >= 2)
+            {
+                var top = ClipPtsAbove(road, zash);
+                HatchZasBand(ms, tr, layer, sh, last, o, lSc, hSc, osh, top, zash, ch0, ch1, gapAtMh, pits, fill);
+                return;
+            }
+            HatchZasBand(ms, tr, layer, sh, last, o, lSc, hSc, osh, earth, zash, ch0, ch1, gapAtMh, pits, fill);
+        }
+
+        static void HatchZasBand(BlockTableRecord ms, Transaction tr, string layer,
+            SheetStyle sh, DomainResult last, Point3d o, double lSc, double hSc, double osh,
+            List<Point2d> top, List<Point2d> bot, double ch0, double ch1, bool gapAtMh,
+            List<WellNotch.Site> pits, BackfillKind fill)
+        {
+            var hx = ZasFill(sh, fill);
+            if (hx == null || string.IsNullOrEmpty(hx.Pattern)) return;
+            if (pits != null)
+            {
+                HatchNotched(ms, tr, layer, top, bot, last, o, lSc, hSc, osh, pits, ch0, ch1,
+                    hx.Pattern, HatchPat.Scale(hx), CadColor.Of(hx));
+                return;
+            }
+            HatchFillBand(ms, tr, layer, last, o, lSc, top, bot, gapAtMh, hx);
+        }
+
+        static FillStyle ZasFill(SheetStyle sh, BackfillKind fill)
+        {
+            FillStyle src = null;
+            if (sh != null)
+                src = fill == BackfillKind.Sand ? sh.HatchSand : (sh.HatchSoil ?? sh.Hatch);
+            if (src != null && !string.IsNullOrEmpty(src.Pattern))
+                return src;
+            return fill == BackfillKind.Sand
+                ? FillStyle.Rgb("AR-SAND", 0, 0, 255, HatchPat.SandScale)
+                : FillStyle.Rgb("DOTS", 0, 0, 255, HatchPat.SoilScale);
+        }
+
+        static bool CoverGap(DomainResult last, SectionConfig cfg)
+        {
+            if (last == null || last.Axis == null) return false;
+            foreach (var p in last.Axis)
+            {
+                if (ProfileRows.ZAt(HeightSrc.RoadTop, p, cfg) - ProfileRows.ZAt(HeightSrc.BlackEarth, p, cfg) > 1e-3)
+                    return true;
+            }
+            return false;
+        }
+
+        static List<WellNotch.Site> PitSitesOf(DomainResult last, SectionConfig cfg, bool gapAtMh)
+        {
+            if (!gapAtMh || last == null || last.Chain == null || cfg == null) return null;
+            if (cfg.WellGap < 1e-9 && cfg.WellSlope < 1e-12) return null;
+            var opts = NvkSession.BandOptsOf(last);
+            List<ChZ> top, bot;
+            ProfileBand.Build(last.Chain, last.Axis, cfg, ProfileKind.Razrabotka, opts, out top, out bot);
+            var sites = WellNotch.Sites(last.Chain, bot, cfg.WellGap, cfg.WellSlope);
+            return sites.Count == 0 ? null : sites;
+        }
+
+        static List<ChZ> ToChZ(List<Point2d> pts, Point3d o, double lSc, double hSc, double osh)
+        {
+            var r = new List<ChZ>();
+            if (pts == null || lSc < 1e-12) return r;
+            foreach (var p in pts)
+                r.Add(new ChZ((p.X - o.X) / lSc, hSc > 1e-12 ? (p.Y - o.Y) / hSc + osh : 0.0));
+            return r;
+        }
+
+        static void HatchNotched(BlockTableRecord ms, Transaction tr, string layer,
+            List<Point2d> top, List<Point2d> bot, DomainResult last, Point3d o, double lSc, double hSc, double osh,
+            IList<WellNotch.Site> sites, double ch0, double ch1, string pat, double scale, AcadColor col)
+        {
+            if (top == null || bot == null || sites == null) return;
+            var rings = WellNotch.Rings(ToChZ(top, o, lSc, hSc, osh), ToChZ(bot, o, lSc, hSc, osh), ch0, ch1, sites);
+            foreach (var ring in rings)
+            {
+                if (ring == null || ring.Count < 3) continue;
+                var paper = new Point2d[ring.Count];
+                for (int i = 0; i < ring.Count; i++)
+                    paper[i] = XY(o, lSc, hSc, osh, ring[i].Ch, ring[i].Z);
+                Hatch(ms, tr, layer, paper, pat, scale, col);
+            }
+        }
+
+        static void DrawPitGappedStyled(BlockTableRecord ms, Transaction tr, string layer,
+            List<Point2d> pts, DomainResult last, Point3d o, double lSc, double hSc, double osh,
+            IList<WellNotch.Site> sites, LineStyle st)
+        {
+            if (st == null) st = LineStyle.Of(7, "Continuous", 30);
+            if (pts == null || pts.Count < 2 || sites == null || sites.Count == 0 || last == null || last.Chain == null)
+            {
+                if (last != null) DrawGappedStyled(ms, tr, layer, pts, last, o, lSc, st);
+                return;
+            }
+            var windows = new List<double[]> { new[] { 0.0, last.Chain.Total } };
+            foreach (var s in sites)
+            {
+                double z = hSc > 1e-12 ? (YAt(pts, o.X + s.Center * lSc) - o.Y) / hSc + osh : s.ZToe;
+                double half = WellNotch.Half(s.Radius, s.Gap, s.Slope, z, s.ZToe);
+                CutWindow(windows, s.Center - half, s.Center + half);
+            }
+            foreach (var w in windows)
+            {
+                if (w[1] <= w[0] + 1e-4) continue;
+                var clip = ClipPts(pts, o.X + w[0] * lSc, o.X + w[1] * lSc);
+                if (clip.Count >= 2) StylePline(ms, tr, layer, clip, st);
+            }
+        }
+
+        static void CutWindow(List<double[]> windows, double a, double b)
+        {
+            if (b < a) { double t = a; a = b; b = t; }
+            for (int i = windows.Count - 1; i >= 0; i--)
+            {
+                double x0 = windows[i][0], x1 = windows[i][1];
+                if (b <= x0 + 1e-9 || a >= x1 - 1e-9) continue;
+                windows.RemoveAt(i);
+                if (a > x0 + 1e-6) windows.Add(new[] { x0, a });
+                if (b < x1 - 1e-6) windows.Add(new[] { b, x1 });
+            }
+        }
+
+        static void DrawPitRays(BlockTableRecord ms, Transaction tr, string layer,
+            IList<WellNotch.Site> sites, DomainResult last, Point3d o, double lSc, double hSc, double osh,
+            SectionConfig cfg, ProfileKind kind)
+        {
+            if (sites == null || last == null || last.Chain == null) return;
+            double total = last.Chain.Total;
+            foreach (var s in sites)
+            {
+                double zTop = ProfileRows.ZAtCh(last.Axis, HeightSrc.RoadTop, cfg, s.Center);
+                double zLo = kind == ProfileKind.Zasypka
+                    ? ProfileRows.ZAtCh(last.Axis, HeightSrc.ZashTop, cfg, s.Center)
+                    : s.ZToe;
+                if (zTop < zLo + 1e-6) continue;
+                WellNotch.Ray left, right;
+                WellNotch.Rays(s, zTop, out left, out right);
+                DrawRay(ms, tr, layer, o, lSc, hSc, osh, left, zLo, zTop, 0.0, total);
+                DrawRay(ms, tr, layer, o, lSc, hSc, osh, right, zLo, zTop, 0.0, total);
+            }
+        }
+
+        static void DrawRay(BlockTableRecord ms, Transaction tr, string layer,
+            Point3d o, double lSc, double hSc, double osh, WellNotch.Ray ray,
+            double zLo, double zHi, double xMin, double xMax)
+        {
+            double t0 = 0.0, t1 = 1.0;
+            if (!ClipParam(ray.Z0, ray.Z1 - ray.Z0, zLo, zHi, ref t0, ref t1)) return;
+            if (!ClipParam(ray.X0, ray.X1 - ray.X0, xMin, xMax, ref t0, ref t1)) return;
+            if (t1 <= t0 + 1e-6) return;
+            double xA = ray.X0 + (ray.X1 - ray.X0) * t0;
+            double zA = ray.Z0 + (ray.Z1 - ray.Z0) * t0;
+            double xB = ray.X0 + (ray.X1 - ray.X0) * t1;
+            double zB = ray.Z0 + (ray.Z1 - ray.Z0) * t1;
+            var p1 = XY(o, lSc, hSc, osh, xA, zA);
+            var p2 = XY(o, lSc, hSc, osh, xB, zB);
+            AddLine(ms, tr, layer, p1.X, p1.Y, p2.X, p2.Y, Aci(7), 0);
+        }
+
+        static bool ClipParam(double origin, double delta, double lo, double hi, ref double t0, ref double t1)
+        {
+            if (hi < lo) { double s = lo; lo = hi; hi = s; }
+            if (Math.Abs(delta) < 1e-12)
+                return origin >= lo - 1e-8 && origin <= hi + 1e-8;
+            double ta = (lo - origin) / delta;
+            double tb = (hi - origin) / delta;
+            if (ta > tb) { double s = ta; ta = tb; tb = s; }
+            if (ta > t0) t0 = ta;
+            if (tb < t1) t1 = tb;
+            return t1 > t0 + 1e-9;
         }
 
         static bool BandHasHeight(List<Point2d> top, List<Point2d> bot)

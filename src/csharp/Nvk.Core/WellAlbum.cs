@@ -118,6 +118,7 @@ namespace Nvk.Core
         {
             var parts = new StringBuilder();
             double sum = 0.0;
+            bool anyTr = false;
             int n = sBerm == null ? 0 : sBerm.Count;
             for (int i = 0; i < n; i++)
             {
@@ -130,16 +131,21 @@ namespace Nvk.Core
                 if (tr > sb) tr = sb;
                 if (sf < 0.0) sf = 0.0;
                 if (z < 0.0) z = 0.0;
+                bool showTr = tr >= 0.005;
                 double v = Math.Round((sb - tr + sf) * 0.5 * z, 2);
                 sum += v;
                 if (parts.Length > 0) parts.Append("+");
-                parts.Append("(").Append(Num(sb)).Append("−").Append(Num(tr))
-                    .Append("+").Append(Num(sf)).Append(")/2×").Append(Num(z));
+                parts.Append("(").Append(Num(sb));
+                if (showTr) parts.Append("−").Append(Num(tr));
+                parts.Append("+").Append(Num(sf)).Append(")/2×").Append(Num(z));
+                if (showTr) anyTr = true;
             }
             sum = Math.Round(sum, 2);
             if (parts.Length == 0) parts.Append("0,00");
-            return "Объем разработки котлована: (Sбр−Sтр+Sпод)/2×Hср="
-                + parts + "=" + Num(sum) + " м3";
+            string head = anyTr
+                ? "Объем разработки котлована: (Sбр−Sтр+Sпод)/2×Hср="
+                : "Объем разработки котлована: (Sбр+Sпод)/2×Hср=";
+            return head + parts + "=" + Num(sum) + " м3";
         }
 
         /// <summary>Sбровка=полная−траншея=остатокм2. То же для подошвы. Высота со своей единицей.</summary>
@@ -201,6 +207,12 @@ namespace Nvk.Core
 
         static string AreaLine(string name, double gross, double cut)
         {
+            if (Math.Round(cut, 2) < 0.005)
+            {
+                double g = Math.Round(gross, 2);
+                if (g < 0.0) g = 0.0;
+                return name + "=" + Num(g) + "м2";
+            }
             return MinusLine(name, gross, cut) + "м2";
         }
 

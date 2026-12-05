@@ -499,10 +499,10 @@ namespace Nvk.Cad
             short cur = 5;
             short gray = 8;
 
-            double xTopL = TrenchGeom.XTopLeft(g, mL);
-            double xTopR = TrenchGeom.XTopRight(g, mR);
-            double zWallL = TrenchGeom.SurfZAt(g, -xTopL);
-            double zWallR = TrenchGeom.SurfZAt(g, xTopR);
+            double xTopL = TrenchGeom.XTopRawLeft(g, mL);
+            double xTopR = TrenchGeom.XTopRawRight(g, mR);
+            double zWallL = TrenchGeom.SurfZAtRaw(g, -xTopL);
+            double zWallR = TrenchGeom.SurfZAtRaw(g, xTopR);
             double zL = Math.Max(e.TrenchBottom, zWallL);
             double zR = Math.Max(e.TrenchBottom, zWallR);
             bool pitUp = zL > e.TrenchBottom + 1e-6 || zR > e.TrenchBottom + 1e-6;
@@ -515,7 +515,7 @@ namespace Nvk.Cad
                 return;
             }
 
-            // Стенки от фактической L6, даже если L6 < L1 — иначе разрыв на сечении 1-1.
+            // Стенки до L0: одежда входит в котлован. L6 ниже L1 стенки всё равно доводит до верха.
             if (Math.Abs(zWallL - e.TrenchBottom) > 1e-6 || Math.Abs(xTopL - bL) > 1e-4)
                 AddSeg(btr, tr, ox + (-xTopL) * sc, oy + (zWallL - osh) * sc, ox + (-bL) * sc, oy + (e.TrenchBottom - osh) * sc, Aci(7), 0);
             if (Math.Abs(zWallR - e.TrenchBottom) > 1e-6 || Math.Abs(xTopR - bR) > 1e-4)
@@ -526,7 +526,7 @@ namespace Nvk.Cad
             // L1: штриховка котлована без верхней «крышки» — земли после разработки в яме нет.
             if (pitUp && level == 1)
             {
-                var earth = ToDraw(TrenchGeom.EarthOutline(g, mL, mR), sc, osh, ox, oy);
+                var earth = ToDraw(TrenchGeom.EarthOutlineRaw(g, mL, mR), sc, osh, ox, oy);
                 ApplyHatch(btr, tr, earth, HatchOf(ProfileKind.Razrabotka, g));
             }
 
@@ -575,12 +575,8 @@ namespace Nvk.Cad
                 tr.AddNewlyCreatedDBObject(cir, true);
             }
 
-            if (layerHatch && level >= 5 && e.HasBackfill)
-            {
-                var zas = ToDraw(TrenchGeom.BackfillDrawPoly(g, mL, mR), sc, osh, ox, oy);
-                AddPline(btr, tr, zas, Aci(cur), closed: true, lw: 30);
-                ApplyHatch(btr, tr, zas, HatchOf(ProfileKind.Zasypka, g));
-            }
+            if (layerHatch && level >= 5)
+                DrawBackfillHatches(btr, tr, g, mL, mR, sc, osh, ox, oy, cur);
 
             DrawL0L6(btr, tr, g, sc, osh, ox, oy, mL, mR, level);
             if (withDims)
@@ -728,7 +724,7 @@ namespace Nvk.Cad
                 double z4L = TrenchGeom.ZashZAt(g, -xZashL);
                 AddVertDim(btr, tr, To3(ox, oy, sc, osh, -xInvL, e.SandTop), To3(ox, oy, sc, osh, -xZashL, z4L), ox - Math.Max(xInvL, xZashL) * sc - off);
             }
-            else if (level == 5 && e.HasBackfill)
+            else if (level == 5 && (e.HasBackfill || e.Surface + g.Pavement > e.ZashTop + 1e-6))
             {
                 AddVertDim(btr, tr, To3(ox, oy, sc, osh, -xTopL, zL), To3(ox, oy, sc, osh, -xZashL, e.ZashTop), dimXl);
                 AddVertDim(btr, tr, To3(ox, oy, sc, osh, xTopR, zR), To3(ox, oy, sc, osh, xZashR, e.ZashTop), dimXr);
@@ -1039,6 +1035,53 @@ namespace Nvk.Cad
             {
                 AddSeg(btr, tr, x1, y1, x2, y2, Aci(1), 0);
             }
+        }
+
+        static void DrawBackfillHatches(BlockTableRecord btr, Transaction tr, SectionGeom g,
+            double mL, double mR, double sc, double osh, double ox, double oy, short cur)
+        {
+            var e = g.Elev;
+            double z0 = e.Surface + Math.Max(0.0, g.Pavement);
+            if (z0 <= e.ZashTop + 1e-6) return;
+            var cfg = NvkSession.Last != null ? NvkSession.Last.Cfg : null;
+            var fill = BackfillMap.Of(g.ZoneType, cfg);
+            bool sand = fill == BackfillKind.Sand && e.Surface > e.ZashTop + 1e-6;
+            if (sand)
+            {
+                var zas = ToDraw(TrenchGeom.BackfillDrawPoly(g, mL, mR), sc, osh, ox, oy);
+                if (zas.Length >= 3)
+                {
+                    AddPline(btr, tr, zas, Aci(cur), closed: true, lw: 30);
+                    ApplyHatch(btr, tr, zas, BackfillStyle(BackfillKind.Sand));
+                }
+                if (z0 > e.Surface + 1e-6)
+                {
+                    var cap = ToDraw(TrenchGeom.PavementFill(g, mL, mR), sc, osh, ox, oy);
+                    if (cap.Length >= 3)
+                    {
+                        AddPline(btr, tr, cap, Aci(cur), closed: true, lw: 30);
+                        ApplyHatch(btr, tr, cap, BackfillStyle(BackfillKind.Soil));
+                    }
+                }
+                return;
+            }
+            var soil = ToDraw(TrenchGeom.BackfillOutlineRaw(g, mL, mR), sc, osh, ox, oy);
+            if (soil.Length < 3) return;
+            AddPline(btr, tr, soil, Aci(cur), closed: true, lw: 30);
+            ApplyHatch(btr, tr, soil, BackfillStyle(BackfillKind.Soil));
+        }
+
+        static FillStyle BackfillStyle(BackfillKind kind)
+        {
+            var sh = NvkSession.Sheet(ProfileKind.Zasypka);
+            FillStyle src = null;
+            if (sh != null)
+                src = kind == BackfillKind.Sand ? sh.HatchSand : (sh.HatchSoil ?? sh.Hatch);
+            if (src != null && !string.IsNullOrEmpty(src.Pattern))
+                return src;
+            return kind == BackfillKind.Sand
+                ? FillStyle.Rgb("AR-SAND", 0, 0, 255, HatchPat.SandScale)
+                : FillStyle.Rgb("DOTS", 0, 0, 255, HatchPat.SoilScale);
         }
 
         static FillStyle HatchOf(ProfileKind kind, SectionGeom g)

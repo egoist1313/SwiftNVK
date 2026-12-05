@@ -258,6 +258,8 @@ namespace Nvk.Cad
             cfg.SlopeR = SlopeR < 0.0 ? 0.0 : SlopeR;
             cfg.TrenchLeft = TrenchLeft < 0.0 ? 0.0 : TrenchLeft;
             cfg.TrenchRight = TrenchRight < 0.0 ? 0.0 : TrenchRight;
+            cfg.WellGap = WellTrenchGap < 0.0 ? 0.0 : WellTrenchGap;
+            cfg.WellSlope = WellSlopeM < 0.0 ? 0.0 : WellSlopeM;
             cfg.Zones = RoadZones.Parse(Zones, 0.0);
             cfg.UsePipeWall = UsePipeWall;
             cfg.Walls = PipeWalls.Parse(string.IsNullOrWhiteSpace(Walls)

@@ -219,19 +219,26 @@ namespace Nvk.Core
         {
             var map = new Dictionary<string, VolRow>();
             bool vertical = VerticalWalls(cfg);
+            if (vertical && kind == ProfileKind.Zasypka && axis != null && chain != null)
+                return RowsFromPieces(chain, axis, cfg, band);
             bool splitZas = kind == ProfileKind.Zasypka && cfg != null
                 && cfg.Zones != null && cfg.Zones.Count > 0;
             List<ChZ> top = null, bot = null;
-            if (vertical && band != null && kind != ProfileKind.Truba && chain != null)
+            bool buildBand = vertical && kind != ProfileKind.Truba && chain != null && axis != null
+                && (band != null || kind == ProfileKind.Razrabotka);
+            if (buildBand)
                 ProfileBand.Build(chain, axis, cfg, kind, band, out top, out bot);
+            IList<WellNotch.Site> pits = WellNotch.UseSlope(kind)
+                ? ProfileBand.PitSites(chain, axis, cfg, band, kind) : null;
+            bool dropWell = kind != ProfileKind.Razrabotka || band == null || band.GapMh(kind);
             double ch = 0.0;
             foreach (var seg in chain.Segs)
             {
                 double gross = seg.Length2d;
                 double net = seg.NetLength;
                 double B = cfg != null ? cfg.BottomFull(seg.Diam) : TrenchWidth.For(seg.Diam, JointType.Socket);
-                double a0 = kind == ProfileKind.Razrabotka ? ch : ch + seg.StartR;
-                double a1 = kind == ProfileKind.Razrabotka ? ch + gross : ch + gross - seg.EndR;
+                double a0 = dropWell ? ch + seg.StartR : ch;
+                double a1 = dropWell ? ch + gross - seg.EndR : ch + gross;
 
                 if (kind == ProfileKind.Truba)
                 {
@@ -245,13 +252,13 @@ namespace Nvk.Core
                         double t2 = RoadZones.EndAt(t, cfg.Zones, a1);
                         if (t2 <= t + 1e-6) t2 = a1;
                         var fill = BackfillMap.Of(cfg.ZoneAt((t + t2) * 0.5), cfg);
-                        AccSpan(map, seg, ch, axis, cfg, geoms, kind, vertical, t, t2, B, fill, band, top, bot);
+                        AccSpan(map, seg, ch, axis, cfg, geoms, kind, vertical, t, t2, B, fill, band, top, bot, pits);
                         t = t2;
                     }
                 }
                 else
                 {
-                    AccSpan(map, seg, ch, axis, cfg, geoms, kind, vertical, a0, a1, B, null, band, top, bot);
+                    AccSpan(map, seg, ch, axis, cfg, geoms, kind, vertical, a0, a1, B, null, band, top, bot, pits);
                 }
                 ch += gross;
             }
@@ -274,10 +281,59 @@ namespace Nvk.Core
             return fa.CompareTo(fb);
         }
 
+        static List<VolRow> RowsFromPieces(Chain chain, IList<AxisPt> axis, SectionConfig cfg, BandOpts band)
+        {
+            var map = new Dictionary<string, VolRow>();
+            foreach (var p in ProfileBand.ZasypkaPieces(chain, axis, cfg, band))
+            {
+                double B = cfg != null ? cfg.BottomFull(p.Diam) : TrenchWidth.For(p.Diam, JointType.Socket);
+                Acc(map, p.Diam, p.Fill, p.Length, p.Area, p.Area * B, B, 0.0, null);
+            }
+            var list = new List<VolRow>(map.Values);
+            list.Sort(CompareRows);
+            return list;
+        }
+
+        /// <summary>Откос трубы: объём до L0 делится на песок до L6 и грунт выше.</summary>
+        static void SplitSlopeZas(Dictionary<string, VolRow> map, PipeSeg seg, IList<AxisPt> axis, SectionConfig cfg,
+            double a0, double a1, double B, BackfillKind? fill, double vol, double useLen, List<VolTerm> terms)
+        {
+            if (vol < 1e-12 || useLen < 1e-9) return;
+            double mid = (a0 + a1) * 0.5;
+            double z0 = ProfileRows.ZAtCh(axis, HeightSrc.RoadTop, cfg, mid);
+            double z6 = ProfileRows.ZAtCh(axis, HeightSrc.Surface, cfg, mid);
+            double zZ = ProfileRows.ZAtCh(axis, HeightSrc.ZashTop, cfg, mid);
+            var f = fill ?? BackfillMap.Of(cfg != null ? cfg.ZoneAt(mid) : null, cfg);
+            double sandH, soilH;
+            if (f == BackfillKind.Sand)
+            {
+                sandH = Math.Max(0.0, Math.Min(z0, z6) - zZ);
+                soilH = Math.Max(0.0, z0 - Math.Max(zZ, z6));
+            }
+            else
+            {
+                sandH = 0.0;
+                soilH = Math.Max(0.0, z0 - zZ);
+            }
+            double sum = sandH + soilH;
+            if (sum < 1e-9) return;
+            bool both = sandH > 1e-6 && soilH > 1e-6;
+            if (sandH > 1e-6)
+            {
+                double part = vol * sandH / sum;
+                Acc(map, seg.Diam, BackfillKind.Sand, useLen, part / useLen, part, B, 0.0, both ? null : terms);
+            }
+            if (soilH > 1e-6)
+            {
+                double part = vol * soilH / sum;
+                Acc(map, seg.Diam, BackfillKind.Soil, useLen, part / useLen, part, B, 0.0, both ? null : terms);
+            }
+        }
+
         static void AccSpan(Dictionary<string, VolRow> map, PipeSeg seg, double chSeg,
             IList<AxisPt> axis, SectionConfig cfg, IList<SectionGeom> geoms,
             ProfileKind kind, bool vertical, double a0, double a1, double B, BackfillKind? fill,
-            BandOpts band, List<ChZ> top, List<ChZ> bot)
+            BandOpts band, List<ChZ> top, List<ChZ> bot, IList<WellNotch.Site> pits)
         {
             double useLen = a1 - a0;
             if (useLen < 1e-9) return;
@@ -296,7 +352,7 @@ namespace Nvk.Core
                     if (g1 < x1) x1 = g1;
                 }
                 if (top != null)
-                    area = x1 > x0 + 1e-9 ? ProfileBand.BandArea(top, bot, x0, x1) : 0.0;
+                    area = x1 > x0 + 1e-9 ? ProfileBand.FreeArea(top, bot, x0, x1, pits) : 0.0;
                 else
                     area = IntegrateBand(axis, x0, x1, cfg, kind);
                 vol = area * B;
@@ -310,7 +366,12 @@ namespace Nvk.Core
             else
             {
                 terms = new List<VolTerm>();
-                vol = AverageEndArea(geoms, axis, a0, a1, cfg, kind, seg.Diam, terms);
+                vol = AverageEndArea(geoms, axis, a0, a1, cfg, kind, seg.Diam, terms, pits);
+                if (kind == ProfileKind.Zasypka)
+                {
+                    SplitSlopeZas(map, seg, axis, cfg, a0, a1, B, fill, vol, useLen, terms);
+                    return;
+                }
                 area = useLen > 1e-9 ? vol / useLen : 0.0;
             }
             Acc(map, seg.Diam, fill, useLen, area, vol, B, pipeVol, terms);
@@ -368,7 +429,7 @@ namespace Nvk.Core
             switch (kind)
             {
                 case ProfileKind.Razrabotka:
-                    return Math.Max(0.0, earth - trench);
+                    return Math.Max(0.0, ProfileRows.ZAtCh(axis, HeightSrc.RoadTop, cfg, ch) - trench);
                 case ProfileKind.Pesok:
                     return Math.Max(0.0, sand - trench);
                 case ProfileKind.Zashita:
@@ -423,7 +484,8 @@ namespace Nvk.Core
         /// Нет сечений этого диаметра — интеграл по оси.
         /// </summary>
         static double AverageEndArea(IList<SectionGeom> geoms, IList<AxisPt> axis,
-            double ch0, double ch1, SectionConfig cfg, ProfileKind kind, double diam, List<VolTerm> terms)
+            double ch0, double ch1, SectionConfig cfg, ProfileKind kind, double diam, List<VolTerm> terms,
+            IList<WellNotch.Site> pits)
         {
             if (ch1 <= ch0 + 1e-9) return 0.0;
             double mL = cfg == null ? 0.0 : cfg.SlopeLeft();
@@ -436,16 +498,17 @@ namespace Nvk.Core
                     if (g == null || g.Elev == null || g.InManhole) continue;
                     if (diam > 1e-9 && Math.Abs(g.Elev.Diam - diam) > 0.002) continue;
                     double? a = SectionArea.For(g, kind, mL, mR);
-                    all.Add(new KeyValuePair<double, double>(g.Elev.Station, a ?? 0.0));
+                    double av = (a ?? 0.0) * KeepFrac(g, kind, pits);
+                    all.Add(new KeyValuePair<double, double>(g.Elev.Station, av));
                 }
                 all.Sort((p, q) => p.Key.CompareTo(q.Key));
             }
             if (all.Count == 0)
-                return IntegrateCs(axis, ch0, ch1, cfg, kind, terms);
+                return IntegrateCs(axis, ch0, ch1, cfg, kind, terms, pits);
 
             var samples = ClipAreaSamples(all, ch0, ch1);
             if (samples.Count < 2)
-                return IntegrateCs(axis, ch0, ch1, cfg, kind, terms);
+                return IntegrateCs(axis, ch0, ch1, cfg, kind, terms, pits);
 
             double vol = 0.0;
             for (int i = 0; i < samples.Count - 1; i++)
@@ -530,8 +593,20 @@ namespace Nvk.Core
         }
 
         /// <summary>Объём: ∫ площади поперечника dch. Запасной путь при откосе без сечений.</summary>
+        static double KeepFrac(SectionGeom g, ProfileKind kind, IList<WellNotch.Site> pits)
+        {
+            if (pits == null || pits.Count == 0) return 1.0;
+            if (kind != ProfileKind.Razrabotka && kind != ProfileKind.Zasypka) return 1.0;
+            if (g == null || g.Elev == null) return 1.0;
+            double zBot = kind == ProfileKind.Razrabotka ? g.Elev.TrenchBottom : g.Elev.ZashTop;
+            double zTop = g.Elev.Surface + Math.Max(0.0, g.Pavement);
+            double full = zTop - zBot;
+            if (full <= 1e-9) return 0.0;
+            return WellNotch.FreeThickness(g.Elev.Station, zBot, zTop, pits) / full;
+        }
+
         static double IntegrateCs(IList<AxisPt> axis, double ch0, double ch1, SectionConfig cfg, ProfileKind kind,
-            List<VolTerm> terms)
+            List<VolTerm> terms, IList<WellNotch.Site> pits)
         {
             if (axis == null || axis.Count < 2 || ch1 <= ch0 + 1e-9)
                 return 0.0;
@@ -546,8 +621,8 @@ namespace Nvk.Core
             double vol = 0.0;
             for (int i = 0; i < xs.Count - 1; i++)
             {
-                double a1 = CsSlice(axis, xs[i], cfg, kind);
-                double a2 = CsSlice(axis, xs[i + 1], cfg, kind);
+                double a1 = CsSlice(axis, xs[i], cfg, kind, pits);
+                double a2 = CsSlice(axis, xs[i + 1], cfg, kind, pits);
                 double dL = xs[i + 1] - xs[i];
                 vol += 0.5 * (a1 + a2) * dL;
                 AddTerm(terms, a1, a2, dL, true);
@@ -555,7 +630,7 @@ namespace Nvk.Core
             return vol;
         }
 
-        static double CsSlice(IList<AxisPt> axis, double ch, SectionConfig cfg, ProfileKind kind)
+        static double CsSlice(IList<AxisPt> axis, double ch, SectionConfig cfg, ProfileKind kind, IList<WellNotch.Site> pits)
         {
             AxisPt a = axis[0], b = axis[axis.Count - 1];
             for (int i = 0; i < axis.Count - 1; i++)
@@ -585,8 +660,9 @@ namespace Nvk.Core
             double bR = cfg.BottomRight(diam);
             if (kind == ProfileKind.Razrabotka)
             {
-                double d = Math.Max(0.0, earth - trench);
-                return SectionArea.Band(bL, bR, bL + mL * d, bR + mR * d, d);
+                double d = Math.Max(0.0, zTin - trench);
+                double areaL1 = SectionArea.Band(bL, bR, bL + mL * d, bR + mR * d, d);
+                return ScalePit(areaL1, ch, trench, zTin, pits, kind);
             }
             if (kind == ProfileKind.Pesok)
             {
@@ -606,14 +682,24 @@ namespace Nvk.Core
                 double areaCs = SectionArea.Band(xInvL, xInvR, xZL, xZR, h) - hole;
                 return areaCs < 0.0 ? 0.0 : areaCs;
             }
-            double z5 = LineClamp.AfterScatterBackfill(earth, zash);
+            double z5 = zTin;
             double d5 = z5 - zash;
             if (d5 <= 1e-9) return 0.0;
             double xZ5L = bL + mL * Math.Max(0.0, zash - trench);
             double xZ5R = bR + mR * Math.Max(0.0, zash - trench);
             double xTL = bL + mL * Math.Max(0.0, z5 - trench);
             double xTR = bR + mR * Math.Max(0.0, z5 - trench);
-            return SectionArea.Band(xZ5L, xZ5R, xTL, xTR, d5);
+            double areaL5 = SectionArea.Band(xZ5L, xZ5R, xTL, xTR, d5);
+            return ScalePit(areaL5, ch, zash, zTin, pits, kind);
+        }
+
+        static double ScalePit(double area, double ch, double zBot, double zTop, IList<WellNotch.Site> pits, ProfileKind kind)
+        {
+            if (pits == null || pits.Count == 0) return area;
+            if (kind != ProfileKind.Razrabotka && kind != ProfileKind.Zasypka) return area;
+            double full = zTop - zBot;
+            if (full <= 1e-9) return 0.0;
+            return area * WellNotch.FreeThickness(ch, zBot, zTop, pits) / full;
         }
 
         /// <summary>Площадь в продольном разрезе: ∫ max(0, Surface − base) dch.</summary>
