@@ -56,22 +56,6 @@ namespace Nvk.Core.Tests
         }
 
         [Fact]
-        public void ExcavationDropsWellWhenSymbolsAreHidden()
-        {
-            var cfg = new SectionConfig { Bedding = 0.10, ThkZash = 0.30, Joint = JointType.Socket, WellGap = 0.50, WellSlope = 0.20 };
-            var open = new SectionConfig { Bedding = 0.10, ThkZash = 0.30, Joint = JointType.Socket };
-            var chain = Pipe(0.5, 0.5);
-            var opts = new BandOpts { GapMhRazr = false };
-            var rows = VolumeCalc.ForLevel(chain, Surf(102), ProfileKind.Razrabotka, cfg, null, opts);
-            var plain = VolumeCalc.ForLevel(chain, Surf(102), ProfileKind.Razrabotka, open, null, opts);
-            Assert.Equal(9.0, rows[0].Length, 6);
-            Assert.Equal(9.0, plain[0].Length, 6);
-            Assert.True(rows[0].Area < plain[0].Area - 0.5);
-            var legend = ProfileBand.AreasByDiam(chain, Surf(102), cfg, ProfileKind.Razrabotka, opts);
-            Assert.Equal(legend[300], rows[0].Area, 5);
-        }
-
-        [Fact]
         public void SandZonePutsLocalSoilAbovePavement()
         {
             var cfg = new SectionConfig

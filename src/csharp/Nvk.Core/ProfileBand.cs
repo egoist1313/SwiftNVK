@@ -99,8 +99,7 @@ namespace Nvk.Core
             List<ChZ> top, bot;
             Build(chain, axis, cfg, kind, opts, out top, out bot);
             var pits = kind == ProfileKind.Razrabotka ? PitSites(chain, axis, cfg, opts, kind) : null;
-            bool gap = kind == ProfileKind.Razrabotka || (opts != null && opts.GapMh(kind));
-            SumByDiam(chain, top, bot, gap, pits, result);
+            SumByDiam(chain, top, bot, opts != null && opts.GapMh(kind), pits, result);
             return result;
         }
 
@@ -155,14 +154,14 @@ namespace Nvk.Core
             return list;
         }
 
-        /// <summary>Котлованы колодцев для L1 и L5. На разработке вырез не зависит от знака колодца.</summary>
+        /// <summary>Котлованы колодцев для L1 и L5, когда колодцы на листе включены.</summary>
         public static List<WellNotch.Site> PitSites(Chain chain, IList<AxisPt> axis, SectionConfig cfg,
             BandOpts opts, ProfileKind kind)
         {
             if (chain == null || cfg == null) return null;
             if (!WellNotch.UseSlope(kind)) return null;
             if (cfg.WellGap < 1e-9 && cfg.WellSlope < 1e-12) return null;
-            if (kind != ProfileKind.Razrabotka && opts != null && !opts.GapMh(kind)) return null;
+            if (opts != null && !opts.GapMh(kind)) return null;
             List<ChZ> top, bot;
             Build(chain, axis, cfg, ProfileKind.Razrabotka, opts, out top, out bot);
             var sites = WellNotch.Sites(chain, bot, cfg.WellGap, cfg.WellSlope);
