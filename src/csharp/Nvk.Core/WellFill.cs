@@ -158,7 +158,8 @@ namespace Nvk.Core
         }
 
         public static bool ShowsWell(int stage) { return stage >= 3; }
-        public static bool ShowsPipes(int stage) { return stage >= 3; }
+        /// <summary>Трубу на сечении колодца не рисуем.</summary>
+        public static bool ShowsPipes(int stage) { return false; }
         /// <summary>Подписи колец и плит. На засыпке их нет.</summary>
         public static bool ShowsPartCallout(int stage) { return stage == 3; }
         public static bool ShowsBackfill(int stage) { return stage >= 4; }
@@ -855,6 +856,21 @@ namespace Nvk.Core
                 Height = p.Height,
                 Qty = p.Qty
             };
+        }
+
+        /// <summary>Подписи колец и плит одной выноской, снизу вверх.</summary>
+        public static string PartCallout(IList<WellPartInst> parts)
+        {
+            if (parts == null || parts.Count == 0) return "";
+            var sb = new StringBuilder();
+            for (int i = 0; i < parts.Count; i++)
+            {
+                var p = parts[i];
+                if (p == null || string.IsNullOrEmpty(p.Code)) continue;
+                if (sb.Length > 0) sb.Append("\\P");
+                sb.Append(p.Code);
+            }
+            return sb.ToString();
         }
 
         public static string FormatParts(IList<WellPart> parts)

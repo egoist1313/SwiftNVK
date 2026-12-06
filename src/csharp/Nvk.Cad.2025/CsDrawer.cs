@@ -246,8 +246,6 @@ namespace Nvk.Cad
                     WellCutStage.ShowsBackfill(stage), sandH);
             if (WellCutStage.ShowsWell(stage))
                 DrawWellBody(btr, tr, parts, zSeat, scale, osh, 0, 0, WellCutStage.ShowsPartCallout(stage));
-            if (WellCutStage.ShowsPipes(stage))
-                DrawWellPipes(btr, tr, well, it.Geom, scale, osh, 0, 0);
             if (!string.IsNullOrEmpty(it.Name))
             {
                 double topY = (it.Geom.Elev.Surface + it.Geom.Pavement - osh) * scale + 5.5 * th;
@@ -261,18 +259,29 @@ namespace Nvk.Cad
         {
             if (parts == null) return;
             double th = NvkSession.Tbl().ForCs().TextH;
+            double zLo = 0.0, zHi = 0.0, xArrow = 0.0;
+            bool any = false;
             for (int i = 0; i < parts.Count; i++)
             {
                 var p = parts[i];
                 double z0 = zSeat + p.Z0;
                 double z1 = zSeat + p.Z1;
                 DrawPartSection(btr, tr, p, z0, z1, sc, osh, ox, oy);
-                if (!labels || string.IsNullOrEmpty(p.Code)) continue;
-                double midY = oy + (0.5 * (z0 + z1) - osh) * sc;
-                double labX = ox + (p.AxisX + p.OuterR) * sc + 0.4 * th;
-                NvkText.Make(btr, tr, LayerTbl, labX, midY, p.Code, 0.75 * th,
-                    AttachmentPoint.MiddleLeft, 0.0, 12.0 * th, true);
+                if (!any || z0 < zLo) zLo = z0;
+                if (!any || z1 > zHi) zHi = z1;
+                double edge = p.AxisX + p.OuterR;
+                if (!any || edge > xArrow) xArrow = edge;
+                any = true;
             }
+            if (!labels || !any) return;
+            string text = WellCatalog.PartCallout(parts);
+            if (string.IsNullOrEmpty(text)) return;
+            double midY = oy + (0.5 * (zLo + zHi) - osh) * sc;
+            double ax = ox + xArrow * sc;
+            double tx = ax + 1.6 * th;
+            AddSeg(btr, tr, ax, midY, tx, midY, Aci(7), 0);
+            NvkText.Make(btr, tr, LayerTbl, tx + 0.15 * th, midY, text, 0.75 * th,
+                AttachmentPoint.MiddleLeft, 0.0, 16.0 * th, true);
         }
 
         static void DrawPartSection(BlockTableRecord btr, Transaction tr, WellPartInst p,
@@ -333,15 +342,16 @@ namespace Nvk.Cad
             bool poured = false;
             if (soil)
             {
-                var bands = TrenchGeom.WellFillBands(g, m, m, wellR);
+                double bed = g.Elev != null ? g.Elev.Bedding : 0.0;
+                var bands = TrenchGeom.WellFillBands(g, m, m, wellR, bed);
                 if (bands.Sand != null && bands.Sand.Count >= 3)
                 {
-                    DrawOneBand(btr, tr, bands.Sand, sc, osh, ox, oy, Aci(2), SandBedding(g));
+                    DrawOneBand(btr, tr, bands.Sand, bands.SandHoles, sc, osh, ox, oy, Aci(2), SandBedding(g));
                     poured = true;
                 }
                 var soilFill = SoilFill();
-                DrawOneBand(btr, tr, bands.SoilLeft, sc, osh, ox, oy, Aci(5), soilFill);
-                DrawOneBand(btr, tr, bands.SoilRight, sc, osh, ox, oy, Aci(5), soilFill);
+                DrawOneBand(btr, tr, bands.SoilLeft, null, sc, osh, ox, oy, Aci(5), soilFill);
+                DrawOneBand(btr, tr, bands.SoilRight, null, sc, osh, ox, oy, Aci(5), soilFill);
             }
             DrawSandPad(btr, tr, g, sandHalf, sc, osh, ox, oy, m, !poured);
         }
@@ -393,12 +403,24 @@ namespace Nvk.Cad
         }
 
         static void DrawOneBand(BlockTableRecord btr, Transaction tr, List<CsPt> band,
-            double sc, double osh, double ox, double oy, AcadColor color, FillStyle fill)
+            List<List<CsPt>> holes, double sc, double osh, double ox, double oy, AcadColor color, FillStyle fill)
         {
             if (band == null || band.Count < 3) return;
             var d = ToDraw(band, sc, osh, ox, oy);
             AddPline(btr, tr, d, color, true, 0);
-            ApplyHatchPlain(btr, tr, d, fill);
+            var holeD = new List<Point2d[]>();
+            if (holes != null)
+            {
+                for (int i = 0; i < holes.Count; i++)
+                {
+                    if (holes[i] == null || holes[i].Count < 3) continue;
+                    holeD.Add(ToDraw(holes[i], sc, osh, ox, oy));
+                }
+            }
+            if (holeD.Count > 0)
+                ApplyHatchPlainHoles(btr, tr, d, holeD, fill);
+            else
+                ApplyHatchPlain(btr, tr, d, fill);
         }
 
         static FillStyle SoilFill()
@@ -1132,6 +1154,14 @@ namespace Nvk.Cad
             TryHatch(btr, tr, pts, fill.Pattern, HatchPat.Scale(fill), CadColor.Of(fill), false);
         }
 
+        static void ApplyHatchPlainHoles(BlockTableRecord btr, Transaction tr, Point2d[] pts,
+            List<Point2d[]> holes, FillStyle fill)
+        {
+            if (fill == null || string.IsNullOrEmpty(fill.Pattern)) return;
+            if (!TryHatchHoles(btr, tr, pts, holes, fill.Pattern, HatchPat.Scale(fill), CadColor.Of(fill)))
+                NvkLog.Write("[НВК] штрих засыпки с дыркой колодца не построен");
+        }
+
         static void ApplyHatchHole(BlockTableRecord btr, Transaction tr, Point2d[] pts,
             Point3d center, double r, FillStyle fill)
         {
@@ -1186,6 +1216,80 @@ namespace Nvk.Cad
             catch (Exc)
             {
                 TryHatch(btr, tr, pts, pat, patScale, color);
+            }
+        }
+
+        static bool TryHatchHoles(BlockTableRecord btr, Transaction tr, Point2d[] pts,
+            List<Point2d[]> holes, string pat, double patScale, AcadColor color)
+        {
+            if (pts == null || pts.Length < 3) return false;
+            var made = new List<Entity>();
+            try
+            {
+                var pl = new Polyline(pts.Length);
+                pl.SetDatabaseDefaults();
+                pl.Layer = LayerIns;
+                pl.Closed = true;
+                pl.Visible = false;
+                for (int i = 0; i < pts.Length; i++)
+                    pl.AddVertexAt(i, pts[i], 0, 0, 0);
+                btr.AppendEntity(pl);
+                tr.AddNewlyCreatedDBObject(pl, true);
+                made.Add(pl);
+                var inners = new List<Polyline>();
+                if (holes != null)
+                {
+                    for (int h = 0; h < holes.Count; h++)
+                    {
+                        var hp = holes[h];
+                        if (hp == null || hp.Length < 3) continue;
+                        var inner = new Polyline(hp.Length);
+                        inner.SetDatabaseDefaults();
+                        inner.Layer = LayerIns;
+                        inner.Closed = true;
+                        inner.Visible = false;
+                        for (int i = 0; i < hp.Length; i++)
+                            inner.AddVertexAt(i, hp[i], 0, 0, 0);
+                        btr.AppendEntity(inner);
+                        tr.AddNewlyCreatedDBObject(inner, true);
+                        made.Add(inner);
+                        inners.Add(inner);
+                    }
+                }
+                var hatch = new Hatch();
+                hatch.SetDatabaseDefaults();
+                hatch.Layer = LayerIns;
+                hatch.Color = color;
+                btr.AppendEntity(hatch);
+                tr.AddNewlyCreatedDBObject(hatch, true);
+                made.Add(hatch);
+                NvkAnno.HatchStart(hatch);
+                try { hatch.SetHatchPattern(HatchPatternType.PreDefined, pat); }
+                catch (Exc) { hatch.SetHatchPattern(HatchPatternType.PreDefined, "ANSI31"); }
+                hatch.PatternScale = patScale < 0.001 ? 0.001 : patScale;
+                hatch.Associative = false;
+                hatch.HatchStyle = HatchStyle.Normal;
+                var outer = new ObjectIdCollection();
+                outer.Add(pl.ObjectId);
+                hatch.AppendLoop(HatchLoopTypes.Outermost, outer);
+                for (int i = 0; i < inners.Count; i++)
+                {
+                    var loop = new ObjectIdCollection();
+                    loop.Add(inners[i].ObjectId);
+                    hatch.AppendLoop(HatchLoopTypes.Default, loop);
+                }
+                hatch.EvaluateHatch(true);
+                NvkAnno.HatchEnd(hatch, patScale);
+                return true;
+            }
+            catch (Exc ex)
+            {
+                NvkLog.Write("[НВК] штрих с дыркой " + ex.Message);
+                for (int i = made.Count - 1; i >= 0; i--)
+                {
+                    try { made[i].Erase(); } catch (Exc) { }
+                }
+                return false;
             }
         }
 

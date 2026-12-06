@@ -241,6 +241,9 @@ namespace Nvk.Cad
                         for (int i = 0; i < grp.Count; i++)
                         {
                             DrawSand(ms, tr, grp[i].W, cfg);
+                            var sandPad = WellPitGeom.SandRect(grp[i].W, cfg);
+                            if (sandPad != null && sandPad.Count >= 3)
+                                batch.Sand.Add(new List<WellPt>(sandPad));
                             DrawName(ms, tr, grp[i].W, grp[i].S != null ? grp[i].S : shape);
                             DrawAlbumMarks(ms, tr, grp[i]);
                         }
@@ -718,11 +721,18 @@ namespace Nvk.Cad
                 for (int i = 0; i < s.SlopeTicks.Count; i++)
                     AddPline3(ms, tr, new List<WellPt>(s.SlopeTicks[i]), false, LayerSlope, 4, null);
             }
+            bool drewFloor = false;
             if (s.Bottoms != null)
             {
                 for (int i = 0; i < s.Bottoms.Count; i++)
+                {
+                    if (s.Bottoms[i] == null || s.Bottoms[i].Count < 3) continue;
                     AddPline3(ms, tr, s.Bottoms[i], true, LayerPit, 1, null);
+                    drewFloor = true;
+                }
             }
+            if (!drewFloor && s.Outer != null && s.Outer.Count >= 3)
+                AddPline3(ms, tr, s.Outer, true, LayerPit, 1, null);
             if (s.Steps != null)
             {
                 for (int i = 0; i < s.Steps.Count; i++)
@@ -999,6 +1009,7 @@ namespace Nvk.Cad
         sealed class PipeBatch
         {
             public List<List<WellPt>> Rects = new List<List<WellPt>>();
+            public List<List<WellPt>> Sand = new List<List<WellPt>>();
             public List<double> Wx = new List<double>();
             public List<double> Wy = new List<double>();
             public List<double> WR = new List<double>();
@@ -1076,6 +1087,8 @@ namespace Nvk.Cad
             if (noLine && noWell && noBerm) return;
             var pack = WellPitGeom.PlanHatches(
                 batch.Rects, batch.Wx, batch.Wy, batch.WR, berms, batch.Z);
+            pack.Fill = WellPitGeom.BackfillHatches(
+                berms, batch.Sand, batch.Wx, batch.Wy, batch.WR, batch.Z);
             int nSolid = DrawHatchSets(ms, tr, pack.Solid, LayerRazrab, "ANSI31", 1.0, 8, batch.Z, under);
             int nCut = DrawHatchSets(ms, tr, pack.Cut, LayerHatchTr, "ANSI31", 1.0, 8, batch.Z, under);
             int nFill = DrawHatchSets(ms, tr, pack.Fill, LayerZasyp, "AR-SAND", 0.1, 5, batch.Z, under);
@@ -1412,19 +1425,21 @@ namespace Nvk.Cad
             if (items == null) return;
             var under = new List<ObjectId>();
             double z = batch != null ? batch.Z : 0.0;
+            var sands = new List<List<WellPt>>();
             for (int i = 0; i < items.Count; i++)
             {
                 var it = items[i];
                 if (it == null || it.W == null) continue;
                 var sand = WellPitGeom.SandRect(it.W, it.Cfg);
                 if (sand == null || sand.Count < 3) continue;
+                sands.Add(sand);
                 AddHatch(ms, tr, sand, null, LayerAlbumSand, "AR-SAND", 0.1, 2, z, under);
             }
             if (berms != null && berms.Count > 0)
             {
                 var fills = WellPitGeom.BackfillHatches(
                     berms,
-                    null,
+                    sands,
                     batch != null ? batch.Wx : null,
                     batch != null ? batch.Wy : null,
                     batch != null ? batch.WR : null,

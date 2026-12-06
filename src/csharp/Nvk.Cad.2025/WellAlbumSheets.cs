@@ -867,25 +867,36 @@ namespace Nvk.Cad
                 new Point2d(bot0, oy), new Point2d(bot1, oy),
                 new Point2d(top1, yR), new Point2d(top0, yL)
             };
-            if (fill)
-                PaperHatch(ps, tr, ring, "AR-SAND", 6.0, 2);
             double depth = 0.5 * (pit.HeightL + pit.HeightR);
             double bed = f.ThickFact > 0.005 ? f.ThickFact : f.Thick;
-            if (fill && bed > 0.005 && depth > 0.05)
+            double u = 0.0;
+            if (bed > 0.005 && depth > 0.05)
             {
-                double u = bed / depth;
+                u = bed / depth;
                 if (u < 0.0) u = 0.0;
                 if (u > 0.95) u = 0.95;
-                if (u >= 0.01)
-                {
-                double ybL = oy + pit.HeightL * sc * u;
-                double ybR = oy + pit.HeightR * sc * u;
-                double bx0 = bot0 + (top0 - bot0) * u;
-                double bx1 = bot1 + (top1 - bot1) * u;
+            }
+            double ybL = oy + pit.HeightL * sc * u;
+            double ybR = oy + pit.HeightR * sc * u;
+            double bx0 = bot0 + (top0 - bot0) * u;
+            double bx1 = bot1 + (top1 - bot1) * u;
+            if (fill)
+            {
+                Point2d[] hatchRing = u >= 0.01
+                    ? new Point2d[]
+                    {
+                        new Point2d(bx0, ybL), new Point2d(bx1, ybR),
+                        new Point2d(top1, yR), new Point2d(top0, yL)
+                    }
+                    : ring;
+                Point2d[] wellHole = BackfillWellHole(f, sc, bx0, bx1, ybL, ybR, yL, yR);
+                PaperHatch(ps, tr, hatchRing, wellHole, "AR-SAND", 6.0, 2);
+            }
+            if (fill && u >= 0.01)
+            {
                 PaperPoly(ps, tr, new Point2d[] { new Point2d(bx0, ybL), new Point2d(bx1, ybR) }, false, 2);
                 Paper(ps, tr, (bx0 + bx1) * 0.5, (ybL + ybR) * 0.5 + 0.3,
                     "Д" + WellAlbum.Num(bed), 1.4, w - 8.0, AttachmentPoint.BottomCenter);
-                }
             }
             PaperPoly(ps, tr, ring, true, fill ? (short)5 : (short)7);
             Paper(ps, tr, top0, yL + 0.3, "Д" + WellAlbum.Num(f.BermL),
@@ -912,22 +923,13 @@ namespace Nvk.Cad
             double x1 = ox + box.Width * sc;
             double y0 = oy;
             double y1 = oy + box.Height * sc;
-            double mid = ox + box.Left * sc;
             PaperPoly(ps, tr, new Point2d[]
             {
                 new Point2d(x0, y0), new Point2d(x1, y0),
                 new Point2d(x1, y1), new Point2d(x0, y1)
             }, true, 7);
-            Paper(ps, tr, (x0 + x1) * 0.5, y1 + 0.4, "Д" + WellAlbum.Num(f.Rim),
-                1.7, w - 4.0, AttachmentPoint.BottomCenter);
-            Paper(ps, tr, (x0 + x1) * 0.5, y0 - 2.2, "Д" + WellAlbum.Num(f.WellBot),
-                1.7, w - 4.0, AttachmentPoint.TopCenter);
-            Paper(ps, tr, x1 + 0.6, (y0 + y1) * 0.5, "H=" + WellAlbum.Num(box.Height),
-                1.6, 18.0, AttachmentPoint.MiddleLeft);
-            Paper(ps, tr, (x0 + mid) * 0.5, y0 - 0.3, "Д" + WellAlbum.Num(box.Left),
-                1.5, Math.Max(8.0, (mid - x0) + 4.0), AttachmentPoint.TopCenter);
-            Paper(ps, tr, (mid + x1) * 0.5, y0 - 0.3, "Д" + WellAlbum.Num(box.Right),
-                1.5, Math.Max(8.0, (x1 - mid) + 4.0), AttachmentPoint.TopCenter);
+            string note = WellAlbum.WellSchemeNote(f.Rim, f.WellBot, box.Height, box.Left, box.Right);
+            PaperCallout(ps, tr, x1, (y0 + y1) * 0.5, x1 + 1.5, (y0 + y1) * 0.5, note, 1.6, 24.0);
         }
 
         static void PlaceScale(double modelW, double modelH, double x, double y, double w, double h,
@@ -947,6 +949,36 @@ namespace Nvk.Cad
             double dh = modelH * sc;
             ox = x + mL + (bw - dw) * 0.5;
             oy = y + mB + (bh - dh) * 0.5;
+        }
+
+        static Point2d[] BackfillWellHole(FactWell f, double sc,
+            double bx0, double bx1, double ybL, double ybR, double yL, double yR)
+        {
+            if (f == null) return null;
+            double span = bx1 - bx0;
+            if (span < 1.0) span = 1.0;
+            double half = (f.HalfL + f.HalfR) * sc * 0.5;
+            if (half > span * 0.45) half = span * 0.45;
+            if (half < 0.4) return null;
+            double y0 = (ybL + ybR) * 0.5 + 0.25;
+            double y1 = y0 + f.Height * sc;
+            double cap = (yL < yR ? yL : yR) - 0.35;
+            if (y1 > cap) y1 = cap;
+            if (y1 < y0 + 0.6) return null;
+            double cx = (bx0 + bx1) * 0.5;
+            return new Point2d[]
+            {
+                new Point2d(cx - half, y0), new Point2d(cx - half, y1),
+                new Point2d(cx + half, y1), new Point2d(cx + half, y0)
+            };
+        }
+
+        static void PaperCallout(BlockTableRecord ps, Transaction tr,
+            double ax, double ay, double tx, double ty, string text, double h, double width)
+        {
+            if (string.IsNullOrEmpty(text)) return;
+            PaperPoly(ps, tr, new Point2d[] { new Point2d(ax, ay), new Point2d(tx, ty) }, false, 7);
+            Paper(ps, tr, tx + 0.4, ty, text, h, width, AttachmentPoint.MiddleLeft);
         }
 
         static void Paper(BlockTableRecord ps, Transaction tr, double x, double y,
@@ -981,18 +1013,32 @@ namespace Nvk.Cad
 
         static void PaperHatch(BlockTableRecord ps, Transaction tr, Point2d[] pts, string pat, double scale, short color)
         {
+            PaperHatch(ps, tr, pts, null, pat, scale, color);
+        }
+
+        static void PaperHatch(BlockTableRecord ps, Transaction tr, Point2d[] pts, Point2d[] hole,
+            string pat, double scale, short color)
+        {
             if (pts == null || pts.Length < 3) return;
-            if (PaperHatchOnce(ps, tr, pts, pat, scale, color)) return;
+            if (PaperHatchOnce(ps, tr, pts, hole, pat, scale, color)) return;
             if (string.Equals(pat, "ANSI31", StringComparison.OrdinalIgnoreCase)) return;
-            PaperHatchOnce(ps, tr, pts, "ANSI31", scale < 0.5 ? 1.0 : scale, color);
+            PaperHatchOnce(ps, tr, pts, hole, "ANSI31", scale < 0.5 ? 1.0 : scale, color);
         }
 
         static bool PaperHatchOnce(BlockTableRecord ps, Transaction tr, Point2d[] pts, string pat, double scale, short color)
         {
+            return PaperHatchOnce(ps, tr, pts, null, pat, scale, color);
+        }
+
+        static bool PaperHatchOnce(BlockTableRecord ps, Transaction tr, Point2d[] pts, Point2d[] hole,
+            string pat, double scale, short color)
+        {
             Hatch h = null;
             Polyline pl = null;
+            Polyline holePl = null;
             bool hatchIn = false;
             bool lineIn = false;
+            bool holeIn = false;
             try
             {
                 pl = new Polyline();
@@ -1022,6 +1068,23 @@ namespace Nvk.Cad
                 var ids = new ObjectIdCollection();
                 ids.Add(pl.ObjectId);
                 h.AppendLoop(HatchLoopTypes.Outermost, ids);
+                if (hole != null && hole.Length >= 3)
+                {
+                    holePl = new Polyline();
+                    holePl.SetDatabaseDefaults();
+                    holePl.Layer = AlbumLayer;
+                    holePl.Color = AcadColor.FromColorIndex(ColorMethod.ByAci, color);
+                    holePl.Visible = false;
+                    for (int i = 0; i < hole.Length; i++)
+                        holePl.AddVertexAt(i, hole[i], 0.0, 0.0, 0.0);
+                    holePl.Closed = true;
+                    ps.AppendEntity(holePl);
+                    tr.AddNewlyCreatedDBObject(holePl, true);
+                    holeIn = true;
+                    var inner = new ObjectIdCollection();
+                    inner.Add(holePl.ObjectId);
+                    h.AppendLoop(HatchLoopTypes.Default, inner);
+                }
                 double ox = 0.0, oy = 0.0;
                 for (int i = 0; i < pts.Length; i++)
                 {
@@ -1051,6 +1114,10 @@ namespace Nvk.Cad
                 if (lineIn && pl != null)
                 {
                     try { pl.Erase(); } catch (Exc) { }
+                }
+                if (holeIn && holePl != null)
+                {
+                    try { holePl.Erase(); } catch (Exc) { }
                 }
                 return false;
             }

@@ -534,7 +534,8 @@ namespace Nvk.Core
 
         /// <summary>
         /// Песок обратной засыпки колодца от подошвы (или выше подсыпки)
-        /// до поверхности земли, на всю ширину котлована. Местный грунт сверху не кладётся.
+        /// до поверхности земли, на всю ширину котлована. Шахта — дырка.
+        /// Местный грунт сверху не кладётся.
         /// </summary>
         public static WellFillBands WellFillBands(SectionGeom g, double mSlope, double wellR)
         {
@@ -582,7 +583,38 @@ namespace Nvk.Core
             BandSpan(sand, g, xTopR, -xTopL, zBot, false);
             BandFinish(sand);
             if (BandArea(sand) > 1e-4) bands.Sand = sand;
+            var hole = ShaftHole(g, wellR, zCut);
+            if (hole != null) bands.SandHoles.Add(hole);
             return bands;
+        }
+
+        /// <summary>
+        /// Прямоугольник шахты внутри засыпки: от верха подсыпки до земли.
+        /// Уже дна и на 1 см ниже поверхности, чтобы контур дырки не совпал с наружным.
+        /// </summary>
+        static List<CsPt> ShaftHole(SectionGeom g, double wellR, double zCut)
+        {
+            if (g == null || wellR < 0.05) return null;
+            double r = wellR;
+            double bL = BottomLeft(g);
+            double bR = BottomRight(g);
+            if (bL > 0.05 && r > bL - 0.02) r = bL - 0.02;
+            if (bR > 0.05 && r > bR - 0.02) r = bR - 0.02;
+            if (r < 0.05) return null;
+            double zL = SurfZAt(g, -r);
+            double zR = SurfZAt(g, r);
+            double zTop = zL < zR ? zL : zR;
+            if (double.IsNaN(zTop)) return null;
+            zTop -= 0.02;
+            double z0 = zCut + 0.01;
+            if (zTop - z0 < 0.05) return null;
+            return new List<CsPt>
+            {
+                new CsPt(-r, z0),
+                new CsPt(-r, zTop),
+                new CsPt(r, zTop),
+                new CsPt(r, z0)
+            };
         }
 
         static bool SlopeAtZ(double x0, double z0, double x1, double z1, double z, out double x)
@@ -656,12 +688,13 @@ namespace Nvk.Core
         }
     }
 
-    /// <summary>Песок засыпки до поверхности земли. Грунт по бокам не заполняется.</summary>
+    /// <summary>Песок засыпки до поверхности земли. Дырка — шахта. Грунт по бокам не заполняется.</summary>
     public sealed class WellFillBands
     {
         public List<CsPt> Sand = new List<CsPt>();
         public List<CsPt> SoilLeft = new List<CsPt>();
         public List<CsPt> SoilRight = new List<CsPt>();
+        public List<List<CsPt>> SandHoles = new List<List<CsPt>>();
     }
 
     /// <summary>Подсыпка на сечении: полуширина и отметки низа и верха.</summary>

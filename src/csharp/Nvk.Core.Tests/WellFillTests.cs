@@ -1,4 +1,4 @@
-using System;
+using System.Collections.Generic;
 using Nvk.Core;
 using Xunit;
 
@@ -19,7 +19,8 @@ namespace Nvk.Core.Tests
             Assert.True(WellCutStage.ShowsWell(3));
             Assert.False(WellCutStage.ShowsWell(2));
             Assert.False(WellCutStage.ShowsPipes(2));
-            Assert.True(WellCutStage.ShowsPipes(3));
+            Assert.False(WellCutStage.ShowsPipes(3));
+            Assert.False(WellCutStage.ShowsPipes(4));
             Assert.True(WellCutStage.ShowsPartCallout(3));
             Assert.False(WellCutStage.ShowsPartCallout(4));
             Assert.True(WellCutStage.ShowsBackfill(4));
@@ -41,6 +42,20 @@ namespace Nvk.Core.Tests
             Assert.True(WellCutStage.PlanLayerOn(ProfileKind.Zashita, "NVK-MH-HATCH-TR"));
             Assert.False(WellCutStage.PlanLayerOn(ProfileKind.Zashita, "NVK-MH-РАЗРАБОТКА"));
             Assert.True(WellCutStage.PlanLayerOn(ProfileKind.Razrabotka, "NVK-MH-TXT"));
+        }
+
+        [Fact]
+        public void PartCalloutIsOneLeader()
+        {
+            var parts = new List<WellPartInst>
+            {
+                new WellPartInst { Code = "ПН-10" },
+                new WellPartInst { Code = "КС-10.9" },
+                new WellPartInst { Code = "" },
+                new WellPartInst { Code = "ПП-10" }
+            };
+            Assert.Equal("ПН-10\\PКС-10.9\\PПП-10", WellCatalog.PartCallout(parts));
+            Assert.Equal("", WellCatalog.PartCallout(null));
         }
 
         [Fact]

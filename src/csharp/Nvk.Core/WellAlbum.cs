@@ -129,6 +129,16 @@ namespace Nvk.Core
             return p;
         }
 
+        /// <summary>Подписи схемы колодца одной выноской.</summary>
+        public static string WellSchemeNote(double rim, double bot, double height, double left, double right)
+        {
+            return "Д" + Num(rim)
+                + "\\PД" + Num(bot)
+                + "\\PH=" + Num(height)
+                + "\\PД" + Num(left)
+                + "\\PД" + Num(right);
+        }
+
         /// <summary>Схема колодца: половины и высота — длины нарисованных рёбер.</summary>
         public static WellBox WellBoxOf(double halfL, double halfR, double height)
         {

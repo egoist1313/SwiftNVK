@@ -49,6 +49,8 @@ namespace Nvk.Core.Tests
             var s = WellPitGeom.Build(w, c, (x, y) => 105.0);
             Assert.Equal(w.Sump - 0.15, s.Outer[0].Z, 6);
             Assert.Equal(w.Sump, s.Shaft[0].Z, 6);
+            Assert.True(s.Bottoms != null && s.Bottoms.Count == 1 && s.Bottoms[0].Count >= 3);
+            Assert.Equal(w.Sump - 0.15, s.Bottoms[0][0].Z, 6);
         }
 
         [Fact]

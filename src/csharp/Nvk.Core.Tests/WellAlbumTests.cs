@@ -161,6 +161,8 @@ namespace Nvk.Core.Tests
                 at += 2;
             }
             Assert.True(cuts >= 6);
+            string note = WellAlbum.WellSchemeNote(105.12, 102.40, 2.72, 0.58, 0.62);
+            Assert.Equal("Д105,12\\PД102,40\\PH=2,72\\PД0,58\\PД0,62", note);
             var sandBox = WellAlbum.SandBox(2.40, 0.15);
             Assert.Equal(2.40, sandBox.Width, 6);
             Assert.Equal(0.15, sandBox.Height, 6);

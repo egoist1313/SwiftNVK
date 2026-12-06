@@ -491,7 +491,8 @@ namespace Nvk.Core
                 SlopeRays = rays,
                 HasInner = false,
                 BermAlong = along + maxOff,
-                BermAcross = across + maxOff
+                BermAcross = across + maxOff,
+                Bottoms = new List<List<WellPt>> { new List<WellPt>(bot) }
             };
 
             var leftBot = new WellPt(w.X + px * across, w.Y + py * across, zBot);

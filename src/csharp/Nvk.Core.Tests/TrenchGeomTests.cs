@@ -336,5 +336,37 @@ namespace Nvk.Core.Tests
             Assert.Empty(b.SoilLeft);
             Assert.Empty(b.SoilRight);
         }
+
+        [Fact]
+        public void WellBackfillSkipsThePadAndTheShaft()
+        {
+            var g = new SectionGeom
+            {
+                Elev = new StationElevations(0, 100, 0.2, 0.15, 0, 105, 105, 0),
+                TrenchLeft = 1.2,
+                TrenchRight = 1.2,
+                SurfPts = new List<SurfPt> { new SurfPt(-10, 105), new SurfPt(10, 105) }
+            };
+            g.Elev.SetDrawn(100, 100.15, 100.35, 100.55, 100.55, 105);
+            var b = TrenchGeom.WellFillBands(g, 0.2, 0.2, 0.55, 0.15);
+            Assert.True(b.Sand.Count >= 4);
+            double sandBot = 1e9;
+            for (int i = 0; i < b.Sand.Count; i++)
+                if (b.Sand[i].Z < sandBot) sandBot = b.Sand[i].Z;
+            Assert.InRange(sandBot, 100.14, 100.20);
+            Assert.Single(b.SandHoles);
+            double holeBot = 1e9, holeTop = -1e9, holeHalf = 0.0;
+            var hole = b.SandHoles[0];
+            for (int i = 0; i < hole.Count; i++)
+            {
+                if (hole[i].Z < holeBot) holeBot = hole[i].Z;
+                if (hole[i].Z > holeTop) holeTop = hole[i].Z;
+                double ax = Math.Abs(hole[i].X);
+                if (ax > holeHalf) holeHalf = ax;
+            }
+            Assert.True(holeBot > 100.15);
+            Assert.True(holeTop > 104.5);
+            Assert.InRange(holeHalf, 0.40, 0.56);
+        }
     }
 }
