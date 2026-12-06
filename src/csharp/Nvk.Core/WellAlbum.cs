@@ -98,6 +98,49 @@ namespace Nvk.Core
         }
 
         /// <summary>
+        /// Схема песка: ширина и высота — те числа, которые пишутся на рёбрах.
+        /// Левая и правая половины в сумме дают ширину.
+        /// </summary>
+        public static SchemeBox SandBox(double factWidth, double factThick)
+        {
+            var b = new SchemeBox();
+            b.Width = factWidth < 0.0 ? 0.0 : factWidth;
+            b.Height = factThick < 0.0 ? 0.0 : factThick;
+            b.Left = b.Width * 0.5;
+            b.Right = b.Width - b.Left;
+            return b;
+        }
+
+        /// <summary>
+        /// Схема котлована. Низ и глубины — подписываемые факты.
+        /// Верх шире низа на проектный вылет откоса, масштабированный шириной низа.
+        /// </summary>
+        public static PitBox PitBoxOf(double floorFact, double floorDesign, double bermDesign,
+            double depthL, double depthR)
+        {
+            var p = new PitBox();
+            p.Bot = floorFact < 0.0 ? 0.0 : floorFact;
+            p.HeightL = depthL < 0.0 ? 0.0 : depthL;
+            p.HeightR = depthR < 0.0 ? 0.0 : depthR;
+            double extra = 0.0;
+            if (floorDesign > 0.05 && bermDesign > floorDesign)
+                extra = (bermDesign - floorDesign) * (p.Bot / floorDesign);
+            p.Top = p.Bot + extra;
+            return p;
+        }
+
+        /// <summary>Схема колодца: половины и высота — длины нарисованных рёбер.</summary>
+        public static WellBox WellBoxOf(double halfL, double halfR, double height)
+        {
+            var w = new WellBox();
+            w.Left = halfL < 0.0 ? 0.0 : halfL;
+            w.Right = halfR < 0.0 ? 0.0 : halfR;
+            w.Height = height < 0.0 ? 0.0 : height;
+            w.Width = w.Left + w.Right;
+            return w;
+        }
+
+        /// <summary>
         /// Высота подсыпки на разрезе: проект и факт второй строкой размера.
         /// Факт = проект + Д. «\X» — вторая строка размера AutoCAD.
         /// </summary>
@@ -155,6 +198,19 @@ namespace Nvk.Core
                 + "\\P" + FullArea("Sоснования", floor)
                 + "\\P" + AreaLine("Sверх", cap, wellCap)
                 + "\\P" + HeightLine("Hср", h);
+        }
+
+        /// <summary>Одна выноска: разработка, песок и засыпка.</summary>
+        public static string LeaderAll(
+            double berm, double trench, double floor, double floorTrench, double hExc,
+            double sandFloor, double wellFloor, double cap, double wellCap, double hSand,
+            double hSoil, bool sand)
+        {
+            string text = LeaderRazr(berm, trench, floor, floorTrench, hExc);
+            if (sand)
+                text += "\\P" + LeaderSand(sandFloor, wellFloor, cap, wellCap, hSand);
+            text += "\\P" + LeaderZas(cap, wellCap, hSoil, berm, trench);
+            return text;
         }
 
         /// <summary>
@@ -341,9 +397,10 @@ namespace Nvk.Core
                         || Eq(layer, "NVK-MH-HATCH-WELL") || Eq(layer, "NVK-MH-PIPE-C")
                         || Eq(layer, "NVK-MH-КОЛ-Z");
                 default:
-                    return Eq(layer, "NVK-MH-BERM") || Eq(layer, "NVK-MH-TXT")
+                    return Eq(layer, "NVK-MH-BERM") || Eq(layer, "NVK-MH-PIT")
+                        || Eq(layer, "NVK-MH-TXT")
                         || Eq(layer, "NVK-MH-PIPE-R") || Eq(layer, "NVK-MH-ЗАСЫПКА")
-                        || Eq(layer, "NVK-MH-В-ПЕСОК") || Eq(layer, "NVK-MH-В-ЗАС");
+                        || Eq(layer, "NVK-MH-В-РАЗР");
             }
         }
 
@@ -630,5 +687,20 @@ namespace Nvk.Core
             }
             return false;
         }
+    }
+
+    public struct SchemeBox
+    {
+        public double Width, Height, Left, Right;
+    }
+
+    public struct PitBox
+    {
+        public double Bot, Top, HeightL, HeightR;
+    }
+
+    public struct WellBox
+    {
+        public double Left, Right, Width, Height;
     }
 }

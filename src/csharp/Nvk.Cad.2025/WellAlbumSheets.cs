@@ -20,7 +20,7 @@ namespace Nvk.Cad
         public double X, Y;
         public double Rim, BottomZ, Height, Diam, OuterR;
         public double SandW, SandArea, Thick;
-        public double SBerm, SBermGross, SFloor, SFloorGross, STrenchFloor, TrenchArea, FloorW;
+        public double SBerm, SBermGross, SFloor, SFloorGross, STrenchFloor, TrenchArea, FloorW, BermW;
         public double HExc, SandTop, SandBot, HSand, BfTop, BfBot, HBf;
         public double BermL, BermR;
         public List<WellPt> Sand;
@@ -324,8 +324,9 @@ namespace Nvk.Cad
                 if (f.ThickFact < 0.0) f.ThickFact = 0.0;
                 f.SandW0 = r.SandW;
                 f.SandW = WellAlbum.Fact(r.SandW, ampS, seed, 0);
-                f.SideL = WellAlbum.Fact(r.SandW * 0.5, ampS, seed, 1);
-                f.SideR = WellAlbum.Fact(r.SandW * 0.5, ampS, seed, 2);
+                var sandBox = WellAlbum.SandBox(f.SandW, f.ThickFact);
+                f.SideL = sandBox.Left;
+                f.SideR = sandBox.Right;
                 f.SandArea = WellAlbum.SandAreaFact(r.SandArea, r.SandW, f.SandW);
                 f.SandBot = WellAlbum.Fact(r.BottomZ, ampZ, seed, 12);
                 f.SBerm = r.SBerm;
@@ -342,6 +343,7 @@ namespace Nvk.Cad
                 f.HBf = r.HBf;
                 f.FloorW0 = r.FloorW;
                 f.FloorW = WellAlbum.Fact(r.FloorW, ampS, seed, 3);
+                f.BermW0 = r.BermW;
                 f.BermL = WellAlbum.Fact(r.BermL, ampZ, seed, 10);
                 f.BermR = WellAlbum.Fact(r.BermR, ampZ, seed, 11);
                 f.PitBot = WellAlbum.Fact(r.BottomZ, ampZ, seed, 16);
@@ -818,10 +820,16 @@ namespace Nvk.Cad
         static void SchemeSand(BlockTableRecord ps, Transaction tr, FactWell f,
             double x, double y, double w, double h)
         {
-            double x0 = x + 5.0;
-            double x1 = x + w - 5.0;
-            double y0 = y + 12.0;
-            double y1 = y + 26.0;
+            double factW = f.SandW > 0.01 ? f.SandW : f.SandW0;
+            double factH = f.ThickFact > 0.005 ? f.ThickFact : f.Thick;
+            var box = WellAlbum.SandBox(factW, factH);
+            double ox, oy, sc;
+            PlaceScale(box.Width, box.Height, x, y, w, h, out ox, out oy, out sc);
+            double x0 = ox;
+            double x1 = ox + box.Width * sc;
+            double y0 = oy;
+            double y1 = oy + box.Height * sc;
+            double mid = ox + box.Left * sc;
             var ring = new Point2d[]
             {
                 new Point2d(x0, y0), new Point2d(x1, y0),
@@ -829,132 +837,82 @@ namespace Nvk.Cad
             };
             PaperPoly(ps, tr, ring, true, 2);
             PaperHatch(ps, tr, ring, "AR-SAND", 8.0, 2);
-            Paper(ps, tr, (x0 + x1) * 0.5, y1 + 0.4,
-                WellAlbum.Num(f.SandW0) + "  Д" + WellAlbum.Num(f.SandW),
+            Paper(ps, tr, (x0 + x1) * 0.5, y1 + 0.4, "Д" + WellAlbum.Num(box.Width),
                 1.8, w - 4.0, AttachmentPoint.BottomCenter);
-            Paper(ps, tr, x0 - 0.4, (y0 + y1) * 0.5, "Д" + WellAlbum.Num(f.SideL),
-                1.6, 16.0, AttachmentPoint.MiddleRight);
-            Paper(ps, tr, x1 + 0.4, (y0 + y1) * 0.5, "Д" + WellAlbum.Num(f.SideR),
+            Paper(ps, tr, x1 + 0.4, (y0 + y1) * 0.5, "Д" + WellAlbum.Num(box.Height),
                 1.6, 16.0, AttachmentPoint.MiddleLeft);
-            Paper(ps, tr, (x0 + x1) * 0.5, y0 - 0.4,
-                "h=" + WellAlbum.Num(f.Thick) + "\\PД" + WellAlbum.Num(f.ThickFact),
-                1.6, w - 2.0, AttachmentPoint.TopCenter);
+            Paper(ps, tr, (x0 + mid) * 0.5, y0 - 0.4, "Д" + WellAlbum.Num(box.Left),
+                1.5, Math.Max(8.0, (mid - x0) + 4.0), AttachmentPoint.TopCenter);
+            Paper(ps, tr, (mid + x1) * 0.5, y0 - 0.4, "Д" + WellAlbum.Num(box.Right),
+                1.5, Math.Max(8.0, (x1 - mid) + 4.0), AttachmentPoint.TopCenter);
         }
 
         static void SchemePit(BlockTableRecord ps, Transaction tr, FactWell f,
             double x, double y, double w, double h, bool fill)
         {
-            double top0 = x + 3.0;
-            double top1 = x + w - 3.0;
-            double bot0 = x + 12.0;
-            double bot1 = x + w - 12.0;
-            if (bot1 - bot0 < 8.0)
-            {
-                bot0 = x + w * 0.3;
-                bot1 = x + w * 0.7;
-            }
-            double y0 = y + 10.0;
-            double y1 = y + 34.0;
+            var pit = WellAlbum.PitBoxOf(f.FloorW, f.FloorW0, f.BermW0, f.DepthL, f.DepthR);
+            double modelH = pit.HeightL > pit.HeightR ? pit.HeightL : pit.HeightR;
+            double modelW = pit.Top > pit.Bot ? pit.Top : pit.Bot;
+            double ox, oy, sc;
+            PlaceScale(modelW, modelH, x, y, w, h, out ox, out oy, out sc);
+            double mid = ox + modelW * sc * 0.5;
+            double bot0 = mid - pit.Bot * sc * 0.5;
+            double bot1 = mid + pit.Bot * sc * 0.5;
+            double top0 = mid - pit.Top * sc * 0.5;
+            double top1 = mid + pit.Top * sc * 0.5;
+            double yL = oy + pit.HeightL * sc;
+            double yR = oy + pit.HeightR * sc;
             var ring = new Point2d[]
             {
-                new Point2d(bot0, y0), new Point2d(bot1, y0),
-                new Point2d(top1, y1), new Point2d(top0, y1)
+                new Point2d(bot0, oy), new Point2d(bot1, oy),
+                new Point2d(top1, yR), new Point2d(top0, yL)
             };
-            if (fill && (f.HSand > 0.02 || f.Thick > 0.005))
+            if (fill)
+                PaperHatch(ps, tr, ring, "AR-SAND", 6.0, 2);
+            double depth = 0.5 * (pit.HeightL + pit.HeightR);
+            double bed = f.ThickFact > 0.005 ? f.ThickFact : f.Thick;
+            if (fill && bed > 0.005 && depth > 0.05)
             {
-                double depth = 0.5 * (f.DepthL + f.DepthR);
-                double frac = 0.0;
-                double bedFrac = 0.0;
-                if (depth > 0.05)
+                double u = bed / depth;
+                if (u < 0.0) u = 0.0;
+                if (u > 0.95) u = 0.95;
+                if (u >= 0.01)
                 {
-                    if (f.HSand > 0.02)
-                    {
-                        frac = f.HSand / depth;
-                        if (frac < 0.15) frac = 0.15;
-                        if (frac > 0.90) frac = 0.90;
-                    }
-                    if (f.Thick > 0.005)
-                    {
-                        bedFrac = f.Thick / depth;
-                        if (bedFrac < 0.04) bedFrac = 0.04;
-                        if (bedFrac > 0.80) bedFrac = 0.80;
-                    }
-                }
-                else
-                {
-                    if (f.HSand > 0.02) frac = 0.45;
-                    if (f.Thick > 0.005) bedFrac = 0.12;
-                }
-                if (frac > 0.02 && bedFrac > frac - 0.03) bedFrac = frac * 0.45;
-                if (frac > 0.02)
-                {
-                    double ySand = y0 + (y1 - y0) * frac;
-                    double sx0 = bot0 + (top0 - bot0) * frac;
-                    double sx1 = bot1 + (top1 - bot1) * frac;
-                    PaperHatch(ps, tr, new Point2d[]
-                    {
-                        new Point2d(sx0, ySand), new Point2d(sx1, ySand),
-                        new Point2d(top1, y1), new Point2d(top0, y1)
-                    }, "DOTS", 4.0, 5);
-                    PaperHatch(ps, tr, new Point2d[]
-                    {
-                        new Point2d(bot0, y0), new Point2d(bot1, y0),
-                        new Point2d(sx1, ySand), new Point2d(sx0, ySand)
-                    }, "AR-SAND", 6.0, 2);
-                }
-                if (bedFrac > 0.01)
-                {
-                    double yBed = y0 + (y1 - y0) * bedFrac;
-                    double bx0 = bot0 + (top0 - bot0) * bedFrac;
-                    double bx1 = bot1 + (top1 - bot1) * bedFrac;
-                    if (frac <= 0.02)
-                    {
-                        PaperHatch(ps, tr, new Point2d[]
-                        {
-                            new Point2d(bot0, y0), new Point2d(bot1, y0),
-                            new Point2d(bx1, yBed), new Point2d(bx0, yBed)
-                        }, "AR-SAND", 6.0, 2);
-                    }
-                    PaperPoly(ps, tr, new Point2d[] { new Point2d(bx0, yBed), new Point2d(bx1, yBed) }, false, 2);
-                    Paper(ps, tr, (bx0 + bx1) * 0.5, yBed + 0.3,
-                        "h=" + WellAlbum.Num(f.Thick) + "\\PД" + WellAlbum.Num(f.ThickFact),
-                        1.4, w - 8.0, AttachmentPoint.BottomCenter);
+                double ybL = oy + pit.HeightL * sc * u;
+                double ybR = oy + pit.HeightR * sc * u;
+                double bx0 = bot0 + (top0 - bot0) * u;
+                double bx1 = bot1 + (top1 - bot1) * u;
+                PaperPoly(ps, tr, new Point2d[] { new Point2d(bx0, ybL), new Point2d(bx1, ybR) }, false, 2);
+                Paper(ps, tr, (bx0 + bx1) * 0.5, (ybL + ybR) * 0.5 + 0.3,
+                    "Д" + WellAlbum.Num(bed), 1.4, w - 8.0, AttachmentPoint.BottomCenter);
                 }
             }
             PaperPoly(ps, tr, ring, true, fill ? (short)5 : (short)7);
-            Paper(ps, tr, top0, y1 + 0.3, "Д" + WellAlbum.Num(f.BermL),
+            Paper(ps, tr, top0, yL + 0.3, "Д" + WellAlbum.Num(f.BermL),
                 1.6, 22.0, AttachmentPoint.BottomLeft);
-            Paper(ps, tr, top1, y1 + 0.3, "Д" + WellAlbum.Num(f.BermR),
+            Paper(ps, tr, top1, yR + 0.3, "Д" + WellAlbum.Num(f.BermR),
                 1.6, 22.0, AttachmentPoint.BottomRight);
-            Paper(ps, tr, x + 1.0, (y0 + y1) * 0.5, "Д" + WellAlbum.Num(f.DepthL),
-                1.5, 18.0, AttachmentPoint.MiddleLeft);
-            Paper(ps, tr, x + w - 1.0, (y0 + y1) * 0.5, "Д" + WellAlbum.Num(f.DepthR),
+            Paper(ps, tr, top0 - 0.4, oy + pit.HeightL * sc * 0.5, "Д" + WellAlbum.Num(pit.HeightL),
                 1.5, 18.0, AttachmentPoint.MiddleRight);
-            Paper(ps, tr, (bot0 + bot1) * 0.5, y0 - 0.3,
-                WellAlbum.Num(f.FloorW0) + "  Д" + WellAlbum.Num(f.FloorW)
-                + "  Д" + WellAlbum.Num(f.PitBot),
-                1.5, w - 2.0, AttachmentPoint.TopCenter);
-            if (fill)
-            {
-                double wx0 = (bot0 + bot1) * 0.5 - 4.0;
-                double wx1 = (bot0 + bot1) * 0.5 + 4.0;
-                PaperPoly(ps, tr, new Point2d[]
-                {
-                    new Point2d(wx0, y0 + 3.0), new Point2d(wx1, y0 + 3.0),
-                    new Point2d(wx1, y0 + 16.0), new Point2d(wx0, y0 + 16.0)
-                }, true, 7);
-                Paper(ps, tr, (wx0 + wx1) * 0.5, y0 + 16.5, "Д" + WellAlbum.Num(f.Rim),
-                    1.5, 20.0, AttachmentPoint.BottomCenter);
-            }
+            Paper(ps, tr, top1 + 0.4, oy + pit.HeightR * sc * 0.5, "Д" + WellAlbum.Num(pit.HeightR),
+                1.5, 18.0, AttachmentPoint.MiddleLeft);
+            Paper(ps, tr, (bot0 + bot1) * 0.5, oy - 0.3, "Д" + WellAlbum.Num(pit.Bot),
+                1.5, Math.Max(10.0, (bot1 - bot0) + 4.0), AttachmentPoint.TopCenter);
+            Paper(ps, tr, bot0, oy - 0.3, "Д" + WellAlbum.Num(f.PitBot),
+                1.4, 16.0, AttachmentPoint.TopLeft);
         }
 
         static void SchemeWell(BlockTableRecord ps, Transaction tr, FactWell f,
             double x, double y, double w, double h)
         {
-            double x0 = x + w * 0.32;
-            double x1 = x + w * 0.68;
-            double y0 = y + 10.0;
-            double y1 = y + 34.0;
+            var box = WellAlbum.WellBoxOf(f.HalfL, f.HalfR, f.Height);
+            double ox, oy, sc;
+            PlaceScale(box.Width, box.Height, x, y, w, h, out ox, out oy, out sc);
+            double x0 = ox;
+            double x1 = ox + box.Width * sc;
+            double y0 = oy;
+            double y1 = oy + box.Height * sc;
+            double mid = ox + box.Left * sc;
             PaperPoly(ps, tr, new Point2d[]
             {
                 new Point2d(x0, y0), new Point2d(x1, y0),
@@ -962,14 +920,33 @@ namespace Nvk.Cad
             }, true, 7);
             Paper(ps, tr, (x0 + x1) * 0.5, y1 + 0.4, "Д" + WellAlbum.Num(f.Rim),
                 1.7, w - 4.0, AttachmentPoint.BottomCenter);
-            Paper(ps, tr, (x0 + x1) * 0.5, y0 - 0.3, "Д" + WellAlbum.Num(f.WellBot),
+            Paper(ps, tr, (x0 + x1) * 0.5, y0 - 2.2, "Д" + WellAlbum.Num(f.WellBot),
                 1.7, w - 4.0, AttachmentPoint.TopCenter);
-            Paper(ps, tr, x1 + 0.6, (y0 + y1) * 0.5, "H=" + WellAlbum.Num(f.Height),
+            Paper(ps, tr, x1 + 0.6, (y0 + y1) * 0.5, "H=" + WellAlbum.Num(box.Height),
                 1.6, 18.0, AttachmentPoint.MiddleLeft);
-            Paper(ps, tr, x0 - 0.4, y0 + 4.0, "Д" + WellAlbum.Num(f.HalfL),
-                1.5, 16.0, AttachmentPoint.MiddleRight);
-            Paper(ps, tr, x1 + 0.4, y0 + 4.0, "Д" + WellAlbum.Num(f.HalfR),
-                1.5, 16.0, AttachmentPoint.MiddleLeft);
+            Paper(ps, tr, (x0 + mid) * 0.5, y0 - 0.3, "Д" + WellAlbum.Num(box.Left),
+                1.5, Math.Max(8.0, (mid - x0) + 4.0), AttachmentPoint.TopCenter);
+            Paper(ps, tr, (mid + x1) * 0.5, y0 - 0.3, "Д" + WellAlbum.Num(box.Right),
+                1.5, Math.Max(8.0, (x1 - mid) + 4.0), AttachmentPoint.TopCenter);
+        }
+
+        static void PlaceScale(double modelW, double modelH, double x, double y, double w, double h,
+            out double ox, out double oy, out double sc)
+        {
+            double mL = 8.0, mB = 8.0, mR = 12.0, mT = 6.0;
+            double bw = w - mL - mR;
+            double bh = h - mB - mT;
+            if (bw < 6.0) bw = 6.0;
+            if (bh < 6.0) bh = 6.0;
+            if (modelW < 0.02) modelW = 0.02;
+            if (modelH < 0.02) modelH = 0.02;
+            sc = bw / modelW;
+            double scY = bh / modelH;
+            if (scY < sc) sc = scY;
+            double dw = modelW * sc;
+            double dh = modelH * sc;
+            ox = x + mL + (bw - dw) * 0.5;
+            oy = y + mB + (bh - dh) * 0.5;
         }
 
         static void Paper(BlockTableRecord ps, Transaction tr, double x, double y,
@@ -1085,7 +1062,7 @@ namespace Nvk.Cad
             public double X, Y, Diam, Thick, ThickFact;
             public double SandW0, SandW, SideL, SideR, SandArea, SandBot, SandV;
             public double SandTopA, SandBotA, HSand, BfTop, BfBot, HBf, BfV;
-            public double SBerm, SBermGross, SFloor, SFloorGross, STrenchFloor, FloorW0, FloorW, HExc;
+            public double SBerm, SBermGross, SFloor, SFloorGross, STrenchFloor, FloorW0, FloorW, BermW0, HExc;
             public double BermL, BermR, PitBot, DepthL, DepthR, Trench, Ex;
             public double Rim, WellBot, Height, HalfL, HalfR;
             public bool HasSample;

@@ -202,10 +202,10 @@ namespace Nvk.Cad
                     ms.AppendEntity(br);
                     tr.AddNewlyCreatedDBObject(br, true);
                     NvkTag.Stamp(tr, br);
-                    string sandTxt = null;
-                    if (stage >= 2 && it.Geom.Elev != null)
-                        sandTxt = SandDimText(it.Geom.Elev.Bedding, it.Handle);
-                    DrawDims(ms, tr, it.Geom, WellCutStage.KindOf(stage), scale, m, m, ins.X, ins.Y, sandTxt);
+                    if (stage <= 1)
+                        DrawDims(ms, tr, it.Geom, WellCutStage.KindOf(stage), scale, m, m, ins.X, ins.Y, null);
+                    else
+                        DrawSandPadDims(ms, tr, it.Geom, it.SandHalf, scale, m, ins.X, ins.Y);
                     double oshCs = TrenchGeom.Osh(it.Geom.Elev);
                     double tblHcs = cut ? 0.0
                         : CsAnnot.TableHeight(it.Geom, WellCutStage.KindOf(stage), hw, m, m, tbl, null);
@@ -231,6 +231,7 @@ namespace Nvk.Cad
             double sandH = it.SandHalf > 1e-6 ? it.SandHalf : 0.0;
             DrawLevel(btr, tr, it.Geom, kind, scale, m, m, stage - 1, 0, 0, hw, false,
                 title, !cut, false, sandH, false);
+            DrawPitFloorLine(btr, tr, it.Geom, scale, 0, 0);
             double osh = TrenchGeom.Osh(it.Geom.Elev);
             double zSeat = it.Geom.Elev.SandTop;
             var well = it.Well;
@@ -244,7 +245,7 @@ namespace Nvk.Cad
                 DrawWellFill(btr, tr, it.Geom, wellR, scale, osh, 0, 0, m,
                     WellCutStage.ShowsBackfill(stage), sandH);
             if (WellCutStage.ShowsWell(stage))
-                DrawWellBody(btr, tr, parts, zSeat, scale, osh, 0, 0);
+                DrawWellBody(btr, tr, parts, zSeat, scale, osh, 0, 0, WellCutStage.ShowsPartCallout(stage));
             if (WellCutStage.ShowsPipes(stage))
                 DrawWellPipes(btr, tr, well, it.Geom, scale, osh, 0, 0);
             if (!string.IsNullOrEmpty(it.Name))
@@ -256,7 +257,7 @@ namespace Nvk.Cad
         }
 
         static void DrawWellBody(BlockTableRecord btr, Transaction tr,
-            IList<WellPartInst> parts, double zSeat, double sc, double osh, double ox, double oy)
+            IList<WellPartInst> parts, double zSeat, double sc, double osh, double ox, double oy, bool labels)
         {
             if (parts == null) return;
             double th = NvkSession.Tbl().ForCs().TextH;
@@ -266,11 +267,11 @@ namespace Nvk.Cad
                 double z0 = zSeat + p.Z0;
                 double z1 = zSeat + p.Z1;
                 DrawPartSection(btr, tr, p, z0, z1, sc, osh, ox, oy);
+                if (!labels || string.IsNullOrEmpty(p.Code)) continue;
                 double midY = oy + (0.5 * (z0 + z1) - osh) * sc;
                 double labX = ox + (p.AxisX + p.OuterR) * sc + 0.4 * th;
-                if (!string.IsNullOrEmpty(p.Code))
-                    NvkText.Make(btr, tr, LayerTbl, labX, midY, p.Code, 0.75 * th,
-                        AttachmentPoint.MiddleLeft, 0.0, 12.0 * th, true);
+                NvkText.Make(btr, tr, LayerTbl, labX, midY, p.Code, 0.75 * th,
+                    AttachmentPoint.MiddleLeft, 0.0, 12.0 * th, true);
             }
         }
 
@@ -322,7 +323,7 @@ namespace Nvk.Cad
 
         /// <summary>
         /// С песка и до засыпки подсыпка всегда высотой из настроек.
-        /// На засыпке выше неё песок до поверхности и местный грунт, двумя штрихами.
+        /// На засыпке песок штрихуется до поверхности земли, без подписей элементов.
         /// </summary>
         static void DrawWellFill(BlockTableRecord btr, Transaction tr, SectionGeom g,
             double wellR, double sc, double osh, double ox, double oy, double m, bool soil, double sandHalf)
@@ -343,53 +344,52 @@ namespace Nvk.Cad
                 DrawOneBand(btr, tr, bands.SoilRight, sc, osh, ox, oy, Aci(5), soilFill);
             }
             DrawSandPad(btr, tr, g, sandHalf, sc, osh, ox, oy, m, !poured);
-            if (g.FillPts == null || g.FillPts.Count < 2) return;
-            double z = TrenchGeom.BackfillZ(g, wellR);
-            if (double.IsNaN(z)) return;
-            double th = NvkSession.Tbl().ForCs().TextH;
-            double px = ox + (wellR + 0.2) * sc;
-            double py = oy + (z - osh) * sc + 0.15 * th;
-            NvkText.Make(btr, tr, LayerTbl, px, py, WellAlbum.Num(z), 0.85 * th,
-                AttachmentPoint.BottomLeft, 0.0, 12.0 * th, false);
         }
 
-        /// <summary>Прямоугольник подсыпки: высота из настроек, ширина песка на плане.</summary>
+        /// <summary>Прямоугольник подсыпки: те же полуширина и отметки, что у размера.</summary>
         static void DrawSandPad(BlockTableRecord btr, Transaction tr, SectionGeom g,
             double sandHalf, double sc, double osh, double ox, double oy, double m, bool hatch)
         {
-            if (g == null || g.Elev == null) return;
-            double bed = g.Elev.Bedding;
-            if (bed < 1e-4) return;
-            double z0 = g.Elev.TrenchBottom;
-            double z1 = z0 + bed;
-            double bL = TrenchGeom.BottomLeft(g);
-            double bR = TrenchGeom.BottomRight(g);
-            double half = sandHalf > 1e-6 ? sandHalf : Math.Max(bL, bR);
-            double xL = TrenchGeom.XAtLeft(g, m, z1);
-            double xR = TrenchGeom.XAtRight(g, m, z1);
-            if (bL > 1e-4 && half > bL) half = bL;
-            if (bR > 1e-4 && half > bR) half = bR;
-            if (xL > 1e-4 && half > xL) half = xL;
-            if (xR > 1e-4 && half > xR) half = xR;
-            if (half < 0.05) return;
-            var d = ToDraw(new[] { P(-half, z1), P(-half, z0), P(half, z0), P(half, z1) }, sc, osh, ox, oy);
+            var pad = TrenchGeom.SandPadOf(g, sandHalf, m);
+            if (!pad.Ok) return;
+            var d = ToDraw(new[]
+            {
+                P(-pad.Half, pad.Z1), P(-pad.Half, pad.Z0), P(pad.Half, pad.Z0), P(pad.Half, pad.Z1)
+            }, sc, osh, ox, oy);
             AddPline(btr, tr, d, Aci(2), true, 30);
             if (hatch) ApplyHatchPlain(btr, tr, d, SandBedding(g));
         }
 
-        static string SandDimText(double bed, string handle)
+        /// <summary>Размер толщины и ширины сидит на рёбрах нарисованной подушки.</summary>
+        static void DrawSandPadDims(BlockTableRecord btr, Transaction tr, SectionGeom g,
+            double sandHalf, double sc, double m, double ox, double oy)
         {
-            if (bed < 0.0) bed = 0.0;
-            int seed = WellAlbum.SeedOf(handle);
-            int salt = NvkUiState.WellFactSalt;
-            if (salt != 0) seed ^= salt;
-            if (seed == 0) seed = 1;
-            if (seed < 0) seed = -seed;
-            double amp = NvkUiState.WellDSize;
-            if (amp < 0.0) amp = 0.0;
-            double fact = WellAlbum.Fact(bed, amp, seed, 6);
-            if (fact < 0.0) fact = 0.0;
-            return WellAlbum.ThickDim(bed, fact);
+            var pad = TrenchGeom.SandPadOf(g, sandHalf, m);
+            if (!pad.Ok || g == null || g.Elev == null) return;
+            double osh = TrenchGeom.Osh(g.Elev);
+            double th = NvkSession.Tbl().ForCs().TextH;
+            double off = th;
+            AddVertDim(btr, tr,
+                To3(ox, oy, sc, osh, -pad.Half, pad.Z1),
+                To3(ox, oy, sc, osh, -pad.Half, pad.Z0),
+                ox - pad.Half * sc - off);
+            AddHorzDim(btr, tr,
+                To3(ox, oy, sc, osh, -pad.Half, pad.Z0),
+                To3(ox, oy, sc, osh, pad.Half, pad.Z0),
+                oy + (pad.Z0 - osh) * sc - off);
+        }
+
+        static void DrawPitFloorLine(BlockTableRecord btr, Transaction tr, SectionGeom g,
+            double sc, double ox, double oy)
+        {
+            if (g == null || g.Elev == null) return;
+            double osh = TrenchGeom.Osh(g.Elev);
+            double bL = TrenchGeom.BottomLeft(g);
+            double bR = TrenchGeom.BottomRight(g);
+            AddPline(btr, tr, ToDraw(new[]
+            {
+                P(-bL, g.Elev.TrenchBottom), P(bR, g.Elev.TrenchBottom)
+            }, sc, osh, ox, oy), Aci(1), false, 0);
         }
 
         static void DrawOneBand(BlockTableRecord btr, Transaction tr, List<CsPt> band,
@@ -758,6 +758,27 @@ namespace Nvk.Cad
                 tr.AddNewlyCreatedDBObject(dim, true);
                 NvkAnno.ApplyDim(dim, tr);
                 if (!string.IsNullOrEmpty(text)) dim.DimensionText = text;
+                NvkTag.Stamp(tr, dim);
+            }
+            catch (Exc) { }
+        }
+
+        static void AddHorzDim(BlockTableRecord btr, Transaction tr, Point3d p1, Point3d p2, double dimY)
+        {
+            if (Math.Abs(p1.X - p2.X) < 1e-4) return;
+            try
+            {
+                var dim = new RotatedDimension();
+                dim.SetDatabaseDefaults();
+                try { dim.DimensionStyle = btr.Database.Dimstyle; } catch (Exc) { }
+                dim.Layer = LayerIns;
+                dim.XLine1Point = p1;
+                dim.XLine2Point = p2;
+                dim.DimLinePoint = new Point3d(0.5 * (p1.X + p2.X), dimY, 0.0);
+                dim.Rotation = 0.0;
+                btr.AppendEntity(dim);
+                tr.AddNewlyCreatedDBObject(dim, true);
+                NvkAnno.ApplyDim(dim, tr);
                 NvkTag.Stamp(tr, dim);
             }
             catch (Exc) { }

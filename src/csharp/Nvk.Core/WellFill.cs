@@ -76,10 +76,10 @@ namespace Nvk.Core
         public bool ShowHatch = true;
     }
 
-    /// <summary>Пять разрезов/сечений колодца по этапам работ.</summary>
+    /// <summary>Четыре разреза/сечения колодца. Труба рисуется на этапе колодца.</summary>
     public static class WellCutStage
     {
-        public const int Count = 5;
+        public const int Count = 4;
 
         public static string Name(int stage)
         {
@@ -88,7 +88,6 @@ namespace Nvk.Core
                 case 1: return "Разработка котлована";
                 case 2: return "Песчаная подготовка";
                 case 3: return "Колодец";
-                case 4: return "Заделка труб";
                 default: return "Обратная засыпка";
             }
         }
@@ -110,7 +109,7 @@ namespace Nvk.Core
 
         /// <summary>
         /// Вкладка листа для этапа: 1 разработка, 2 песок, 3 колодец,
-        /// 4 заделка труб, 5 обратная засыпка. Графика сечения по-прежнему KindOf.
+        /// 4 обратная засыпка. Отдельной заделки труб нет.
         /// </summary>
         public static ProfileKind SheetOf(int stage)
         {
@@ -119,7 +118,6 @@ namespace Nvk.Core
                 case 1: return ProfileKind.Razrabotka;
                 case 2: return ProfileKind.Pesok;
                 case 3: return ProfileKind.Truba;
-                case 4: return ProfileKind.Zashita;
                 default: return ProfileKind.Zasypka;
             }
         }
@@ -160,8 +158,10 @@ namespace Nvk.Core
         }
 
         public static bool ShowsWell(int stage) { return stage >= 3; }
-        public static bool ShowsPipes(int stage) { return stage >= 4; }
-        public static bool ShowsBackfill(int stage) { return stage >= 5; }
+        public static bool ShowsPipes(int stage) { return stage >= 3; }
+        /// <summary>Подписи колец и плит. На засыпке их нет.</summary>
+        public static bool ShowsPartCallout(int stage) { return stage == 3; }
+        public static bool ShowsBackfill(int stage) { return stage >= 4; }
     }
 
     /// <summary>Свой набор одного колодца. Handle — ручка структуры, без звёздочек.</summary>

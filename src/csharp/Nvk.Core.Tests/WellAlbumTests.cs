@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Nvk.Core;
 using Xunit;
@@ -101,8 +102,10 @@ namespace Nvk.Core.Tests
             Assert.False(WellAlbum.PlanLayerOn(1, "NVK-MH-КОЛ-ПЕСОК"));
             Assert.True(WellAlbum.PlanLayerOn(1, "NVK-MH-В-РАЗР"));
             Assert.False(WellAlbum.PlanLayerOn(0, "NVK-MH-В-ПЕСОК"));
-            Assert.True(WellAlbum.PlanLayerOn(3, "NVK-MH-В-ПЕСОК"));
-            Assert.True(WellAlbum.PlanLayerOn(3, "NVK-MH-В-ЗАС"));
+            Assert.True(WellAlbum.PlanLayerOn(3, "NVK-MH-В-РАЗР"));
+            Assert.True(WellAlbum.PlanLayerOn(3, "NVK-MH-PIT"));
+            Assert.False(WellAlbum.PlanLayerOn(3, "NVK-MH-В-ПЕСОК"));
+            Assert.False(WellAlbum.PlanLayerOn(3, "NVK-MH-В-ЗАС"));
             Assert.True(WellAlbum.PlanLayerOn(3, "NVK-MH-ЗАСЫПКА"));
             Assert.False(WellAlbum.PlanLayerOn(3, "NVK-MH-КОЛ-ЗАС"));
             Assert.False(WellAlbum.PlanLayerOn(0, "NVK-MH-ЗАСЫПКА"));
@@ -146,6 +149,30 @@ namespace Nvk.Core.Tests
             Assert.Contains("Sбровка=6,46м2", soil);
             Assert.DoesNotContain("−", soil);
             Assert.Contains("Hср=1,15м", soil);
+            string one = WellAlbum.LeaderAll(6.46, 1.26, 4.0, 0.40, 1.85, 4.0, 0.79, 4.60, 0.79, 0.20, 1.15, true);
+            Assert.Contains("Sбровка=6,46м2", one);
+            Assert.Contains("Песок:", one);
+            Assert.Contains("Местный грунт:", one);
+            int cuts = 0;
+            int at = 0;
+            while ((at = one.IndexOf("\\P", at, StringComparison.Ordinal)) >= 0)
+            {
+                cuts++;
+                at += 2;
+            }
+            Assert.True(cuts >= 6);
+            var sandBox = WellAlbum.SandBox(2.40, 0.15);
+            Assert.Equal(2.40, sandBox.Width, 6);
+            Assert.Equal(0.15, sandBox.Height, 6);
+            Assert.Equal(sandBox.Width, sandBox.Left + sandBox.Right, 6);
+            var frame = WellAlbum.PitBoxOf(2.20, 2.00, 3.00, 1.80, 2.00);
+            Assert.Equal(2.20, frame.Bot, 6);
+            Assert.Equal(3.30, frame.Top, 6);
+            Assert.Equal(1.80, frame.HeightL, 6);
+            Assert.Equal(2.00, frame.HeightR, 6);
+            var well = WellAlbum.WellBoxOf(0.58, 0.62, 2.40);
+            Assert.Equal(1.20, well.Width, 6);
+            Assert.Equal(2.40, well.Height, 6);
             Assert.DoesNotContain("Sпеска", soil);
             Assert.DoesNotContain("Hпеска", soil);
             Assert.DoesNotContain("Hбровка", soil);

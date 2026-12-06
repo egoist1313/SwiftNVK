@@ -718,6 +718,16 @@ namespace Nvk.Cad
                 for (int i = 0; i < s.SlopeTicks.Count; i++)
                     AddPline3(ms, tr, new List<WellPt>(s.SlopeTicks[i]), false, LayerSlope, 4, null);
             }
+            if (s.Bottoms != null)
+            {
+                for (int i = 0; i < s.Bottoms.Count; i++)
+                    AddPline3(ms, tr, s.Bottoms[i], true, LayerPit, 1, null);
+            }
+            if (s.Steps != null)
+            {
+                for (int i = 0; i < s.Steps.Count; i++)
+                    AddPline3(ms, tr, s.Steps[i], false, LayerPit, 1, null);
+            }
             DrawSandBerm(ms, tr, grp, s);
         }
 
@@ -1385,14 +1395,12 @@ namespace Nvk.Cad
             double ax = it.W.X + it.S.Px * reach;
             double ay = it.W.Y + it.S.Py * reach;
             double tx = ax + 3.5;
+            bool sand = m.SCapGross > 0.05;
             NvkLeader.Make(ms, tr, LayerLeadRazr, ax, ay, tx, ay + 2.2,
-                WellAlbum.LeaderRazr(m.SBermGross, m.STrenchBerm, m.SFloorGross, m.STrenchFloor, m.HExc));
-            if (m.SCapGross > 0.05)
-                NvkLeader.Make(ms, tr, LayerLeadSand, it.W.X, it.W.Y, tx, ay - 0.4,
-                    WellAlbum.LeaderSand(m.SFloorGross, m.SWellFloor, m.SCapGross, m.SWellCap, m.HSand));
-            NvkLeader.Make(ms, tr, LayerLeadZas, ax, ay, tx, ay - 3.0,
-                WellAlbum.LeaderZas(m.SCapGross, m.SWellCap, m.HSoilSand,
-                    m.SBermGross, m.STrenchBerm));
+                WellAlbum.LeaderAll(
+                    m.SBermGross, m.STrenchBerm, m.SFloorGross, m.STrenchFloor, m.HExc,
+                    m.SFloorGross, m.SWellFloor, m.SCapGross, m.SWellCap, m.HSand,
+                    m.HSoilSand, sand));
             NvkText.Make(ms, tr, LayerAlbumZ, it.W.X, it.W.Y + 0.45,
                 it.W.Sump.ToString("0.000", ru), 0.25,
                 AttachmentPoint.BottomCenter, 0.0, 8.0, true);
@@ -1487,6 +1495,7 @@ namespace Nvk.Cad
                     HBf = m.HBf,
                     TrenchArea = m.STrenchBerm,
                     FloorW = WellPitGeom.BottomHalf(w, cfg) * 2.0,
+                    BermW = it.S != null ? it.S.BermAcross * 2.0 : 0.0,
                     BermL = zL,
                     BermR = zR,
                     Sand = CopyRing(sand),

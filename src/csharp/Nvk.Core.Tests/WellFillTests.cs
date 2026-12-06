@@ -7,25 +7,27 @@ namespace Nvk.Core.Tests
     public class WellFillTests
     {
         [Fact]
-        public void FiveStagesAreNamed()
+        public void FourStagesAreNamed()
         {
-            Assert.Equal(5, WellCutStage.Count);
+            Assert.Equal(4, WellCutStage.Count);
             Assert.Equal("Разработка котлована", WellCutStage.Name(1));
             Assert.Equal("Песчаная подготовка", WellCutStage.Name(2));
             Assert.Equal("Колодец", WellCutStage.Name(3));
-            Assert.Equal("Заделка труб", WellCutStage.Name(4));
-            Assert.Equal("Обратная засыпка", WellCutStage.Name(5));
+            Assert.Equal("Обратная засыпка", WellCutStage.Name(4));
             Assert.Equal("Сечение 1-1. Разработка котлована", WellCutStage.Title(1, false));
             Assert.Equal("Разрез 3-3. Колодец", WellCutStage.Title(3, true));
             Assert.True(WellCutStage.ShowsWell(3));
             Assert.False(WellCutStage.ShowsWell(2));
-            Assert.True(WellCutStage.ShowsPipes(4));
-            Assert.True(WellCutStage.ShowsBackfill(5));
+            Assert.False(WellCutStage.ShowsPipes(2));
+            Assert.True(WellCutStage.ShowsPipes(3));
+            Assert.True(WellCutStage.ShowsPartCallout(3));
+            Assert.False(WellCutStage.ShowsPartCallout(4));
+            Assert.True(WellCutStage.ShowsBackfill(4));
+            Assert.False(WellCutStage.ShowsBackfill(3));
             Assert.Equal(ProfileKind.Razrabotka, WellCutStage.SheetOf(1));
             Assert.Equal(ProfileKind.Pesok, WellCutStage.SheetOf(2));
             Assert.Equal(ProfileKind.Truba, WellCutStage.SheetOf(3));
-            Assert.Equal(ProfileKind.Zashita, WellCutStage.SheetOf(4));
-            Assert.Equal(ProfileKind.Zasypka, WellCutStage.SheetOf(5));
+            Assert.Equal(ProfileKind.Zasypka, WellCutStage.SheetOf(4));
             Assert.True(WellCutStage.PlanLayerOn(ProfileKind.Razrabotka, "NVK-MH-РАЗРАБОТКА"));
             Assert.False(WellCutStage.PlanLayerOn(ProfileKind.Razrabotka, "NVK-MH-HATCH-TR"));
             Assert.False(WellCutStage.PlanLayerOn(ProfileKind.Razrabotka, "NVK-MH-ЗАСЫПКА"));

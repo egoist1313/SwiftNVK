@@ -254,7 +254,7 @@ namespace Nvk.Core.Tests
         }
 
         [Fact]
-        public void WellFillBandsStopAtTheCapAndStayEmptyWithoutIt()
+        public void WellFillBandsReachTheSurfaceAndStayEmptyWithoutIt()
         {
             var g = new SectionGeom
             {
@@ -269,33 +269,45 @@ namespace Nvk.Core.Tests
             Assert.True(b.Sand.Count >= 4);
             double sandTop = -1e9;
             double sandBot = 1e9;
+            bool berm = false;
             for (int i = 0; i < b.Sand.Count; i++)
             {
                 if (b.Sand[i].Z > sandTop) sandTop = b.Sand[i].Z;
                 if (b.Sand[i].Z < sandBot) sandBot = b.Sand[i].Z;
+                if (b.Sand[i].X < -5.5) berm = true;
             }
-            Assert.InRange(sandTop, 100.8, 101.2);
+            Assert.True(sandTop > 104.5);
             Assert.InRange(sandBot, 99.9, 100.1);
-            Assert.True(b.SoilLeft.Count >= 4);
-            Assert.True(b.SoilRight.Count >= 4);
-            double soilBot = 1e9;
-            double soilTop = -1e9;
-            bool berm = false;
-            for (int i = 0; i < b.SoilLeft.Count; i++)
-            {
-                if (b.SoilLeft[i].Z < soilBot) soilBot = b.SoilLeft[i].Z;
-                if (b.SoilLeft[i].Z > soilTop) soilTop = b.SoilLeft[i].Z;
-                Assert.True(b.SoilLeft[i].X < -0.4);
-                if (b.SoilLeft[i].X < -5.5) berm = true;
-            }
-            Assert.InRange(soilBot, 100.8, 101.2);
-            Assert.True(soilTop > 104.5);
             Assert.True(berm);
+            Assert.Empty(b.SoilLeft);
+            Assert.Empty(b.SoilRight);
             g.FillPts = null;
+            b = TrenchGeom.WellFillBands(g, 1.0, 0.5);
+            Assert.True(b.Sand.Count >= 4);
+            g.SurfPts = null;
             b = TrenchGeom.WellFillBands(g, 1.0, 0.5);
             Assert.Empty(b.Sand);
             Assert.Empty(b.SoilLeft);
             Assert.Empty(b.SoilRight);
+        }
+
+        [Fact]
+        public void SandPadMatchesBeddingAndHalfWidth()
+        {
+            var g = new SectionGeom
+            {
+                Elev = new StationElevations(0, 100, 0.2, 0.15, 0, 105, 105, 0),
+                TrenchLeft = 1.2,
+                TrenchRight = 1.2
+            };
+            var pad = TrenchGeom.SandPadOf(g, 0.7, 0.0);
+            Assert.True(pad.Ok);
+            Assert.Equal(0.7, pad.Half, 6);
+            Assert.Equal(g.Elev.TrenchBottom, pad.Z0, 6);
+            Assert.Equal(0.15, pad.Z1 - pad.Z0, 6);
+            var wide = TrenchGeom.SandPadOf(g, 5.0, 0.0);
+            Assert.True(wide.Ok);
+            Assert.Equal(1.2, wide.Half, 6);
         }
 
         [Fact]
@@ -320,9 +332,9 @@ namespace Nvk.Core.Tests
                 if (b.Sand[i].Z > sandTop) sandTop = b.Sand[i].Z;
             }
             Assert.InRange(sandBot, 100.08, 100.15);
-            Assert.InRange(sandTop, 100.8, 101.2);
-            Assert.True(b.SoilLeft.Count >= 4);
-            Assert.True(b.SoilRight.Count >= 4);
+            Assert.True(sandTop > 104.5);
+            Assert.Empty(b.SoilLeft);
+            Assert.Empty(b.SoilRight);
         }
     }
 }

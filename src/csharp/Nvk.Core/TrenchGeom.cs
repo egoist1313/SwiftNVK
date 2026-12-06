@@ -504,9 +504,37 @@ namespace Nvk.Core
         }
 
         /// <summary>
-        /// Песок колодца до указанной поверхности и местный грунт выше неё.
-        /// Нет второй TIN — пусто: подсыпка и бровка котлована сюда не подставляются.
-        /// Песок на всю ширину подошвы, грунт снаружи стенок колодца.
+        /// Прямоугольник подсыпки: низ на подошве, высота Bedding, полуширина
+        /// не шире дна и стенки на верхе подушки. Те же числа, что у размера.
+        /// </summary>
+        public static SandPad SandPadOf(SectionGeom g, double sandHalf, double m)
+        {
+            var pad = new SandPad();
+            if (g == null || g.Elev == null) return pad;
+            double bed = g.Elev.Bedding;
+            if (bed < 1e-4) return pad;
+            double z0 = g.Elev.TrenchBottom;
+            double z1 = z0 + bed;
+            double bL = BottomLeft(g);
+            double bR = BottomRight(g);
+            double half = sandHalf > 1e-6 ? sandHalf : Math.Max(bL, bR);
+            double xL = XAtLeft(g, m, z1);
+            double xR = XAtRight(g, m, z1);
+            if (bL > 1e-4 && half > bL) half = bL;
+            if (bR > 1e-4 && half > bR) half = bR;
+            if (xL > 1e-4 && half > xL) half = xL;
+            if (xR > 1e-4 && half > xR) half = xR;
+            if (half < 0.05) return pad;
+            pad.Half = half;
+            pad.Z0 = z0;
+            pad.Z1 = z1;
+            pad.Ok = true;
+            return pad;
+        }
+
+        /// <summary>
+        /// Песок обратной засыпки колодца от подошвы (или выше подсыпки)
+        /// до поверхности земли, на всю ширину котлована. Местный грунт сверху не кладётся.
         /// </summary>
         public static WellFillBands WellFillBands(SectionGeom g, double mSlope, double wellR)
         {
@@ -520,17 +548,18 @@ namespace Nvk.Core
 
         /// <summary>
         /// sandRaise &gt; 0 поднимает низ песка над подошвой на эту высоту.
-        /// Подсыпка рисуется отдельно. NaN — песок от подошвы, как раньше.
+        /// Подсыпка рисуется отдельно. NaN — песок от подошвы.
+        /// Верх — поверхность земли, не вторая TIN.
         /// </summary>
         public static WellFillBands WellFillBands(SectionGeom g, double mLeft, double mRight,
             double wellR, double sandRaise)
         {
             var bands = new WellFillBands();
             if (g == null || g.Elev == null) return bands;
-            if (g.FillPts == null || g.FillPts.Count < 2) return bands;
+            if (g.SurfPts == null || g.SurfPts.Count < 2) return bands;
             if (mLeft < 0.0) mLeft = 0.0;
             if (mRight < 0.0) mRight = 0.0;
-            if (wellR < 0.05) wellR = 0.5;
+            if (wellR < 0.0) wellR = 0.0;
             double zBot = g.Elev.TrenchBottom;
             double zCut = zBot;
             if (!double.IsNaN(sandRaise) && sandRaise > 1e-4) zCut = zBot + sandRaise;
@@ -540,29 +569,19 @@ namespace Nvk.Core
             double xTopR = XTopRight(g, mRight);
             double zDayL = SurfZAt(g, -xTopL);
             double zDayR = SurfZAt(g, xTopR);
-            if (zDayL < zBot) zDayL = zBot;
-            if (zDayR < zBot) zDayR = zBot;
-            double xHitL, zHitL, xHitR, zHitR;
-            BackfillDaylight(g, -bL, zBot, -xTopL, zDayL, out xHitL, out zHitL);
-            BackfillDaylight(g, bR, zBot, xTopR, zDayR, out xHitR, out zHitR);
+            if (double.IsNaN(zDayL) || zDayL < zCut) zDayL = zCut;
+            if (double.IsNaN(zDayR) || zDayR < zCut) zDayR = zCut;
             double xCutL, xCutR;
-            bool cutL = SlopeAtZ(-bL, zBot, xHitL, zHitL, zCut, out xCutL);
-            bool cutR = SlopeAtZ(bR, zBot, xHitR, zHitR, zCut, out xCutR);
+            if (!SlopeAtZ(-bL, zBot, -xTopL, zDayL, zCut, out xCutL)) xCutL = -bL;
+            if (!SlopeAtZ(bR, zBot, xTopR, zDayR, zCut, out xCutR)) xCutR = bR;
             var sand = new List<CsPt>();
-            if (cutL && cutR)
-            {
-                BandAdd(sand, xHitL, zHitL);
-                BandAdd(sand, xCutL, zCut);
-                BandAdd(sand, xCutR, zCut);
-                BandAdd(sand, xHitR, zHitR);
-                BandSpan(sand, g, xHitR, xHitL, zBot, true);
-                BandFinish(sand);
-            }
+            BandAdd(sand, -xTopL, zDayL);
+            BandAdd(sand, xCutL, zCut);
+            BandAdd(sand, xCutR, zCut);
+            BandAdd(sand, xTopR, zDayR);
+            BandSpan(sand, g, xTopR, -xTopL, zBot, false);
+            BandFinish(sand);
             if (BandArea(sand) > 1e-4) bands.Sand = sand;
-            if (xHitL < -wellR - 0.02 && -xTopL < -wellR - 0.02)
-                bands.SoilLeft = SoilPocket(g, -xTopL, zDayL, xHitL, zHitL, -wellR, zBot);
-            if (xHitR > wellR + 0.02 && xTopR > wellR + 0.02)
-                bands.SoilRight = SoilPocket(g, xTopR, zDayR, xHitR, zHitR, wellR, zBot);
             return bands;
         }
 
@@ -577,25 +596,6 @@ namespace Nvk.Core
             if (u > 1.0) u = 1.0;
             x = x0 + (x1 - x0) * u;
             return true;
-        }
-
-        static List<CsPt> SoilPocket(SectionGeom g, double xBerm, double zBerm,
-            double xHit, double zHit, double xWall, double zBot)
-        {
-            var soil = new List<CsPt>();
-            BandAdd(soil, xBerm, zBerm);
-            BandAdd(soil, xHit, zHit);
-            BandSpan(soil, g, xHit, xWall, zBot, true);
-            double zCap = BackfillZ(g, xWall);
-            if (double.IsNaN(zCap) || zCap < zBot) zCap = zBot;
-            double zGround = SurfZAt(g, xWall);
-            if (double.IsNaN(zGround) || zGround < zCap) zGround = zCap;
-            BandAdd(soil, xWall, zCap);
-            BandAdd(soil, xWall, zGround);
-            BandSpan(soil, g, xWall, xBerm, zBot, false);
-            BandFinish(soil);
-            if (BandArea(soil) <= 1e-4) return new List<CsPt>();
-            return soil;
         }
 
         static void BandSpan(List<CsPt> pts, SectionGeom g, double x0, double x1, double zBot, bool cap)
@@ -656,12 +656,21 @@ namespace Nvk.Core
         }
     }
 
-    /// <summary>Песок до поверхности засыпки и грунт по бокам колодца. Пустые списки — рисовать нечего.</summary>
+    /// <summary>Песок засыпки до поверхности земли. Грунт по бокам не заполняется.</summary>
     public sealed class WellFillBands
     {
         public List<CsPt> Sand = new List<CsPt>();
         public List<CsPt> SoilLeft = new List<CsPt>();
         public List<CsPt> SoilRight = new List<CsPt>();
+    }
+
+    /// <summary>Подсыпка на сечении: полуширина и отметки низа и верха.</summary>
+    public struct SandPad
+    {
+        public double Half;
+        public double Z0;
+        public double Z1;
+        public bool Ok;
     }
 
     public struct CsPt
