@@ -710,7 +710,6 @@ namespace Nvk.Cad
             Paper(ps, tr, capX, capY, "План М1:" + nPlan.ToString(), 3.0, 80.0, AttachmentPoint.BottomLeft);
             var sb = new StringBuilder();
             sb.Append(Volume(sheet, facts)).Append("\\P");
-            if (sheet == 1 || sheet == 3) sb.Append(WellAlbum.TrenchNote).Append("\\P");
             string leg = WellAlbum.Legend(sheet);
             if (!string.IsNullOrEmpty(leg)) sb.Append(leg).Append("\\P");
             if (sheet == 2 && NvkUiState.WellBodyPlastic)

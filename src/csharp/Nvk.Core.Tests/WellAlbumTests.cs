@@ -126,23 +126,25 @@ namespace Nvk.Core.Tests
             Assert.Contains("Объем песчаного основания", sand);
             string pit = WellAlbum.ExcavationFormula(
                 new[] { 6.0 }, new[] { 1.0 }, new[] { 2.0 }, new[] { 2.0 });
-            Assert.Contains("(6,00−1,00+2,00)/2×2,00", pit);
-            Assert.Contains("7,00", pit);
+            Assert.Contains("(6,00+2,00)/2×2,00", pit);
+            Assert.Contains("8,00", pit);
             string lead = WellAlbum.LeaderRazr(6.46, 1.26, 4.0, 0.40, 1.85);
-            Assert.Contains("Sбровка=6,46−1,26=5,20м2", lead);
-            Assert.Contains("Sподошва=4,00−0,40=3,60м2", lead);
+            Assert.Contains("Sбровка=6,46м2", lead);
+            Assert.Contains("Sподошва=4,00м2", lead);
+            Assert.DoesNotContain("−", lead);
             Assert.Contains("Hср=1,85м", lead);
             Assert.DoesNotContain("м2, м", lead);
             string sandLead = WellAlbum.LeaderSand(4.0, 0.79, 4.60, 0.79, 0.20);
             Assert.StartsWith("Песок:", sandLead);
-            Assert.Contains("Sоснования=4,00−0,79=3,21м2", sandLead);
+            Assert.Contains("Sоснования=4,00м2", sandLead);
             Assert.Contains("Sверх=4,60−0,79=3,81м2", sandLead);
             Assert.Contains("Hср=0,20м", sandLead);
             Assert.DoesNotContain("Sверха", sandLead);
             string soil = WellAlbum.LeaderZas(4.60, 0.79, 1.15, 6.46, 2.34);
             Assert.StartsWith("Местный грунт:", soil);
-            Assert.Contains("Sосн=4,60−0,79=3,81м2", soil);
-            Assert.Contains("Sбровка=6,46−2,34=4,12м2", soil);
+            Assert.Contains("Sосн=4,60м2", soil);
+            Assert.Contains("Sбровка=6,46м2", soil);
+            Assert.DoesNotContain("−", soil);
             Assert.Contains("Hср=1,15м", soil);
             Assert.DoesNotContain("Sпеска", soil);
             Assert.DoesNotContain("Hпеска", soil);
@@ -177,8 +179,8 @@ namespace Nvk.Core.Tests
                 delegate(double x, double y) { return 103.0; },
                 delegate(double x, double y) { return 100.2; },
                 100.0, 0.10, 0.05);
-            Assert.InRange(m.SBerm, 59.4, 60.6);
-            Assert.InRange(m.SFloor, 13.6, 14.4);
+            Assert.InRange(m.SBerm, 63.5, 64.5);
+            Assert.InRange(m.SFloor, 15.5, 16.5);
             Assert.InRange(m.HExc, 2.95, 3.05);
             double well = System.Math.PI * 0.25;
             Assert.InRange(m.SandTop, 36.0 - well - 0.35, 36.0 - well + 0.35);
@@ -190,7 +192,7 @@ namespace Nvk.Core.Tests
             Assert.InRange(m.HSoilSand, 2.6, 3.0);
             Assert.InRange(m.HSoilBerm, 2.6, 3.0);
             Assert.True(m.BfTop < m.SBerm - 0.05);
-            Assert.True(m.BfBot < m.SandTop - 2.0);
+            Assert.InRange(m.BfBot, m.SandTop - 0.4, m.SandTop + 0.4);
             Assert.InRange(m.HBf, 2.7, 2.9);
             Assert.Equal(4.0, WellAlbum.RoundedPrism(5.0, 3.0, 1.0), 6);
         }

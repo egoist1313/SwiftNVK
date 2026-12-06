@@ -706,23 +706,6 @@ namespace Nvk.Cad
         static void DrawPit(BlockTableRecord ms, Transaction tr, List<WellItem> grp, WellPitShape s)
         {
             if (s == null) return;
-            var floors = s.Bottoms != null && s.Bottoms.Count > 0
-                ? s.Bottoms
-                : (s.Outer != null ? new List<List<WellPt>> { s.Outer } : null);
-            if (floors != null)
-            {
-                for (int i = 0; i < floors.Count; i++)
-                {
-                    string mh = HandlesInPoly(grp, floors[i]);
-                    if (string.IsNullOrEmpty(mh)) mh = HandlesOf(grp);
-                    AddPline3(ms, tr, floors[i], true, LayerPit, 1, mh);
-                }
-            }
-            if (s.Steps != null)
-            {
-                for (int i = 0; i < s.Steps.Count; i++)
-                    AddPline3(ms, tr, s.Steps[i], false, LayerPit, 1, null);
-            }
             if (s.Berms != null && s.Berms.Count > 0)
             {
                 for (int i = 0; i < s.Berms.Count; i++)
@@ -911,39 +894,12 @@ namespace Nvk.Cad
             if (a == null || b == null || a.S == null || b.S == null) return false;
             if (WellPitGeom.PolysOverlap(a.S.Outer, b.S.Outer)) return true;
             if (WellPitGeom.PolysOverlap(a.S.Berm, b.S.Berm)) return true;
-            var scfg = WellPipeCfg();
-            if (a.W != null && a.W.Pipes != null && b.W != null && b.W.Pipes != null)
-            {
-                var ra = new List<List<WellPt>>();
-                var rb = new List<List<WellPt>>();
-                CollectRects(a, scfg, ra);
-                CollectRects(b, scfg, rb);
-                for (int i = 0; i < ra.Count; i++)
-                    for (int j = 0; j < rb.Count; j++)
-                        if (WellPitGeom.PolysOverlap(ra[i], rb[j])) return true;
-            }
             return false;
         }
 
         static List<List<WellPt>> BridgesOf(List<WellItem> grp)
         {
-            var extra = new List<List<WellPt>>();
-            if (grp == null) return extra;
-            var scfg = WellPipeCfg();
-            for (int i = 0; i < grp.Count; i++)
-            {
-                var w = grp[i] != null ? grp[i].W : null;
-                if (w == null || w.Pipes == null) continue;
-                for (int k = 0; k < w.Pipes.Count; k++)
-                {
-                    var p = w.Pipes[k];
-                    if (p == null || !FarInGroup(grp, p)) continue;
-                    List<WellPt> rect;
-                    if (WellPitGeom.TrenchCorridor(w, p, scfg.BottomLeft(p.Diam), scfg.BottomRight(p.Diam), out rect))
-                        extra.Add(rect);
-                }
-            }
-            return extra;
+            return new List<List<WellPt>>();
         }
 
         static bool FarInGroup(List<WellItem> grp, WellPipeSeg p)
@@ -1460,7 +1416,7 @@ namespace Nvk.Cad
             {
                 var fills = WellPitGeom.BackfillHatches(
                     berms,
-                    batch != null ? batch.Rects : null,
+                    null,
                     batch != null ? batch.Wx : null,
                     batch != null ? batch.Wy : null,
                     batch != null ? batch.WR : null,

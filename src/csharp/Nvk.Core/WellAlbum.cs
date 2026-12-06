@@ -35,7 +35,7 @@ namespace Nvk.Core
     /// Песок — поверхность песка и подошва минус колодец.
     /// Засыпка — бровка и поверхность песка минус траншея и минус часть
     /// колодца, которая шире траншеи.
-    /// Песок и засыпка: (S1+S2)/2×Hср. Разработка печатает (Sбр−Sтр+Sпод)/2×Hср.
+    /// Песок и засыпка: (S1+S2)/2×Hср. Разработка печатает (Sбр+Sпод)/2×Hср.
     /// Штриховка песка на плане — прямоугольник подушки, его контур не режется.
     /// </summary>
     public static class WellAlbum
@@ -118,41 +118,30 @@ namespace Nvk.Core
         {
             var parts = new StringBuilder();
             double sum = 0.0;
-            bool anyTr = false;
             int n = sBerm == null ? 0 : sBerm.Count;
             for (int i = 0; i < n; i++)
             {
                 double sb = Math.Round(sBerm[i], 2);
-                double tr = sTrench != null && i < sTrench.Count ? Math.Round(sTrench[i], 2) : 0.0;
                 double sf = sFloor != null && i < sFloor.Count ? Math.Round(sFloor[i], 2) : 0.0;
                 double z = h != null && i < h.Count ? Math.Round(h[i], 2) : 0.0;
                 if (sb < 0.0) sb = 0.0;
-                if (tr < 0.0) tr = 0.0;
-                if (tr > sb) tr = sb;
                 if (sf < 0.0) sf = 0.0;
                 if (z < 0.0) z = 0.0;
-                bool showTr = tr >= 0.005;
-                double v = Math.Round((sb - tr + sf) * 0.5 * z, 2);
+                double v = Math.Round((sb + sf) * 0.5 * z, 2);
                 sum += v;
                 if (parts.Length > 0) parts.Append("+");
-                parts.Append("(").Append(Num(sb));
-                if (showTr) parts.Append("−").Append(Num(tr));
-                parts.Append("+").Append(Num(sf)).Append(")/2×").Append(Num(z));
-                if (showTr) anyTr = true;
+                parts.Append("(").Append(Num(sb)).Append("+").Append(Num(sf)).Append(")/2×").Append(Num(z));
             }
             sum = Math.Round(sum, 2);
             if (parts.Length == 0) parts.Append("0,00");
-            string head = anyTr
-                ? "Объем разработки котлована: (Sбр−Sтр+Sпод)/2×Hср="
-                : "Объем разработки котлована: (Sбр+Sпод)/2×Hср=";
-            return head + parts + "=" + Num(sum) + " м3";
+            return "Объем разработки котлована: (Sбр+Sпод)/2×Hср=" + parts + "=" + Num(sum) + " м3";
         }
 
-        /// <summary>Sбровка=полная−траншея=остатокм2. То же для подошвы. Высота со своей единицей.</summary>
+        /// <summary>Sбровка и Sподошва — полные площади, без вычета траншеи.</summary>
         public static string LeaderRazr(double berm, double trench, double floor, double floorTrench, double h)
         {
-            return AreaLine("Sбровка", berm, trench)
-                + "\\P" + AreaLine("Sподошва", floor, floorTrench)
+            return FullArea("Sбровка", berm)
+                + "\\P" + FullArea("Sподошва", floor)
                 + "\\P" + HeightLine("Hср", h);
         }
 
@@ -163,7 +152,7 @@ namespace Nvk.Core
         public static string LeaderSand(double floor, double wellFloor, double cap, double wellCap, double h)
         {
             return "Песок:"
-                + "\\P" + AreaLine("Sоснования", floor, wellFloor)
+                + "\\P" + FullArea("Sоснования", floor)
                 + "\\P" + AreaLine("Sверх", cap, wellCap)
                 + "\\P" + HeightLine("Hср", h);
         }
@@ -175,23 +164,20 @@ namespace Nvk.Core
             double berm, double trench)
         {
             return "Местный грунт:"
-                + "\\P" + AreaLine("Sосн", cap, wellCap)
-                + "\\P" + AreaLine("Sбровка", berm, trench)
+                + "\\P" + FullArea("Sосн", cap)
+                + "\\P" + FullArea("Sбровка", berm)
                 + "\\P" + HeightLine("Hср", h);
         }
 
         public static double RoundedBermMinusTrench(double berm, double trench, double floor, double h)
         {
             double sb = Math.Round(berm, 2);
-            double tr = Math.Round(trench, 2);
             double sf = Math.Round(floor, 2);
             double z = Math.Round(h, 2);
             if (sb < 0.0) sb = 0.0;
-            if (tr < 0.0) tr = 0.0;
-            if (tr > sb) tr = sb;
             if (sf < 0.0) sf = 0.0;
             if (z < 0.0) z = 0.0;
-            return Math.Round((sb - tr + sf) * 0.5 * z, 2);
+            return Math.Round((sb + sf) * 0.5 * z, 2);
         }
 
         static string MinusLine(string name, double gross, double cut)
@@ -203,6 +189,13 @@ namespace Nvk.Core
             if (c > g) c = g;
             double n = Math.Round(g - c, 2);
             return name + "=" + Num(g) + "−" + Num(c) + "=" + Num(n);
+        }
+
+        static string FullArea(string name, double gross)
+        {
+            double g = Math.Round(gross, 2);
+            if (g < 0.0) g = 0.0;
+            return name + "=" + Num(g) + "м2";
         }
 
         static string AreaLine(string name, double gross, double cut)
@@ -448,9 +441,7 @@ namespace Nvk.Core
         }
 
         /// <summary>
-        /// Три пары площадей и Hср. Траншея вычитается из разработки и из верха засыпки.
-        /// Из песка траншея не вычитается. Колодец вычитается из песка и засыпки.
-        /// Из разработки колодец не вычитается.
+        /// Площади бровки и основания полные. Колодец вычитается из песка и засыпки.
         /// </summary>
         public static WellSlice Measure(
             IList<WellPt> berm, IList<WellPt> floor, IList<WellPt> cap,
@@ -460,21 +451,15 @@ namespace Nvk.Core
         {
             var s = new WellSlice();
             if (bedding < 0.0) bedding = 0.0;
-            var trenchCuts = Live(trenches);
             var diskCuts = new List<List<WellPt>>();
             if (disk != null && disk.Count >= 3)
                 diskCuts.Add(new List<WellPt>(disk));
-            var both = new List<List<WellPt>>();
-            for (int i = 0; i < trenchCuts.Count; i++) both.Add(trenchCuts[i]);
-            for (int i = 0; i < diskCuts.Count; i++) both.Add(diskCuts[i]);
             s.SBermGross = WellPitGeom.PolyArea(berm);
-            s.STrenchBerm = AreaInside(berm, trenchCuts, step);
-            s.SBerm = s.SBermGross - s.STrenchBerm;
-            if (s.SBerm < 0.0) s.SBerm = 0.0;
+            s.STrenchBerm = 0.0;
+            s.SBerm = s.SBermGross < 0.0 ? 0.0 : s.SBermGross;
             s.SFloorGross = WellPitGeom.PolyArea(floor);
-            s.STrenchFloor = AreaInside(floor, trenchCuts, step);
-            s.SFloor = s.SFloorGross - s.STrenchFloor;
-            if (s.SFloor < 0.0) s.SFloor = 0.0;
+            s.STrenchFloor = 0.0;
+            s.SFloor = s.SFloorGross < 0.0 ? 0.0 : s.SFloorGross;
             s.SCapGross = WellPitGeom.PolyArea(cap);
             s.SandTop = NetArea(cap, diskCuts, step);
             s.SWellCap = s.SCapGross - s.SandTop;
@@ -482,15 +467,15 @@ namespace Nvk.Core
             s.SandBot = NetArea(floor, diskCuts, step);
             s.SWellFloor = s.SFloorGross - s.SandBot;
             if (s.SWellFloor < 0.0) s.SWellFloor = 0.0;
-            s.BfTop = NetArea(berm, both, step);
-            s.BfBot = NetArea(cap, both, step);
-            s.HExc = MeanOutside(floor, trenchCuts, delegate(double x, double y)
+            s.BfTop = NetArea(berm, diskCuts, step);
+            s.BfBot = NetArea(cap, diskCuts, step);
+            s.HExc = MeanOutside(floor, null, delegate(double x, double y)
             {
                 return GroundH(ground, x, y, floorZ);
             }, step);
             if (double.IsNaN(s.HExc))
             {
-                s.HExc = MeanOutside(berm, trenchCuts, delegate(double x, double y)
+                s.HExc = MeanOutside(berm, null, delegate(double x, double y)
                 {
                     return GroundH(ground, x, y, floorZ);
                 }, step);
@@ -501,7 +486,7 @@ namespace Nvk.Core
                 return SandH(sandZ, x, y, floorZ);
             }, step);
             if (double.IsNaN(s.HSand) || s.HSand < 0.0) s.HSand = 0.0;
-            s.HBf = MeanOutside(berm, both, delegate(double x, double y)
+            s.HBf = MeanOutside(berm, diskCuts, delegate(double x, double y)
             {
                 return BackH(ground, sandZ, x, y, floorZ);
             }, step);
@@ -511,7 +496,7 @@ namespace Nvk.Core
                 return BackH(ground, sandZ, x, y, floorZ);
             }, step);
             if (double.IsNaN(s.HSoilSand) || s.HSoilSand < 0.0) s.HSoilSand = 0.0;
-            s.HSoilBerm = MeanOutside(berm, trenchCuts, delegate(double x, double y)
+            s.HSoilBerm = MeanOutside(berm, null, delegate(double x, double y)
             {
                 return BackH(ground, sandZ, x, y, floorZ);
             }, step);
