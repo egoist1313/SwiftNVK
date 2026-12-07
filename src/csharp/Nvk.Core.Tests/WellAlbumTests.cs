@@ -127,6 +127,12 @@ namespace Nvk.Core.Tests
             Assert.False(WellAlbum.PlanLayerOn(3, "NVK-MH-КОЛ-ЗАС"));
             Assert.False(WellAlbum.PlanLayerOn(0, "NVK-MH-ЗАСЫПКА"));
             Assert.False(WellAlbum.PlanLayerOn(2, "NVK-MH-КОЛ-ЗАС"));
+            Assert.True(WellAlbum.PlanLayerOn(0, "NVK-MH-SLOPE"));
+            Assert.True(WellAlbum.PlanLayerOn(1, "NVK-MH-SLOPE"));
+            Assert.True(WellAlbum.PlanLayerOn(2, "NVK-MH-SLOPE"));
+            Assert.False(WellAlbum.PlanLayerOn(3, "NVK-MH-SLOPE"));
+            Assert.Equal("Таблица координат характерных точек", WellAlbum.CharTableTitle);
+            Assert.Equal("Таблица точек отбора проб", WellAlbum.SampTableTitle);
             Assert.Contains("К1", WellAlbum.TitleOf(0, "3, 6", "К1"));
             Assert.Contains("песчаного", WellAlbum.TitleOf(0, "3", "К1"));
             Assert.Contains("котлована", WellAlbum.TitleOf(1, "3", ""));

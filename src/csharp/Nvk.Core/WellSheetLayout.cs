@@ -27,8 +27,6 @@ namespace Nvk.Core
     {
         public const double OriginX = 510.14;
         public const double OriginY = -20.45;
-        /// <summary>Ситуация альбома колодцев, как на образце. Не 1:5000 траншеи.</summary>
-        public const int SitScale = 1000;
         const double Margin = 4.0;
 
         public static WellPaper Plan(int sheet, double fw, double fh)

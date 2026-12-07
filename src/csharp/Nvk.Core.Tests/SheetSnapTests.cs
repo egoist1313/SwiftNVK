@@ -216,6 +216,10 @@ namespace Nvk.Core.Tests
             Assert.Equal(5.0, SheetSnap.CustomScaleOf(200), 6);
             Assert.Equal(1.0, SheetSnap.CustomScaleOf(1000), 6);
             Assert.Equal(2.0, SheetSnap.CustomScaleOf(500), 6);
+            Assert.Equal(1000, SheetSnap.FitScale(100, 50, 100, 100));
+            Assert.Equal(1000, SheetSnap.FitScale(50, 100, 100, 100));
+            Assert.Equal(1600, SheetSnap.FitScale(200, 100, 125, 100));
+            Assert.Equal(1001, SheetSnap.FitScale(100.05, 50, 100, 100));
         }
 
         [Fact]

@@ -309,7 +309,11 @@ namespace Nvk.Cad
                 + "  откос m=" + cfg.SlopeM.ToString("0.###"));
             NvkPalette.SetStatus("Колодцы: " + nOk + " шт.");
             if (nOk > 0 && NvkUiState.WellDoSheets)
+            {
+                if (!AskSitRect(ed, keepRot))
+                    ed.WriteMessage("\n[НВК] ситуация не задана. Лист без обзорного экрана.");
                 BuildWellSheets(doc, ed);
+            }
         }
 
         static void BuildWellSheets(Document doc, Editor ed)
@@ -342,8 +346,139 @@ namespace Nvk.Cad
                 tr.Commit();
             }
             int nLay = WellAlbumSheets.Delete();
+            int nSit = 0;
+            using (doc.LockDocument())
+            using (var tr = doc.TransactionManager.StartTransaction())
+            {
+                nSit = WellAlbumSheets.EraseModel(doc.Database, tr);
+                tr.Commit();
+            }
+            NvkSession.WellSitWin = new SheetWin();
+            NvkSession.WellSitAim = new SheetWin();
+            NvkSession.WellSitRing = new List<WellPt>();
             doc.Editor.WriteMessage("\n[НВК] колодцы: снято " + n + " объектов."
+                + (nSit > 0 ? "  ситуации " + nSit : "")
                 + (nLay > 0 ? "  листов " + nLay : ""));
+        }
+
+        /// <summary>
+        /// Построить спрашивает прямоугольник. Обновить берёт прошлый.
+        /// Выбор замкнутой полилинии или два угла.
+        /// </summary>
+        static bool AskSitRect(Editor ed, bool keepRot)
+        {
+            if (keepRot && NvkSession.WellSitRing != null && NvkSession.WellSitRing.Count >= 3
+                && NvkSession.WellSitWin != null && NvkSession.WellSitWin.Valid)
+                return true;
+            var opt = new PromptEntityOptions("\n[НВК] замкнутая полилиния ситуации или [Начертить]: ");
+            opt.SetRejectMessage("\nНужна замкнутая полилиния.");
+            opt.AddAllowedClass(typeof(Polyline), true);
+            opt.AddAllowedClass(typeof(Polyline2d), true);
+            opt.Keywords.Add("Draw", "Начертить");
+            opt.AppendKeywordsToMessage = true;
+            opt.AllowNone = false;
+            opt.AllowObjectOnLockedLayer = true;
+            var res = ed.GetEntity(opt);
+            if (res.Status == PromptStatus.Keyword)
+                return DrawSitRect(ed);
+            if (res.Status != PromptStatus.OK) return false;
+            return ReadSitRing(ed, res.ObjectId);
+        }
+
+        static bool DrawSitRect(Editor ed)
+        {
+            var a = ed.GetPoint("\n[НВК] первый угол ситуации: ");
+            if (a.Status != PromptStatus.OK) return false;
+            var copt = new PromptCornerOptions("\n[НВК] противоположный угол ситуации: ", a.Value);
+            var b = ed.GetCorner(copt);
+            if (b.Status != PromptStatus.OK) return false;
+            var ring = new List<WellPt>
+            {
+                new WellPt(a.Value.X, a.Value.Y, 0.0),
+                new WellPt(b.Value.X, a.Value.Y, 0.0),
+                new WellPt(b.Value.X, b.Value.Y, 0.0),
+                new WellPt(a.Value.X, b.Value.Y, 0.0)
+            };
+            if (!StoreSitRing(ring))
+            {
+                ed.WriteMessage("\n[НВК] прямоугольник слишком мал.");
+                return false;
+            }
+            return true;
+        }
+
+        static bool ReadSitRing(Editor ed, ObjectId id)
+        {
+            var doc = AcadApp.DocumentManager.MdiActiveDocument;
+            if (doc == null) return false;
+            var ring = new List<WellPt>();
+            bool closed = false;
+            using (doc.LockDocument())
+            using (var tr = doc.TransactionManager.StartTransaction())
+            {
+                var ent = tr.GetObject(id, OpenMode.ForRead) as Entity;
+                var pl = ent as Polyline;
+                if (pl != null)
+                {
+                    closed = pl.Closed;
+                    for (int i = 0; i < pl.NumberOfVertices; i++)
+                    {
+                        var p = pl.GetPoint2dAt(i);
+                        ring.Add(new WellPt(p.X, p.Y, 0.0));
+                    }
+                }
+                else
+                {
+                    var pl2 = ent as Polyline2d;
+                    if (pl2 != null)
+                    {
+                        closed = pl2.Closed;
+                        foreach (ObjectId vid in pl2)
+                        {
+                            var v = tr.GetObject(vid, OpenMode.ForRead) as Vertex2d;
+                            if (v == null) continue;
+                            ring.Add(new WellPt(v.Position.X, v.Position.Y, 0.0));
+                        }
+                    }
+                }
+                tr.Commit();
+            }
+            if (ring.Count >= 2)
+            {
+                var a = ring[0];
+                var b = ring[ring.Count - 1];
+                double dx = a.X - b.X, dy = a.Y - b.Y;
+                if (dx * dx + dy * dy < 0.01)
+                {
+                    ring.RemoveAt(ring.Count - 1);
+                    closed = true;
+                }
+            }
+            if (!closed || ring.Count < 3)
+            {
+                ed.WriteMessage("\n[НВК] нужна замкнутая полилиния.");
+                return false;
+            }
+            if (!StoreSitRing(ring))
+            {
+                ed.WriteMessage("\n[НВК] контур ситуации слишком мал.");
+                return false;
+            }
+            return true;
+        }
+
+        static bool StoreSitRing(List<WellPt> ring)
+        {
+            if (ring == null || ring.Count < 3) return false;
+            var win = new SheetWin();
+            for (int i = 0; i < ring.Count; i++)
+                win.Union(ring[i].X, ring[i].Y, ring[i].X, ring[i].Y);
+            if (!win.Valid) return false;
+            if (win.Width < 1.0 || win.Height < 1.0) return false;
+            NvkSession.WellSitRing = ring;
+            NvkSession.WellSitWin = win;
+            NvkSession.WellSitAim = win.CloneWin();
+            return true;
         }
 
         static bool AskCsPoint(Editor ed)

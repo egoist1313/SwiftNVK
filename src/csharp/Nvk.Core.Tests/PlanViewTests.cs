@@ -176,6 +176,12 @@ namespace Nvk.Core.Tests
             Assert.False(PlanView.ThawOnPlan("NVK-MH-PIT", sit, true, null));
             Assert.False(PlanView.ThawOnPlan("C-TOPO", sit, true, null));
             Assert.True(PlanView.ThawOnPlan("0", sit, true, null));
+            Assert.True(PlanView.ThawOnPlan(PlanView.LayerCover, null, false, true));
+            Assert.False(PlanView.ThawOnWellPlan(PlanView.LayerCover, null, false, true));
+            Assert.False(PlanView.ThawOnWellPlan("покрытия", new[] { PlanView.LayerCover }, false, true));
+            Assert.True(PlanView.ThawOnWellPlan("NVK-MH-SLOPE", null, false, true));
+            Assert.False(PlanView.ThawOnWellPlan("NVK-MH-SLOPE", null, false, false));
+            Assert.True(PlanView.ThawOnWellPlan("NVK-PLAN", null, false, false));
         }
 
         [Fact]

@@ -49,7 +49,7 @@ namespace Nvk.Cad
 
     static class NvkSession
     {
-        public const string Version = "0.308";
+        public const string Version = "0.309";
         public static int RunId;
         public static DomainResult Last;
         public static List<DomainResult> Runs = new List<DomainResult>();
@@ -135,6 +135,13 @@ namespace Nvk.Cad
         public static SheetWin SitWin = new SheetWin();
         public static SheetWin CoordWin = new SheetWin();
         public static SheetWin SampWin = new SheetWin();
+        /// <summary>Прямоугольник ситуации колодцев. Не SitWin труб. Обновить берёт его снова.</summary>
+        public static SheetWin WellSitWin = new SheetWin();
+        public static SheetWin WellSitAim = new SheetWin();
+        public static List<WellPt> WellSitRing = new List<WellPt>();
+        public static SheetWin WellCharWin = new SheetWin();
+        public static SheetWin WellSampSandWin = new SheetWin();
+        public static SheetWin WellSampPitWin = new SheetWin();
 
         /// <summary>
         /// Сброс кэшей, привязанных к чертежу: трубы, разброс, вставки, окна листов.
@@ -161,6 +168,12 @@ namespace Nvk.Cad
             CacheLatOff = CachePlanTgt = CachePlanLat = null;
             CachePlanLdr = "";
             ClearSheetWins();
+            WellSitWin = new SheetWin();
+            WellSitAim = new SheetWin();
+            WellSitRing = new List<WellPt>();
+            WellCharWin = new SheetWin();
+            WellSampSandWin = new SheetWin();
+            WellSampPitWin = new SheetWin();
         }
 
         public static void ClearSheetWins()

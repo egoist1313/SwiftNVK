@@ -413,6 +413,24 @@ namespace Nvk.Core
             return 1000.0 / n;
         }
 
+        /// <summary>
+        /// Масштаб 1:N, при котором ящик модели (м) целиком вписывается
+        /// в прямоугольник бумаги (мм). Лишняя сторона даёт поля.
+        /// </summary>
+        public static int FitScale(double modelW, double modelH, double paperW, double paperH)
+        {
+            if (modelW < 1e-6) modelW = 1.0;
+            if (modelH < 1e-6) modelH = 1.0;
+            if (paperW < 1.0) paperW = 1.0;
+            if (paperH < 1.0) paperH = 1.0;
+            double byWidth = modelW * paperH / paperW;
+            double viewH = byWidth > modelH ? byWidth : modelH;
+            double n = viewH * 1000.0 / paperH;
+            if (n < 1.0) n = 1.0;
+            if (n > 1000000.0) n = 1000000.0;
+            return (int)Math.Ceiling(n - 1e-9);
+        }
+
         /// <summary>CustomScale ≈ 1000/N (мм бумаги на метр модели).</summary>
         public static int ScaleNFromCustom(double customScale)
         {

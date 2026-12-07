@@ -398,6 +398,9 @@ namespace Nvk.Core
                 + "Номер колодца. Номер точки отбора.";
         }
 
+        public const string CharTableTitle = "Таблица координат характерных точек";
+        public const string SampTableTitle = "Таблица точек отбора проб";
+
         public static string PlasticLine(int count, double diamM)
         {
             if (count < 1) return "";
@@ -424,6 +427,7 @@ namespace Nvk.Core
                 case 0:
                     return Eq(layer, "NVK-MH-SAND") || Eq(layer, "NVK-MH-PIT")
                         || Eq(layer, "NVK-MH-TXT") || Eq(layer, "NVK-MH-BERM")
+                        || Eq(layer, "NVK-MH-SLOPE")
                         || Eq(layer, "NVK-MH-КОЛ-ПЕСОК") || Eq(layer, "NVK-MH-В-ПЕСОК");
                 case 1:
                     return Eq(layer, "NVK-MH-BERM") || Eq(layer, "NVK-MH-PIT")
@@ -432,6 +436,7 @@ namespace Nvk.Core
                         || Eq(layer, "NVK-MH-В-РАЗР");
                 case 2:
                     return Eq(layer, "NVK-MH-PIT") || Eq(layer, "NVK-MH-TXT")
+                        || Eq(layer, "NVK-MH-SLOPE")
                         || Eq(layer, "NVK-MH-HATCH-WELL") || Eq(layer, "NVK-MH-PIPE-C")
                         || Eq(layer, "NVK-MH-КОЛ-Z");
                 default:

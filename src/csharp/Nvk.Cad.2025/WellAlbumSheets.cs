@@ -51,6 +51,8 @@ namespace Nvk.Cad
     {
         const string AlbumLayer = "NVK-ALBUM";
         const string TitleLayer = "NVK-SHEET";
+        const string LayerChar = "NVK-MH-ТЧК";
+        const string LayerProbe = "NVK-MH-ПРОБ";
         static readonly string[] ExtentLayers =
         {
             "NVK-MH-PIT", "NVK-MH-SAND", "NVK-MH-BERM", "NVK-MH-SLOPE",
@@ -84,6 +86,8 @@ namespace Nvk.Cad
             {
                 quiet = NvkQuiet.Push();
                 ToModel(lm);
+                try { DrawModel(db); }
+                catch (Exc ex) { NvkLog.Write("[НВК] альбом модель " + ex.Message); }
                 for (int s = 0; s < WellAlbum.LayoutNames.Length; s++)
                 {
                     try
@@ -193,13 +197,14 @@ namespace Nvk.Cad
 
             int nPlan = ScaleN(NvkUiState.WellVpPlan, 200);
             int nCs = ScaleN(NvkUiState.WellVpCs, 200);
-            int nSit = WellSheetLayout.SitScale;
-            bool cut = NvkUiState.WellCsAsCut;
             var facts = Facts(sheet);
             var plan = PlanWin(db);
+            var sit = SitAim();
+            var charWin = NvkSession.WellCharWin;
+            var sampWin = SampWinOf(sheet);
             double twistDeg = PlanView.WellSheetTwistDeg(
                 NvkUiState.PlanRotDeg, NvkSession.WellPlanDegHas, NvkSession.WellPlanDeg);
-            var csWins = cut ? CutWins(sheet) : new List<SheetWin>();
+            var csWins = CutWins(sheet);
 
             var planBox = WellSheetLayout.Plan(sheet, fw, fh);
             var sitBox = WellSheetLayout.Sit(fw, fh);
@@ -207,6 +212,9 @@ namespace Nvk.Cad
             var volBox = WellSheetLayout.Volume();
             var catBox = WellSheetLayout.Catalog();
             var sampBox = WellSheetLayout.Samples();
+            int nSit = sit.Valid
+                ? SheetSnap.FitScale(sit.Width, sit.Height, sitBox.W, sitBox.H)
+                : 0;
 
             var keep = new Dictionary<string, ObjectId>(StringComparer.OrdinalIgnoreCase);
             using (var tr = db.TransactionManager.StartTransaction())
@@ -222,25 +230,23 @@ namespace Nvk.Cad
                 var have = VpKeys(tr, ps);
                 var want = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
                 if (plan.Valid) want["WELL:PLAN"] = true;
-                if (plan.Valid) want["WELL:SIT"] = true;
+                if (sit.Valid) want["WELL:SIT"] = true;
+                if (charWin != null && charWin.Valid) want["WELL:COORD"] = true;
+                if (sampWin != null && sampWin.Valid) want["WELL:SAMP"] = true;
                 for (int i = 0; i < csWins.Count; i++)
                     if (csWins[i] != null && csWins[i].Valid)
                         want["WELL:CS:" + i.ToString()] = true;
                 DropOther(tr, have, want);
                 if (plan.Valid)
                     PutVp(tr, ps, have, "WELL:PLAN", planBox.Cx, planBox.Cy, planBox.W, planBox.H);
-                if (plan.Valid)
+                if (sit.Valid)
                     PutVp(tr, ps, have, "WELL:SIT", sitBox.Cx, sitBox.Cy, sitBox.W, sitBox.H);
-                if (cut)
-                    PlaceCutVps(tr, ps, have, csWins, band);
-                else
-                    DrawSchemes(ps, tr, sheet, facts,
-                        band.Cx - band.W * 0.5, band.Cy - band.H * 0.5, band.W, band.H);
-                var ru = CultureInfo.GetCultureInfo("ru-RU");
+                if (charWin != null && charWin.Valid)
+                    PutVp(tr, ps, have, "WELL:COORD", catBox.Cx, catBox.Cy, catBox.W, catBox.H);
+                if (sampWin != null && sampWin.Valid)
+                    PutVp(tr, ps, have, "WELL:SAMP", sampBox.Cx, sampBox.Cy, sampBox.W, sampBox.H);
+                PlaceCutVps(tr, ps, have, csWins, band);
                 WriteBox(ps, tr, volBox.Cx, volBox.Cy, volBox.W, volBox.H, VolumeText(sheet, facts), 1.8);
-                WriteBox(ps, tr, catBox.Cx, catBox.Cy, catBox.W, catBox.H, Catalog(facts, ru), 1.8);
-                if (sheet == 0 || sheet == 1)
-                    WriteBox(ps, tr, sampBox.Cx, sampBox.Cy, sampBox.W, sampBox.H, Samples(facts, ru), 1.8);
                 PutTitle(tr, ps, sheet, kind, dx, dy, fw, fh);
                 SheetSnapStore.Spawn(db, tr, ps, kind);
                 bool stampTol, stampLeg;
@@ -265,13 +271,33 @@ namespace Nvk.Cad
                     }
                 }
                 ObjectId sitId;
-                if (plan.Valid && keep.TryGetValue("WELL:SIT", out sitId) && !sitId.IsNull)
+                if (sit.Valid && nSit > 0 && keep.TryGetValue("WELL:SIT", out sitId) && !sitId.IsNull)
                 {
                     var vp = tr.GetObject(sitId, OpenMode.ForWrite) as Viewport;
                     if (vp != null && !vp.IsErased)
                     {
-                        Aim(vp, plan, nSit, "WELL:SIT", 0.0);
+                        Aim(vp, sit, nSit, "WELL:SIT", 0.0);
                         FreezeSit(tr, vp);
+                    }
+                }
+                ObjectId coordId;
+                if (charWin != null && charWin.Valid && keep.TryGetValue("WELL:COORD", out coordId) && !coordId.IsNull)
+                {
+                    var vp = tr.GetObject(coordId, OpenMode.ForWrite) as Viewport;
+                    if (vp != null && !vp.IsErased)
+                    {
+                        AimFit(vp, charWin, "WELL:COORD");
+                        FreezeOnly(tr, vp, "COORD", LayerChar);
+                    }
+                }
+                ObjectId sampId;
+                if (sampWin != null && sampWin.Valid && keep.TryGetValue("WELL:SAMP", out sampId) && !sampId.IsNull)
+                {
+                    var vp = tr.GetObject(sampId, OpenMode.ForWrite) as Viewport;
+                    if (vp != null && !vp.IsErased)
+                    {
+                        AimFit(vp, sampWin, "WELL:SAMP");
+                        FreezeOnly(tr, vp, "SAMP", LayerProbe);
                     }
                 }
                 double planTwist = 0.0;
@@ -300,8 +326,8 @@ namespace Nvk.Cad
             }
             NvkLog.Write("[НВК] альбом " + name + (created ? " новый" : " обновлён")
                 + "  план 1:" + nPlan.ToString()
-                + "  ситуация 1:" + nSit.ToString()
-                + (cut ? "  разрезы 1:" + nCs.ToString() : "  сечения"));
+                + (nSit > 0 ? "  ситуация 1:" + nSit.ToString() : "")
+                + "  разрезы 1:" + nCs.ToString());
             return true;
         }
 
@@ -573,7 +599,7 @@ namespace Nvk.Cad
                 bool? mh = null;
                 if (!custom && nm.StartsWith("NVK-MH-", StringComparison.OrdinalIgnoreCase))
                     mh = WellAlbum.PlanLayerOn(sheet, nm);
-                return PlanView.ThawOnPlan(nm, on, freezeSamp, mh);
+                return PlanView.ThawOnWellPlan(nm, on, freezeSamp, mh);
             });
         }
 
@@ -1258,6 +1284,278 @@ namespace Nvk.Cad
                     try { holePl.Erase(); } catch (Exc) { }
                 }
                 return false;
+            }
+        }
+
+        static SheetWin SitAim()
+        {
+            if (NvkSession.WellSitAim != null && NvkSession.WellSitAim.Valid)
+                return NvkSession.WellSitAim;
+            if (NvkSession.WellSitWin != null && NvkSession.WellSitWin.Valid)
+                return NvkSession.WellSitWin;
+            return new SheetWin();
+        }
+
+        static SheetWin SampWinOf(int sheet)
+        {
+            if (sheet == 0) return NvkSession.WellSampSandWin;
+            if (sheet == 1) return NvkSession.WellSampPitWin;
+            return null;
+        }
+
+        static void AimFit(Viewport vp, SheetWin win, string key)
+        {
+            if (vp == null || win == null || !win.Valid) return;
+            double paperW = vp.Width > 1.0 ? vp.Width : 1.0;
+            double paperH = vp.Height > 1.0 ? vp.Height : 1.0;
+            int n = SheetSnap.FitScale(win.Width, win.Height, paperW, paperH);
+            Aim(vp, win, n, key, 0.0);
+        }
+
+        static void FreezeOnly(Transaction tr, Viewport vp, string tag, string layer)
+        {
+            FreezeVp(tr, vp, tag, delegate (string nm)
+            {
+                if (string.Equals(nm, layer, StringComparison.OrdinalIgnoreCase)) return true;
+                if (nm == "0") return true;
+                if (string.Equals(nm, "Defpoints", StringComparison.OrdinalIgnoreCase)) return true;
+                return false;
+            });
+        }
+
+        static void DrawModel(Database db)
+        {
+            if (db == null) return;
+            using (var tr = db.TransactionManager.StartTransaction())
+            {
+                NvkLayers.EnsureAll(db);
+                NvkLayers.EnsureOne(db, tr, PlanView.LayerSit, 5, false, false);
+                NvkLayers.EnsureOne(db, tr, LayerChar, 7, false, false);
+                NvkLayers.EnsureOne(db, tr, LayerProbe, 7, false, false);
+                EraseModel(db, tr);
+                DrawSituation(db, tr);
+                DrawTables(db, tr);
+                tr.Commit();
+            }
+        }
+
+        public static int EraseModel(Database db, Transaction tr)
+        {
+            if (db == null || tr == null) return 0;
+            var bt = (BlockTable)tr.GetObject(db.BlockTableId, OpenMode.ForRead);
+            var ms = (BlockTableRecord)tr.GetObject(bt[BlockTableRecord.ModelSpace], OpenMode.ForWrite);
+            var kill = new List<ObjectId>();
+            foreach (ObjectId id in ms)
+            {
+                var ent = tr.GetObject(id, OpenMode.ForRead) as Entity;
+                if (ent == null || ent.IsErased) continue;
+                string layer = ent.Layer ?? "";
+                if (string.Equals(layer, LayerChar, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(layer, LayerProbe, StringComparison.OrdinalIgnoreCase))
+                {
+                    kill.Add(id);
+                    continue;
+                }
+                if (!string.Equals(layer, PlanView.LayerSit, StringComparison.OrdinalIgnoreCase))
+                    continue;
+                string mark = NvkTag.Get1000(ent, "WELL=");
+                if (string.Equals(mark, "SIT", StringComparison.OrdinalIgnoreCase))
+                    kill.Add(id);
+            }
+            EraseIds(tr, kill);
+            return kill.Count;
+        }
+
+        static void DrawSituation(Database db, Transaction tr)
+        {
+            var ring = NvkSession.WellSitRing;
+            if (ring == null || ring.Count < 3) return;
+            var bt = (BlockTable)tr.GetObject(db.BlockTableId, OpenMode.ForRead);
+            var ms = (BlockTableRecord)tr.GetObject(bt[BlockTableRecord.ModelSpace], OpenMode.ForWrite);
+            var pl = new Polyline();
+            pl.SetDatabaseDefaults();
+            pl.Layer = PlanView.LayerSit;
+            pl.Color = AcadColor.FromColorIndex(ColorMethod.ByAci, 5);
+            int n = 0;
+            for (int i = 0; i < ring.Count; i++)
+            {
+                if (n > 0)
+                {
+                    var prev = pl.GetPoint2dAt(n - 1);
+                    double dx = prev.X - ring[i].X;
+                    double dy = prev.Y - ring[i].Y;
+                    if (dx * dx + dy * dy < 1e-8) continue;
+                }
+                pl.AddVertexAt(n, new Point2d(ring[i].X, ring[i].Y), 0.0, 0.0, 0.0);
+                n++;
+            }
+            if (n < 3) return;
+            pl.Closed = true;
+            ms.AppendEntity(pl);
+            tr.AddNewlyCreatedDBObject(pl, true);
+            MarkSit(tr, pl);
+            HatchSituation(ms, tr, pl);
+            double ax = ring[0].X, ay = ring[0].Y;
+            for (int i = 1; i < ring.Count; i++)
+            {
+                if (ring[i].Y > ay)
+                {
+                    ax = ring[i].X;
+                    ay = ring[i].Y;
+                }
+            }
+            double tx = ax;
+            double ty = ay + PlanGeom.SitTextM;
+            var ml = NvkLeader.Make(ms, tr, PlanView.LayerSit, ax, ay, tx, ty, PlanView.SitLabel, 0.0);
+            if (ml != null) MarkSit(tr, ml);
+            var aim = new SheetWin();
+            for (int i = 0; i < ring.Count; i++)
+                aim.Union(ring[i].X, ring[i].Y, ring[i].X, ring[i].Y);
+            aim.Union(tx - 4.0, ty - 4.0, tx + 42.0, ty + 6.0);
+            if (ml != null)
+            {
+                try
+                {
+                    var ext = ml.GeometricExtents;
+                    aim.Union(ext.MinPoint.X, ext.MinPoint.Y, ext.MaxPoint.X, ext.MaxPoint.Y);
+                }
+                catch (Exc) { }
+            }
+            if (aim.Valid) NvkSession.WellSitAim = aim;
+        }
+
+        static void HatchSituation(BlockTableRecord ms, Transaction tr, Polyline pl)
+        {
+            try
+            {
+                var h = new Hatch();
+                h.SetDatabaseDefaults();
+                h.Layer = PlanView.LayerSit;
+                h.Color = AcadColor.FromColorIndex(ColorMethod.ByAci, 5);
+                h.HatchStyle = HatchStyle.Ignore;
+                ms.AppendEntity(h);
+                tr.AddNewlyCreatedDBObject(h, true);
+                NvkAnno.HatchStart(h);
+                h.SetHatchPattern(HatchPatternType.PreDefined, "ANSI31");
+                double sc = PlanGeom.SituationHatchScale(DimScale());
+                h.PatternScale = sc;
+                h.Associative = false;
+                var verts = new Point2dCollection();
+                var bulges = new DoubleCollection();
+                for (int i = 0; i < pl.NumberOfVertices; i++)
+                {
+                    verts.Add(pl.GetPoint2dAt(i));
+                    bulges.Add(0.0);
+                }
+                h.AppendLoop(HatchLoopTypes.External, verts, bulges);
+                h.EvaluateHatch(true);
+                NvkAnno.HatchEnd(h, sc);
+                MarkSit(tr, h);
+            }
+            catch (Exc ex)
+            {
+                NvkLog.Write("[НВК] альбом штрих ситуации " + ex.Message);
+            }
+        }
+
+        static void MarkSit(Transaction tr, Entity e)
+        {
+            if (e == null || tr == null) return;
+            NvkTag.Put1000(tr, e, "WELL=", "SIT");
+        }
+
+        static double DimScale()
+        {
+            try
+            {
+                var v = AcadApp.GetSystemVariable("DIMSCALE");
+                if (v is double d) return d;
+                return Convert.ToDouble(v, CultureInfo.InvariantCulture);
+            }
+            catch (Exc)
+            {
+                return 1.0;
+            }
+        }
+
+        static void DrawTables(Database db, Transaction tr)
+        {
+            NvkSession.WellCharWin = new SheetWin();
+            NvkSession.WellSampSandWin = new SheetWin();
+            NvkSession.WellSampPitWin = new SheetWin();
+            var rows = WellAlbumSession.Rows;
+            if (rows == null || rows.Count == 0) return;
+            double th = 2.5;
+            try
+            {
+                var cfg = NvkSession.Tbl();
+                if (cfg != null && cfg.TextH > 0.2) th = cfg.TextH;
+            }
+            catch (Exc) { }
+            double ox = rows[0] != null ? rows[0].X : 0.0;
+            double oy = rows[0] != null ? rows[0].Y : 0.0;
+            var ring = NvkSession.WellSitRing;
+            if (ring != null && ring.Count > 0)
+            {
+                ox = ring[0].X;
+                oy = ring[0].Y;
+                for (int i = 1; i < ring.Count; i++)
+                {
+                    if (ring[i].X < ox) ox = ring[i].X;
+                    if (ring[i].Y < oy) oy = ring[i].Y;
+                }
+            }
+            oy -= 400.0;
+            var bt = (BlockTable)tr.GetObject(db.BlockTableId, OpenMode.ForRead);
+            var ms = (BlockTableRecord)tr.GetObject(bt[BlockTableRecord.ModelSpace], OpenMode.ForWrite);
+            var body = new List<string[]>();
+            for (int i = 0; i < rows.Count; i++)
+            {
+                var r = rows[i];
+                if (r == null) continue;
+                string name = string.IsNullOrWhiteSpace(r.Name) ? (i + 1).ToString() : r.Name.Trim();
+                body.Add(TableLayout.CoordRow(name, r.X, r.Y));
+            }
+            double step = Math.Max(120.0, (body.Count + 8) * th * 5.0);
+            PlaceTable(ms, tr, new Point3d(ox, oy, 0.0), th, LayerChar,
+                WellAlbum.CharTableTitle, body, NvkSession.WellCharWin);
+            PlaceTable(ms, tr, new Point3d(ox, oy - step, 0.0), th, LayerProbe,
+                WellAlbum.SampTableTitle, SampleBody(0), NvkSession.WellSampSandWin);
+            PlaceTable(ms, tr, new Point3d(ox, oy - 2.0 * step, 0.0), th, LayerProbe,
+                WellAlbum.SampTableTitle, SampleBody(1), NvkSession.WellSampPitWin);
+        }
+
+        static List<string[]> SampleBody(int sheet)
+        {
+            var body = new List<string[]>();
+            var facts = Facts(sheet);
+            int n = 0;
+            for (int i = 0; i < facts.Count; i++)
+            {
+                var f = facts[i];
+                if (f == null || !f.HasSample) continue;
+                n++;
+                body.Add(TableLayout.CoordRow("т" + n.ToString(), f.Sx, f.Sy));
+            }
+            return body;
+        }
+
+        static void PlaceTable(BlockTableRecord ms, Transaction tr, Point3d origin, double th,
+            string layer, string title, List<string[]> body, SheetWin win)
+        {
+            if (body == null || body.Count == 0 || win == null) return;
+            var table = CadTable.Coord(ms, tr, origin, layer, title, body, th);
+            if (table == null) return;
+            try
+            {
+                var ext = table.GeometricExtents;
+                win.Union(ext.MinPoint.X, ext.MinPoint.Y, ext.MaxPoint.X, ext.MaxPoint.Y);
+            }
+            catch (Exc)
+            {
+                double w = th * 40.0;
+                double h = th * (body.Count + 3) * 2.4;
+                win.Union(origin.X, origin.Y - h, origin.X + w, origin.Y);
             }
         }
 

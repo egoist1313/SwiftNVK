@@ -241,5 +241,15 @@ namespace Nvk.Core
                 return mhWhenDefault.Value;
             return IsOn(layer, on, freezeSamp);
         }
+
+        /// <summary>
+        /// План альбома колодца: те же правила, что у траншеи, но слой
+        /// «Покрытия» на этом видовом выключен.
+        /// </summary>
+        public static bool ThawOnWellPlan(string layer, IList<string> on, bool freezeSamp, bool? mhWhenDefault)
+        {
+            if (IsCover(layer)) return false;
+            return ThawOnPlan(layer, on, freezeSamp, mhWhenDefault);
+        }
     }
 }

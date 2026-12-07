@@ -23,7 +23,6 @@ namespace Nvk.Core.Tests
                 Assert.True(band.W > 300.0);
                 Assert.True(band.Cy > WellSheetLayout.Volume().Cy);
             }
-            Assert.Equal(1000, WellSheetLayout.SitScale);
             var wide = WellSheetLayout.Band(0, 420, 297);
             Assert.True(wide.Cx - wide.W * 0.5 >= 4.0);
             Assert.True(wide.Cx + wide.W * 0.5 <= 416.0);
