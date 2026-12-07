@@ -169,8 +169,9 @@ namespace Nvk.Cad
                 }
                 ToModel(lm);
             }
+            ProfileKind kind = WellAlbum.SheetKind(sheet);
             double dx, dy, fw, fh;
-            var page = SheetSnapStore.PageForApply(ProfileKind.Razrabotka, out dx, out dy, out fw, out fh);
+            var page = SheetSnapStore.PageForApply(kind, out dx, out dy, out fw, out fh);
             try
             {
                 using (var tr = db.TransactionManager.StartTransaction())
@@ -199,16 +200,33 @@ namespace Nvk.Cad
                 NvkUiState.PlanRotDeg, NvkSession.WellPlanDegHas, NvkSession.WellPlanDeg);
             var csWins = cut ? CutWins(sheet) : new List<SheetWin>();
 
-            double planW = Math.Min(240.0, fw * 0.56);
-            double planH = Math.Min(130.0, Math.Max(70.0, fh - 150.0));
-            double planCx = 10.0 + planW * 0.5;
-            double planCy = fh - 12.0 - planH * 0.5;
-            double textX = 16.0 + planW;
-            double textW = fw - textX - 8.0;
-            if (textW < 80.0)
+            var snapLay = SheetSnapStore.LayoutOf(kind);
+            int kn = (int)kind;
+            double planCx, planCy, planW, planH;
+            if (!Slot(snapLay, "PLAN:" + kn.ToString(), dx, dy, fw, fh, out planCx, out planCy, out planW, out planH))
             {
-                textX = 10.0;
-                textW = fw - 20.0;
+                planW = 72.0;
+                planH = 74.0;
+                planCx = fw - 8.0 - planW * 0.5;
+                planCy = fh - 8.0 - planH * 0.5;
+            }
+            double sitCx, sitCy, sitW, sitH;
+            bool sit = Slot(snapLay, "SIT:" + kn.ToString(), dx, dy, fw, fh, out sitCx, out sitCy, out sitW, out sitH);
+            double noteCx, noteCy, noteW, noteH;
+            bool noteBox = Slot(snapLay, "EP:" + kn.ToString(), dx, dy, fw, fh, out noteCx, out noteCy, out noteW, out noteH);
+            double volCx, volCy, volW, volH;
+            bool volBox = Slot(snapLay, "VOL:" + kn.ToString(), dx, dy, fw, fh, out volCx, out volCy, out volW, out volH);
+            double coCx, coCy, coW, coH;
+            bool coBox = Slot(snapLay, "COORD", dx, dy, fw, fh, out coCx, out coCy, out coW, out coH);
+            double saCx, saCy, saW, saH;
+            bool saBox = Slot(snapLay, "SAMP", dx, dy, fw, fh, out saCx, out saCy, out saW, out saH);
+            double csCx, csCy, csW, csH;
+            if (!Slot(snapLay, "CS:" + kn.ToString() + ":0", dx, dy, fw, fh, out csCx, out csCy, out csW, out csH))
+            {
+                csW = 117.0;
+                csH = 80.0;
+                csCx = 8.0 + csW * 0.5;
+                csCy = 108.0 + csH * 0.5;
             }
 
             var keep = new Dictionary<string, ObjectId>(StringComparer.OrdinalIgnoreCase);
@@ -221,40 +239,33 @@ namespace Nvk.Cad
                 var layout = (Layout)tr.GetObject(layoutId, OpenMode.ForRead);
                 var ps = (BlockTableRecord)tr.GetObject(layout.BlockTableRecordId, OpenMode.ForWrite);
                 EraseAlbum(tr, ps);
+                ErasePaperFrame(tr, ps);
                 var have = VpKeys(tr, ps);
                 var want = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
                 if (plan.Valid) want["WELL:PLAN"] = true;
+                if (plan.Valid && sit) want["WELL:SIT"] = true;
                 for (int i = 0; i < csWins.Count; i++)
                     if (csWins[i] != null && csWins[i].Valid)
                         want["WELL:CS:" + i.ToString()] = true;
                 DropOther(tr, have, want);
-                if (plan.Valid && !have.ContainsKey("WELL:PLAN"))
-                {
-                    var vp = NewVp(tr, ps, planCx, planCy, planW, planH);
-                    Style(vp);
-                    NvkTag.StampVp(tr, vp, "WELL:PLAN");
-                    have["WELL:PLAN"] = vp.ObjectId;
-                }
-                else if (plan.Valid && have.ContainsKey("WELL:PLAN"))
-                {
-                    var vp = tr.GetObject(have["WELL:PLAN"], OpenMode.ForWrite) as Viewport;
-                    if (vp != null)
-                    {
-                        try { vp.CenterPoint = new Point3d(planCx, planCy, 0.0); } catch (Exc) { }
-                        try { vp.Width = planW; } catch (Exc) { }
-                        try { vp.Height = planH; } catch (Exc) { }
-                        Style(vp);
-                    }
-                }
-                double bandY = 60.0;
-                double bandW = Math.Min(planW, fw - 20.0);
+                if (plan.Valid)
+                    PutVp(tr, ps, have, "WELL:PLAN", planCx, planCy, planW, planH);
+                if (plan.Valid && sit)
+                    PutVp(tr, ps, have, "WELL:SIT", sitCx, sitCy, sitW, sitH);
                 if (cut)
-                    PlaceCutVps(tr, ps, have, csWins, 10.0, bandY, bandW, 52.0);
+                    PlaceCutVps(tr, ps, have, csWins, snapLay, kn, dx, dy, fw, fh, csCx, csCy, csW, csH);
                 else
-                    DrawSchemes(ps, tr, sheet, facts, 10.0, bandY, bandW, 48.0);
-                WriteTexts(ps, tr, sheet, facts, textX, fh - 16.0, textW, nPlan, planCx, planCy + planH * 0.5 + 1.5);
-                PutTitle(db, tr, ps, sheet);
-                SheetSnapStore.Spawn(db, tr, ps, ProfileKind.Razrabotka);
+                    DrawSchemes(ps, tr, sheet, facts, csCx - csW * 0.5, csCy - csH * 0.5, csW, csH);
+                WriteSlots(ps, tr, sheet, facts,
+                    volBox, volCx, volCy, volW, volH,
+                    coBox, coCx, coCy, coW, coH,
+                    saBox, saCx, saCy, saW, saH);
+                PutTitle(tr, ps, sheet, kind, dx, dy, fw, fh);
+                SheetSnapStore.Spawn(db, tr, ps, kind);
+                bool tolInStamp, legInStamp;
+                FillStamp(tr, ps, sheet, out tolInStamp, out legInStamp);
+                WriteLooseNotes(ps, tr, sheet, facts, volBox,
+                    noteBox, noteCx, noteCy, noteW, noteH, tolInStamp, legInStamp);
                 FixPlanScale(tr, ps, nPlan);
                 foreach (var kv in have) keep[kv.Key] = kv.Value;
                 tr.Commit();
@@ -272,6 +283,17 @@ namespace Nvk.Cad
                         FreezePlan(tr, vp, sheet);
                     }
                 }
+                ObjectId sitId;
+                if (plan.Valid && sit && keep.TryGetValue("WELL:SIT", out sitId) && !sitId.IsNull)
+                {
+                    var vp = tr.GetObject(sitId, OpenMode.ForWrite) as Viewport;
+                    if (vp != null && !vp.IsErased)
+                    {
+                        Aim(vp, plan, 5000, "WELL:SIT", 0.0);
+                        FreezePlan(tr, vp, sheet);
+                    }
+                }
+                double planTwist = 0.0;
                 for (int i = 0; i < csWins.Count; i++)
                 {
                     if (csWins[i] == null || !csWins[i].Valid) continue;
@@ -282,6 +304,17 @@ namespace Nvk.Cad
                     if (vp == null || vp.IsErased) continue;
                     Aim(vp, csWins[i], nCs, key, 0.0);
                 }
+                if (plan.Valid && keep.TryGetValue("WELL:PLAN", out planId) && !planId.IsNull)
+                {
+                    var pvp = tr.GetObject(planId, OpenMode.ForRead) as Viewport;
+                    if (pvp != null && !pvp.IsErased)
+                    {
+                        try { planTwist = pvp.TwistAngle; } catch (Exc) { }
+                    }
+                }
+                var layoutN = (Layout)tr.GetObject(layoutId, OpenMode.ForRead);
+                var psN = (BlockTableRecord)tr.GetObject(layoutN.BlockTableRecordId, OpenMode.ForWrite);
+                SheetSnapStore.PlaceNorth(db, tr, psN, kind, 0.0, planTwist);
                 tr.Commit();
             }
             NvkLog.Write("[НВК] альбом " + name + (created ? " новый" : " обновлён")
@@ -433,14 +466,7 @@ namespace Nvk.Cad
         {
             var list = new List<SheetWin>();
             if (NvkSession.CsCells == null) return list;
-            ProfileKind kind = ProfileKind.Zasypka;
-            switch (sheet)
-            {
-                case 0: kind = ProfileKind.Pesok; break;
-                case 1: kind = ProfileKind.Razrabotka; break;
-                case 2: kind = ProfileKind.Truba; break;
-                default: kind = ProfileKind.Zasypka; break;
-            }
+            ProfileKind kind = WellAlbum.SheetKind(sheet);
             List<CsCell> cells;
             if (!NvkSession.CsCells.TryGetValue(kind, out cells) || cells == null) return list;
             cells.Sort(delegate (CsCell a, CsCell b)
@@ -457,38 +483,69 @@ namespace Nvk.Cad
             return list;
         }
 
+        static bool Slot(SheetSnapLayout lay, string key, double dx, double dy, double fw, double fh,
+            out double cx, out double cy, out double w, out double h)
+        {
+            cx = 0.0;
+            cy = 0.0;
+            w = 0.0;
+            h = 0.0;
+            if (lay == null || !SheetSnap.TryVp(lay, key, out cx, out cy, out w, out h))
+                return false;
+            cx += dx;
+            cy += dy;
+            if (fw < 50.0) fw = 420.0;
+            if (fh < 50.0) fh = 297.0;
+            SheetSnap.ClampVp(ref cx, ref cy, w, h, 4.0, 4.0, fw - 4.0, fh - 4.0);
+            return w > 8.0 && h > 8.0;
+        }
+
+        static void PutVp(Transaction tr, BlockTableRecord ps, Dictionary<string, ObjectId> have,
+            string key, double cx, double cy, double w, double h)
+        {
+            if (string.IsNullOrEmpty(key)) return;
+            if (!have.ContainsKey(key))
+            {
+                var vp = NewVp(tr, ps, cx, cy, w, h);
+                Style(vp);
+                NvkTag.StampVp(tr, vp, key);
+                have[key] = vp.ObjectId;
+                return;
+            }
+            var old = tr.GetObject(have[key], OpenMode.ForWrite) as Viewport;
+            if (old == null) return;
+            try { old.CenterPoint = new Point3d(cx, cy, 0.0); } catch (Exc) { }
+            try { old.Width = w; } catch (Exc) { }
+            try { old.Height = h; } catch (Exc) { }
+            Style(old);
+        }
+
         static void PlaceCutVps(Transaction tr, BlockTableRecord ps,
             Dictionary<string, ObjectId> have, List<SheetWin> wins,
-            double x0, double y0, double bandW, double bandH)
+            SheetSnapLayout lay, int kindN, double dx, double dy, double fw, double fh,
+            double baseCx, double baseCy, double baseW, double baseH)
         {
             int n = wins == null ? 0 : wins.Count;
             if (n < 1) return;
-            double gap = 4.0;
-            double w = (bandW - gap * (n - 1)) / n;
-            if (w < 12.0) w = 12.0;
-            if (w > 70.0) w = 70.0;
             for (int i = 0; i < n; i++)
             {
                 if (wins[i] == null || !wins[i].Valid) continue;
                 string key = "WELL:CS:" + i.ToString();
-                double cx = x0 + w * 0.5 + i * (w + gap);
-                double cy = y0 + bandH * 0.5;
-                if (!have.ContainsKey(key))
+                double cx, cy, w, h;
+                bool hit = Slot(lay, "CS:" + kindN.ToString() + ":" + i.ToString(),
+                    dx, dy, fw, fh, out cx, out cy, out w, out h);
+                if (!hit)
                 {
-                    var vp = NewVp(tr, ps, cx, cy, w, bandH);
-                    Style(vp);
-                    NvkTag.StampVp(tr, vp, key);
-                    have[key] = vp.ObjectId;
+                    cx = baseCx;
+                    cy = baseCy;
+                    w = baseW;
+                    h = baseH;
+                    SheetSnap.OffsetCsCopy(i, h, 6.0, ref cy);
+                    if (fw < 50.0) fw = 420.0;
+                    if (fh < 50.0) fh = 297.0;
+                    SheetSnap.ClampVp(ref cx, ref cy, w, h, 4.0, 4.0, fw - 4.0, fh - 4.0);
                 }
-                else
-                {
-                    var vp = tr.GetObject(have[key], OpenMode.ForWrite) as Viewport;
-                    if (vp == null) continue;
-                    try { vp.CenterPoint = new Point3d(cx, cy, 0.0); } catch (Exc) { }
-                    try { vp.Width = w; } catch (Exc) { }
-                    try { vp.Height = bandH; } catch (Exc) { }
-                    Style(vp);
-                }
+                PutVp(tr, ps, have, key, cx, cy, w, h);
             }
         }
 
@@ -626,6 +683,32 @@ namespace Nvk.Cad
                 if (string.Equals(ent.Layer, AlbumLayer, StringComparison.OrdinalIgnoreCase))
                     kill.Add(id);
             }
+            EraseIds(tr, kill);
+        }
+
+        /// <summary>
+        /// Снимает чужой штамп траншеи перед копией рамки этого листа.
+        /// Видовые и подписи альбома не трогает.
+        /// </summary>
+        static void ErasePaperFrame(Transaction tr, BlockTableRecord ps)
+        {
+            var kill = new List<ObjectId>();
+            foreach (ObjectId id in ps)
+            {
+                var ent = tr.GetObject(id, OpenMode.ForRead) as Entity;
+                if (ent == null || ent.IsErased) continue;
+                if (ent is Viewport) continue;
+                string layer = ent.Layer ?? "";
+                if (string.Equals(layer, AlbumLayer, StringComparison.OrdinalIgnoreCase)) continue;
+                if (string.Equals(layer, TitleLayer, StringComparison.OrdinalIgnoreCase)) continue;
+                kill.Add(id);
+            }
+            EraseIds(tr, kill);
+        }
+
+        static void EraseIds(Transaction tr, List<ObjectId> kill)
+        {
+            if (kill == null) return;
             for (int i = 0; i < kill.Count; i++)
             {
                 var ent = tr.GetObject(kill[i], OpenMode.ForWrite) as Entity;
@@ -636,15 +719,10 @@ namespace Nvk.Cad
             }
         }
 
-        static void PutTitle(Database db, Transaction tr, BlockTableRecord ps, int sheet)
+        static void PutTitle(Transaction tr, BlockTableRecord ps, int sheet,
+            ProfileKind kind, double dx, double dy, double fw, double fh)
         {
-            var names = new List<string>();
-            var rows = WellAlbumSession.Rows;
-            for (int i = 0; i < rows.Count; i++)
-            {
-                if (rows[i] != null) names.Add(rows[i].Name);
-            }
-            string text = WellAlbum.TitleOf(sheet, WellAlbum.JoinNames(names), WellAlbumSession.Net);
+            string text = WellAlbum.TitleOf(sheet, WellNames(), WellAlbumSession.Net);
             MText title = null;
             foreach (ObjectId id in ps)
             {
@@ -654,25 +732,42 @@ namespace Nvk.Cad
                 title = mt;
                 break;
             }
+            var slot = SheetSnap.TitleEnt(SheetSnapStore.LayoutOf(kind));
+            double x = slot == null ? -1000.0 : slot.X + dx;
+            double y = slot == null ? -1000.0 : slot.Y + dy;
+            bool inside = x >= -2.0 && y >= -2.0 && x <= fw + 2.0 && y <= fh + 2.0;
             if (title == null)
             {
+                if (!inside) return;
                 title = new MText();
                 title.SetDatabaseDefaults();
                 title.Layer = TitleLayer;
-                title.TextHeight = 2.5;
-                title.Width = 120.0;
+                title.TextHeight = slot != null && slot.H > 0.05 ? slot.H : 2.5;
+                title.Width = slot != null && slot.W > 1.0 ? slot.W : 120.0;
                 title.Attachment = AttachmentPoint.MiddleLeft;
-                title.Location = new Point3d(20.0, 20.0, 0.0);
+                title.Location = new Point3d(x, y, 0.0);
                 title.Contents = text;
                 ps.AppendEntity(title);
                 tr.AddNewlyCreatedDBObject(title, true);
-                SheetSnapStore.PlaceTitle(title, ProfileKind.Razrabotka);
+                return;
             }
-            else
+            if (!title.IsWriteEnabled) title.UpgradeOpen();
+            title.Contents = text;
+            if (inside)
             {
-                if (!title.IsWriteEnabled) title.UpgradeOpen();
-                title.Contents = text;
+                try { title.Location = new Point3d(x, y, 0.0); } catch (Exc) { }
             }
+        }
+
+        static string WellNames()
+        {
+            var names = new List<string>();
+            var rows = WellAlbumSession.Rows;
+            for (int i = 0; i < rows.Count; i++)
+            {
+                if (rows[i] != null) names.Add(rows[i].Name);
+            }
+            return WellAlbum.JoinNames(names);
         }
 
         static void FixPlanScale(Transaction tr, BlockTableRecord ps, int nPlan)
@@ -704,26 +799,120 @@ namespace Nvk.Cad
             }
         }
 
-        static void WriteTexts(BlockTableRecord ps, Transaction tr, int sheet,
-            List<FactWell> facts, double x, double yTop, double width, int nPlan,
-            double capX, double capY)
+        static void WriteSlots(BlockTableRecord ps, Transaction tr, int sheet, List<FactWell> facts,
+            bool volBox, double volCx, double volCy, double volW, double volH,
+            bool coBox, double coCx, double coCy, double coW, double coH,
+            bool saBox, double saCx, double saCy, double saW, double saH)
         {
             var ru = CultureInfo.GetCultureInfo("ru-RU");
-            Paper(ps, tr, capX, capY, "План М1:" + nPlan.ToString(), 3.0, 80.0, AttachmentPoint.BottomLeft);
+            if (volBox)
+                WriteBox(ps, tr, volCx, volCy, volW, volH, Volume(sheet, facts), 1.8);
+            if (coBox)
+                WriteBox(ps, tr, coCx, coCy, coW, coH, Catalog(facts, ru), 1.8);
+            if (saBox && (sheet == 0 || sheet == 1))
+                WriteBox(ps, tr, saCx, saCy, saW, saH, Samples(facts, ru), 1.8);
+        }
+
+        static void WriteLooseNotes(BlockTableRecord ps, Transaction tr, int sheet, List<FactWell> facts,
+            bool volBox, bool noteBox, double cx, double cy, double w, double h,
+            bool tolInStamp, bool legInStamp)
+        {
             var sb = new StringBuilder();
-            sb.Append(Volume(sheet, facts)).Append("\\P");
-            string leg = WellAlbum.Legend(sheet);
-            if (!string.IsNullOrEmpty(leg)) sb.Append(leg).Append("\\P");
+            if (!volBox)
+            {
+                string vol = Volume(sheet, facts);
+                if (!string.IsNullOrEmpty(vol)) sb.Append(vol).Append("\\P");
+            }
+            if (!legInStamp)
+            {
+                string leg = WellAlbum.SignLegend(sheet);
+                if (!string.IsNullOrEmpty(leg)) sb.Append(leg).Append("\\P");
+            }
             if (sheet == 2 && NvkUiState.WellBodyPlastic)
             {
-                double diam = facts.Count > 0 ? facts[0].Diam : 1.0;
-                sb.Append(WellAlbum.PlasticLine(facts.Count, diam)).Append("\\P");
+                double diam = facts != null && facts.Count > 0 ? facts[0].Diam : 1.0;
+                int n = facts == null ? 0 : facts.Count;
+                string line = WellAlbum.PlasticLine(n, diam);
+                if (!string.IsNullOrEmpty(line)) sb.Append(line).Append("\\P");
             }
-            sb.Append(WellAlbum.Tolerance(sheet)).Append("\\P");
-            sb.Append(WellAlbum.Boiler()).Append("\\P");
-            sb.Append(Catalog(facts, ru));
-            if (sheet == 0 || sheet == 1) sb.Append("\\P").Append(Samples(facts, ru));
-            Paper(ps, tr, x, yTop, sb.ToString(), 2.2, width, AttachmentPoint.TopLeft);
+            if (!tolInStamp)
+                sb.Append(WellAlbum.Tolerance(sheet)).Append("\\P");
+            sb.Append(WellAlbum.Boiler());
+            if (sb.Length == 0) return;
+            if (!noteBox)
+            {
+                cx = 230.0;
+                cy = 150.0;
+                w = 150.0;
+                h = 90.0;
+            }
+            WriteBox(ps, tr, cx, cy, w, h, sb.ToString(), 1.8);
+        }
+
+        static void WriteBox(BlockTableRecord ps, Transaction tr,
+            double cx, double cy, double w, double h, string text, double th)
+        {
+            if (string.IsNullOrEmpty(text) || w < 8.0 || h < 6.0) return;
+            double x = cx - w * 0.5 + 1.2;
+            double y = cy + h * 0.5 - 1.0;
+            Paper(ps, tr, x, y, text, th, Math.Max(12.0, w - 2.4), AttachmentPoint.TopLeft);
+        }
+
+        static void FillStamp(Transaction tr, BlockTableRecord ps, int sheet,
+            out bool tolSet, out bool legSet)
+        {
+            tolSet = false;
+            legSet = false;
+            string line = WellAlbum.StampLine(sheet, WellNames(), WellAlbumSession.Net);
+            string net = WellAlbumSession.Net ?? "";
+            string type = SheetCodes.TypeName(net);
+            foreach (ObjectId id in ps)
+            {
+                var mt = tr.GetObject(id, OpenMode.ForRead) as MText;
+                if (mt == null || mt.IsErased) continue;
+                if (string.Equals(mt.Layer, AlbumLayer, StringComparison.OrdinalIgnoreCase)) continue;
+                if (string.Equals(mt.Layer, TitleLayer, StringComparison.OrdinalIgnoreCase)) continue;
+                string body = mt.Contents ?? "";
+                string tpl = "";
+                try { tpl = NvkTag.Get1000(mt, NvkTag.TplKey) ?? ""; }
+                catch (Exc) { }
+                string probe = tpl.Length > 0 ? tpl : body;
+                string neu = null;
+                if (probe.IndexOf("Исполнительн", StringComparison.OrdinalIgnoreCase) >= 0
+                    || body.IndexOf("Исполнительн", StringComparison.OrdinalIgnoreCase) >= 0)
+                    neu = Gost(line);
+                else if (probe.IndexOf("%%NET%%", StringComparison.Ordinal) >= 0
+                    || probe.IndexOf("Наружные сети", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    string src = tpl.Length > 0 ? tpl : body;
+                    neu = SheetCodes.Subst(src, net, "", "", type);
+                }
+                else if (probe.IndexOf("Допустимые отклонения", StringComparison.OrdinalIgnoreCase) >= 0
+                    || body.IndexOf("Допустимые отклонения", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    neu = Gost(WellAlbum.Tolerance(sheet));
+                    tolSet = true;
+                }
+                else if (probe.IndexOf("Условные обозначения", StringComparison.OrdinalIgnoreCase) >= 0
+                    || body.IndexOf("Условные обозначения", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    neu = Gost(WellAlbum.SignLegend(sheet));
+                    legSet = true;
+                }
+                if (neu == null || string.Equals(neu, body, StringComparison.Ordinal)) continue;
+                try
+                {
+                    if (!mt.IsWriteEnabled) mt.UpgradeOpen();
+                    mt.Contents = neu;
+                    NvkTag.Put1000(tr, mt, NvkTag.TplKey, neu);
+                }
+                catch (Exc) { }
+            }
+        }
+
+        static string Gost(string body)
+        {
+            return "{\\fGOST Common|b0|i0|c204|p34;\\C256;" + (body ?? "") + "}";
         }
 
         static string Volume(int sheet, List<FactWell> facts)

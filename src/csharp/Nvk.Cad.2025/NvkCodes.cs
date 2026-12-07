@@ -26,6 +26,7 @@ namespace Nvk.Cad
             foreach (DBDictionaryEntry e in dict)
             {
                 if (string.IsNullOrEmpty(e.Key)) continue;
+                if (WellAlbum.IsWellLayout(e.Key)) continue;
                 Layout layout;
                 try { layout = tr.GetObject(e.Value, OpenMode.ForRead) as Layout; }
                 catch (Exc) { continue; }

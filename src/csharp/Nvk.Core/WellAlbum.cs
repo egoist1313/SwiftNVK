@@ -193,34 +193,84 @@ namespace Nvk.Core
         /// <summary>Sбровка и Sподошва — полные площади, без вычета траншеи.</summary>
         public static string LeaderRazr(double berm, double trench, double floor, double floorTrench, double h)
         {
+            return ThreeLines(berm, floor, h);
+        }
+
+        /// <summary>
+        /// Песок теми же тремя строками: бровка поверхности песка, подошва подушки, Hср.
+        /// Без заголовка и без вычета колодца — числа не повторяют котлован.
+        /// </summary>
+        public static string LeaderSand(double berm, double floor, double h)
+        {
+            return ThreeLines(berm, floor, h);
+        }
+
+        static string ThreeLines(double berm, double floor, double h)
+        {
             return FullArea("Sбровка", berm)
                 + "\\P" + FullArea("Sподошва", floor)
                 + "\\P" + HeightLine("Hср", h);
         }
 
-        /// <summary>
-        /// Песок засыпки: подошва минус колодец и верх поверхности минус колодец.
-        /// На лист песка эта выноска не ставится.
-        /// </summary>
-        public static string LeaderSand(double floor, double wellFloor, double cap, double wellCap, double h)
+        /// <summary>Вид снимка листа: песок, разработка, положение, засыпка.</summary>
+        public static ProfileKind SheetKind(int sheet)
         {
-            return "Песок:"
-                + "\\P" + FullArea("Sоснования", floor)
-                + "\\P" + AreaLine("Sверх", cap, wellCap)
-                + "\\P" + HeightLine("Hср", h);
+            switch (sheet)
+            {
+                case 0: return ProfileKind.Pesok;
+                case 1: return ProfileKind.Razrabotka;
+                case 2: return ProfileKind.Truba;
+                default: return ProfileKind.Zasypka;
+            }
         }
 
-        /// <summary>Одна выноска: разработка, песок и засыпка.</summary>
-        public static string LeaderAll(
-            double berm, double trench, double floor, double floorTrench, double hExc,
-            double sandFloor, double wellFloor, double cap, double wellCap, double hSand,
-            double hSoil, bool sand)
+        public static bool IsWellLayout(string name)
         {
-            string text = LeaderRazr(berm, trench, floor, floorTrench, hExc);
-            if (sand)
-                text += "\\P" + LeaderSand(sandFloor, wellFloor, cap, wellCap, hSand);
-            text += "\\P" + LeaderZas(cap, wellCap, hSoil, berm, trench);
-            return text;
+            if (string.IsNullOrEmpty(name)) return false;
+            for (int i = 0; i < LayoutNames.Length; i++)
+            {
+                if (string.Equals(name, LayoutNames[i], StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// Графа наименования штампа. Исполнительная схема по ГОСТ Р 51872,
+        /// работа листа — колодец, не траншея трубы.
+        /// </summary>
+        public static string StampLine(int sheet, string names, string net)
+        {
+            string type = SheetCodes.TypeName(net);
+            string who = "";
+            if (!string.IsNullOrWhiteSpace(type)) who = type.Trim();
+            if (!string.IsNullOrWhiteSpace(net))
+            {
+                string n = net.Trim();
+                if (who.Length > 0 && who.IndexOf(n, StringComparison.OrdinalIgnoreCase) < 0)
+                    who += " " + n;
+                else if (who.Length == 0)
+                    who = n;
+            }
+            string work = TitleOf(sheet, names, "");
+            if (who.Length == 0) return "Исполнительная схема. " + work;
+            return "Исполнительная схема сети " + who + ". " + work;
+        }
+
+        /// <summary>Условные обозначения листа. Д — факт, без Д — проект.</summary>
+        public static string SignLegend(int sheet)
+        {
+            switch (sheet)
+            {
+                case 0:
+                    return "Условные обозначения\\P— песчаная подготовка";
+                case 1:
+                    return "Условные обозначения\\P— бровка котлована\\P— подошва котлована";
+                case 2:
+                    return "Условные обозначения\\P— колодец\\PД — фактический размер, без Д — проект";
+                default:
+                    return "Условные обозначения\\P— грунт обратной засыпки\\P— песчаная подготовка";
+            }
         }
 
         /// <summary>
@@ -246,33 +296,11 @@ namespace Nvk.Core
             return Math.Round((sb + sf) * 0.5 * z, 2);
         }
 
-        static string MinusLine(string name, double gross, double cut)
-        {
-            double g = Math.Round(gross, 2);
-            double c = Math.Round(cut, 2);
-            if (g < 0.0) g = 0.0;
-            if (c < 0.0) c = 0.0;
-            if (c > g) c = g;
-            double n = Math.Round(g - c, 2);
-            return name + "=" + Num(g) + "−" + Num(c) + "=" + Num(n);
-        }
-
         static string FullArea(string name, double gross)
         {
             double g = Math.Round(gross, 2);
             if (g < 0.0) g = 0.0;
             return name + "=" + Num(g) + "м2";
-        }
-
-        static string AreaLine(string name, double gross, double cut)
-        {
-            if (Math.Round(cut, 2) < 0.005)
-            {
-                double g = Math.Round(gross, 2);
-                if (g < 0.0) g = 0.0;
-                return name + "=" + Num(g) + "м2";
-            }
-            return MinusLine(name, gross, cut) + "м2";
         }
 
         static string HeightLine(string name, double h)
@@ -396,7 +424,7 @@ namespace Nvk.Core
                 case 0:
                     return Eq(layer, "NVK-MH-SAND") || Eq(layer, "NVK-MH-PIT")
                         || Eq(layer, "NVK-MH-TXT") || Eq(layer, "NVK-MH-BERM")
-                        || Eq(layer, "NVK-MH-КОЛ-ПЕСОК");
+                        || Eq(layer, "NVK-MH-КОЛ-ПЕСОК") || Eq(layer, "NVK-MH-В-ПЕСОК");
                 case 1:
                     return Eq(layer, "NVK-MH-BERM") || Eq(layer, "NVK-MH-PIT")
                         || Eq(layer, "NVK-MH-SLOPE") || Eq(layer, "NVK-MH-TXT")
@@ -409,8 +437,7 @@ namespace Nvk.Core
                 default:
                     return Eq(layer, "NVK-MH-BERM") || Eq(layer, "NVK-MH-PIT")
                         || Eq(layer, "NVK-MH-TXT")
-                        || Eq(layer, "NVK-MH-PIPE-R") || Eq(layer, "NVK-MH-ЗАСЫПКА")
-                        || Eq(layer, "NVK-MH-В-РАЗР");
+                        || Eq(layer, "NVK-MH-PIPE-R") || Eq(layer, "NVK-MH-ЗАСЫПКА");
             }
         }
 

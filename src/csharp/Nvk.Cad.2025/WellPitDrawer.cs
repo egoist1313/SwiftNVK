@@ -1405,15 +1405,22 @@ namespace Nvk.Cad
             var m = MeasureOf(it);
             double reach = 2.0;
             if (it.S.BermAcross > 0.2) reach = it.S.BermAcross;
-            double ax = it.W.X + it.S.Px * reach;
-            double ay = it.W.Y + it.S.Py * reach;
-            double tx = ax + 3.5;
-            bool sand = m.SCapGross > 0.05;
-            NvkLeader.Make(ms, tr, LayerLeadRazr, ax, ay, tx, ay + 2.2,
-                WellAlbum.LeaderAll(
-                    m.SBermGross, m.STrenchBerm, m.SFloorGross, m.STrenchFloor, m.HExc,
-                    m.SFloorGross, m.SWellFloor, m.SCapGross, m.SWellCap, m.HSand,
-                    m.HSoilSand, sand));
+            double px = it.S.Px;
+            double py = it.S.Py;
+            if (px * px + py * py < 1e-6) { px = 1.0; py = 0.0; }
+            double ax = it.W.X + px * reach;
+            double ay = it.W.Y + py * reach;
+            NvkLeader.Make(ms, tr, LayerLeadRazr, ax, ay, ax + px * 3.5, ay + py * 2.2,
+                WellAlbum.LeaderRazr(m.SBermGross, m.STrenchBerm, m.SFloorGross, m.STrenchFloor, m.HExc));
+            if (m.SCapGross > 0.05)
+            {
+                double sandFloor = WellPitGeom.PolyArea(WellPitGeom.SandRect(it.W, it.Cfg));
+                if (sandFloor < 0.05) sandFloor = m.SCapGross;
+                double sx = it.W.X - px * reach;
+                double sy = it.W.Y - py * reach;
+                NvkLeader.Make(ms, tr, LayerLeadSand, sx, sy, sx - px * 3.5, sy - py * 2.2,
+                    WellAlbum.LeaderSand(m.SCapGross, sandFloor, m.HSand));
+            }
             NvkText.Make(ms, tr, LayerAlbumZ, it.W.X, it.W.Y + 0.45,
                 it.W.Sump.ToString("0.000", ru), 0.25,
                 AttachmentPoint.BottomCenter, 0.0, 8.0, true);
