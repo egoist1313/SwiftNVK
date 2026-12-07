@@ -236,8 +236,8 @@ namespace Nvk.Core
         }
 
         /// <summary>
-        /// Графа наименования штампа. Исполнительная схема по ГОСТ Р 51872,
-        /// работа листа — колодец, не траншея трубы.
+        /// Графа наименования штампа, как на альбоме колодцев:
+        /// «Исполнительный чертеж сети … . работа колодцев».
         /// </summary>
         public static string StampLine(int sheet, string names, string net)
         {
@@ -253,8 +253,8 @@ namespace Nvk.Core
                     who = n;
             }
             string work = TitleOf(sheet, names, "");
-            if (who.Length == 0) return "Исполнительная схема. " + work;
-            return "Исполнительная схема сети " + who + ". " + work;
+            if (who.Length == 0) return "Исполнительный чертеж. " + work;
+            return "Исполнительный чертеж сети " + who + ". " + work;
         }
 
         /// <summary>Условные обозначения листа. Д — факт, без Д — проект.</summary>

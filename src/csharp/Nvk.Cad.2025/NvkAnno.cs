@@ -299,10 +299,24 @@ namespace Nvk.Cad
         /// Ставить после AppendEntity. ViewHeight после этого вернуть —
         /// сеттер AnnotationScale может сбить CustomScale.
         /// </summary>
+        public static void EnsureOne(Database db, int scaleN)
+        {
+            if (db == null || scaleN < 1) return;
+            var coll = ScaleColl(db);
+            if (coll == null)
+            {
+                EnsureDefaultScales(db);
+                coll = ScaleColl(db);
+            }
+            if (coll == null) return;
+            EnsureScale(coll, scaleN);
+        }
+
         public static void ApplyToViewport(Viewport vp, int scaleN)
         {
             if (vp == null || vp.Database == null || scaleN < 1) return;
             var db = vp.Database;
+            EnsureOne(db, scaleN);
             var coll = ScaleColl(db);
             if (coll == null)
             {

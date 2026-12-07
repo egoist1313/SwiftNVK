@@ -112,7 +112,8 @@ namespace Nvk.Core.Tests
             Assert.Equal(ProfileKind.Truba, WellAlbum.SheetKind(2));
             Assert.Equal(ProfileKind.Zasypka, WellAlbum.SheetKind(3));
             string stamp = WellAlbum.StampLine(1, "3, 6", "К1");
-            Assert.Contains("Исполнительная схема", stamp);
+            Assert.Contains("Исполнительный чертеж", stamp);
+            Assert.DoesNotContain("Исполнительная схема", stamp);
             Assert.Contains("котлована", stamp);
             Assert.Contains("К1", stamp);
             Assert.Contains("3, 6", stamp);

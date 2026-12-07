@@ -1,0 +1,100 @@
+namespace Nvk.Core
+{
+    /// <summary>Прямоугольник на листе, мм. Центр и размеры.</summary>
+    public struct WellPaper
+    {
+        public double Cx;
+        public double Cy;
+        public double W;
+        public double H;
+
+        public WellPaper(double cx, double cy, double w, double h)
+        {
+            Cx = cx;
+            Cy = cy;
+            W = w;
+            H = h;
+        }
+    }
+
+    /// <summary>
+    /// Лист колодца как в альбоме «Колодцы 16,19,76,77»:
+    /// крупный план справа сверху, ситуация слева, широкая полоса схем.
+    /// Координаты образца сдвинуты на угол рамки 510.14, −20.45,
+    /// чтобы лечь в кадр снимка 0…420 × 0…297. Выступ за лист обрезается.
+    /// </summary>
+    public static class WellSheetLayout
+    {
+        public const double OriginX = 510.14;
+        public const double OriginY = -20.45;
+        /// <summary>Ситуация альбома колодцев, как на образце. Не 1:5000 траншеи.</summary>
+        public const int SitScale = 1000;
+        const double Margin = 4.0;
+
+        public static WellPaper Plan(int sheet, double fw, double fh)
+        {
+            switch (sheet)
+            {
+                case 0: return Fit(772.5, 221.5, 192.3, 80.2, fw, fh);
+                case 1: return Fit(785.3, 223.9, 221.0, 86.0, fw, fh);
+                case 2: return Fit(776.1, 217.3, 187.9, 78.3, fw, fh);
+                default: return Fit(783.9, 216.7, 210.3, 79.6, fw, fh);
+            }
+        }
+
+        public static WellPaper Sit(double fw, double fh)
+        {
+            return Fit(589.1, 213.9, 125.0, 104.3, fw, fh);
+        }
+
+        public static WellPaper Band(int sheet, double fw, double fh)
+        {
+            switch (sheet)
+            {
+                case 2: return Fit(719.5, 125.9, 420.7, 54.4, fw, fh);
+                case 3: return Fit(727.6, 150.9, 395.0, 81.1, fw, fh);
+                default: return Fit(737.2, 150.9, 455.6, 81.1, fw, fh);
+            }
+        }
+
+        /// <summary>Объём над штампом, справа, под полосой схем.</summary>
+        public static WellPaper Volume()
+        {
+            return new WellPaper(320.0, 92.0, 180.0, 28.0);
+        }
+
+        /// <summary>Каталог точек слева, выше примечания штампа.</summary>
+        public static WellPaper Catalog()
+        {
+            return new WellPaper(110.0, 108.0, 170.0, 30.0);
+        }
+
+        public static WellPaper Samples()
+        {
+            return new WellPaper(110.0, 76.0, 170.0, 22.0);
+        }
+
+        static WellPaper Fit(double rawCx, double rawCy, double w, double h, double fw, double fh)
+        {
+            if (fw < 50.0) fw = 420.0;
+            if (fh < 50.0) fh = 297.0;
+            double cx = rawCx - OriginX;
+            double cy = rawCy - OriginY;
+            double left = cx - w * 0.5;
+            double right = cx + w * 0.5;
+            double bot = cy - h * 0.5;
+            double top = cy + h * 0.5;
+            double x0 = Margin;
+            double y0 = Margin;
+            double x1 = fw - Margin;
+            double y1 = fh - Margin;
+            if (left < x0) left = x0;
+            if (right > x1) right = x1;
+            if (bot < y0) bot = y0;
+            if (top > y1) top = y1;
+            if (right < left + 8.0) right = left + 8.0;
+            if (top < bot + 8.0) top = bot + 8.0;
+            return new WellPaper((left + right) * 0.5, (bot + top) * 0.5, right - left, top - bot);
+        }
+    }
+}

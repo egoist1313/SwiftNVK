@@ -157,6 +157,28 @@ namespace Nvk.Core.Tests
         }
 
         [Fact]
+        public void WellPlanFreezesForeignLayersLikeTheTrench()
+        {
+            Assert.False(PlanView.ThawOnPlan("C-TOPO", null, false, null));
+            Assert.False(PlanView.ThawOnPlan("Трубы", new string[0], false, true));
+            Assert.True(PlanView.ThawOnPlan("0", null, false, false));
+            Assert.True(PlanView.ThawOnPlan("Defpoints", null, false, false));
+            Assert.True(PlanView.ThawOnPlan(PlanView.LayerCover, null, false, false));
+            Assert.True(PlanView.ThawOnPlan("NVK-PLAN", null, false, false));
+            Assert.False(PlanView.ThawOnPlan(PlanView.LayerSit, null, false, true));
+            Assert.False(PlanView.ThawOnPlan("NVK-MH-В-ПЕСОК", null, false, false));
+            Assert.True(PlanView.ThawOnPlan("NVK-MH-В-ПЕСОК", null, false, true));
+            Assert.False(PlanView.ThawOnPlan(PlanView.LayerSamp, null, true, true));
+            Assert.True(PlanView.ThawOnPlan("C-TOPO", new[] { "C-TOPO" }, false, false));
+            Assert.False(PlanView.ThawOnPlan("NVK-MH-В-ПЕСОК", new[] { "NVK-PLAN" }, false, true));
+            var sit = new[] { PlanView.LayerSit, "NVK-PLAN" };
+            Assert.True(PlanView.ThawOnPlan(PlanView.LayerSit, sit, true, null));
+            Assert.False(PlanView.ThawOnPlan("NVK-MH-PIT", sit, true, null));
+            Assert.False(PlanView.ThawOnPlan("C-TOPO", sit, true, null));
+            Assert.True(PlanView.ThawOnPlan("0", sit, true, null));
+        }
+
+        [Fact]
         public void CoverIsAlwaysOn()
         {
             Assert.True(PlanView.IsAlwaysOn("0"));

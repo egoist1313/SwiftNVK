@@ -406,6 +406,13 @@ namespace Nvk.Core
             return h < 1e-9 ? 1.0 : h;
         }
 
+        /// <summary>CustomScale видового: мм бумаги на метр модели, 1000/N. 1:200 → 5.</summary>
+        public static double CustomScaleOf(int scaleN)
+        {
+            int n = scaleN < 1 ? 1 : scaleN;
+            return 1000.0 / n;
+        }
+
         /// <summary>CustomScale ≈ 1000/N (мм бумаги на метр модели).</summary>
         public static int ScaleNFromCustom(double customScale)
         {

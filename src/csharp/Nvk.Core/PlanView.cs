@@ -225,5 +225,21 @@ namespace Nvk.Core
             }
             return false;
         }
+
+        /// <summary>
+        /// Слой виден на видовом плана. Пустой список — как траншея:
+        /// наши NVK-*, слой 0, Defpoints и Покрытия. Чужие слои чертежа выключены.
+        /// Для NVK-MH-* при пустом списке решает mhWhenDefault (альбом колодца).
+        /// Список с панели перекрывает это правило.
+        /// </summary>
+        public static bool ThawOnPlan(string layer, IList<string> on, bool freezeSamp, bool? mhWhenDefault)
+        {
+            if (string.IsNullOrEmpty(layer)) return false;
+            bool custom = on != null && on.Count > 0;
+            if (!custom && mhWhenDefault.HasValue
+                && layer.StartsWith("NVK-MH-", StringComparison.OrdinalIgnoreCase))
+                return mhWhenDefault.Value;
+            return IsOn(layer, on, freezeSamp);
+        }
     }
 }

@@ -213,6 +213,9 @@ namespace Nvk.Core.Tests
             Assert.Equal(20.0, SheetSnap.ViewHeightAtScale(100.0, 200), 6);
             Assert.Equal(50.0, SheetSnap.ViewHeightAtScale(100.0, 500), 6);
             Assert.Equal(109.6, SheetSnap.ViewHeightAtScale(109.6, 1000), 6);
+            Assert.Equal(5.0, SheetSnap.CustomScaleOf(200), 6);
+            Assert.Equal(1.0, SheetSnap.CustomScaleOf(1000), 6);
+            Assert.Equal(2.0, SheetSnap.CustomScaleOf(500), 6);
         }
 
         [Fact]

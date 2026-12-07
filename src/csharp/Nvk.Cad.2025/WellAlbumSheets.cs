@@ -193,6 +193,7 @@ namespace Nvk.Cad
 
             int nPlan = ScaleN(NvkUiState.WellVpPlan, 200);
             int nCs = ScaleN(NvkUiState.WellVpCs, 200);
+            int nSit = WellSheetLayout.SitScale;
             bool cut = NvkUiState.WellCsAsCut;
             var facts = Facts(sheet);
             var plan = PlanWin(db);
@@ -200,34 +201,12 @@ namespace Nvk.Cad
                 NvkUiState.PlanRotDeg, NvkSession.WellPlanDegHas, NvkSession.WellPlanDeg);
             var csWins = cut ? CutWins(sheet) : new List<SheetWin>();
 
-            var snapLay = SheetSnapStore.LayoutOf(kind);
-            int kn = (int)kind;
-            double planCx, planCy, planW, planH;
-            if (!Slot(snapLay, "PLAN:" + kn.ToString(), dx, dy, fw, fh, out planCx, out planCy, out planW, out planH))
-            {
-                planW = 72.0;
-                planH = 74.0;
-                planCx = fw - 8.0 - planW * 0.5;
-                planCy = fh - 8.0 - planH * 0.5;
-            }
-            double sitCx, sitCy, sitW, sitH;
-            bool sit = Slot(snapLay, "SIT:" + kn.ToString(), dx, dy, fw, fh, out sitCx, out sitCy, out sitW, out sitH);
-            double noteCx, noteCy, noteW, noteH;
-            bool noteBox = Slot(snapLay, "EP:" + kn.ToString(), dx, dy, fw, fh, out noteCx, out noteCy, out noteW, out noteH);
-            double volCx, volCy, volW, volH;
-            bool volBox = Slot(snapLay, "VOL:" + kn.ToString(), dx, dy, fw, fh, out volCx, out volCy, out volW, out volH);
-            double coCx, coCy, coW, coH;
-            bool coBox = Slot(snapLay, "COORD", dx, dy, fw, fh, out coCx, out coCy, out coW, out coH);
-            double saCx, saCy, saW, saH;
-            bool saBox = Slot(snapLay, "SAMP", dx, dy, fw, fh, out saCx, out saCy, out saW, out saH);
-            double csCx, csCy, csW, csH;
-            if (!Slot(snapLay, "CS:" + kn.ToString() + ":0", dx, dy, fw, fh, out csCx, out csCy, out csW, out csH))
-            {
-                csW = 117.0;
-                csH = 80.0;
-                csCx = 8.0 + csW * 0.5;
-                csCy = 108.0 + csH * 0.5;
-            }
+            var planBox = WellSheetLayout.Plan(sheet, fw, fh);
+            var sitBox = WellSheetLayout.Sit(fw, fh);
+            var band = WellSheetLayout.Band(sheet, fw, fh);
+            var volBox = WellSheetLayout.Volume();
+            var catBox = WellSheetLayout.Catalog();
+            var sampBox = WellSheetLayout.Samples();
 
             var keep = new Dictionary<string, ObjectId>(StringComparer.OrdinalIgnoreCase);
             using (var tr = db.TransactionManager.StartTransaction())
@@ -243,29 +222,31 @@ namespace Nvk.Cad
                 var have = VpKeys(tr, ps);
                 var want = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
                 if (plan.Valid) want["WELL:PLAN"] = true;
-                if (plan.Valid && sit) want["WELL:SIT"] = true;
+                if (plan.Valid) want["WELL:SIT"] = true;
                 for (int i = 0; i < csWins.Count; i++)
                     if (csWins[i] != null && csWins[i].Valid)
                         want["WELL:CS:" + i.ToString()] = true;
                 DropOther(tr, have, want);
                 if (plan.Valid)
-                    PutVp(tr, ps, have, "WELL:PLAN", planCx, planCy, planW, planH);
-                if (plan.Valid && sit)
-                    PutVp(tr, ps, have, "WELL:SIT", sitCx, sitCy, sitW, sitH);
+                    PutVp(tr, ps, have, "WELL:PLAN", planBox.Cx, planBox.Cy, planBox.W, planBox.H);
+                if (plan.Valid)
+                    PutVp(tr, ps, have, "WELL:SIT", sitBox.Cx, sitBox.Cy, sitBox.W, sitBox.H);
                 if (cut)
-                    PlaceCutVps(tr, ps, have, csWins, snapLay, kn, dx, dy, fw, fh, csCx, csCy, csW, csH);
+                    PlaceCutVps(tr, ps, have, csWins, band);
                 else
-                    DrawSchemes(ps, tr, sheet, facts, csCx - csW * 0.5, csCy - csH * 0.5, csW, csH);
-                WriteSlots(ps, tr, sheet, facts,
-                    volBox, volCx, volCy, volW, volH,
-                    coBox, coCx, coCy, coW, coH,
-                    saBox, saCx, saCy, saW, saH);
+                    DrawSchemes(ps, tr, sheet, facts,
+                        band.Cx - band.W * 0.5, band.Cy - band.H * 0.5, band.W, band.H);
+                var ru = CultureInfo.GetCultureInfo("ru-RU");
+                WriteBox(ps, tr, volBox.Cx, volBox.Cy, volBox.W, volBox.H, VolumeText(sheet, facts), 1.8);
+                WriteBox(ps, tr, catBox.Cx, catBox.Cy, catBox.W, catBox.H, Catalog(facts, ru), 1.8);
+                if (sheet == 0 || sheet == 1)
+                    WriteBox(ps, tr, sampBox.Cx, sampBox.Cy, sampBox.W, sampBox.H, Samples(facts, ru), 1.8);
                 PutTitle(tr, ps, sheet, kind, dx, dy, fw, fh);
                 SheetSnapStore.Spawn(db, tr, ps, kind);
-                bool tolInStamp, legInStamp;
-                FillStamp(tr, ps, sheet, out tolInStamp, out legInStamp);
-                WriteLooseNotes(ps, tr, sheet, facts, volBox,
-                    noteBox, noteCx, noteCy, noteW, noteH, tolInStamp, legInStamp);
+                bool stampTol, stampLeg;
+                FillStamp(tr, ps, sheet, out stampTol, out stampLeg);
+                if (!stampTol || !stampLeg)
+                    NvkLog.Write("[НВК] альбом " + name + " штамп без допуска или легенды");
                 FixPlanScale(tr, ps, nPlan);
                 foreach (var kv in have) keep[kv.Key] = kv.Value;
                 tr.Commit();
@@ -280,17 +261,17 @@ namespace Nvk.Cad
                     if (vp != null && !vp.IsErased)
                     {
                         Aim(vp, plan, nPlan, "WELL:PLAN", twistDeg);
-                        FreezePlan(tr, vp, sheet);
+                        FreezePlan(tr, vp, sheet, kind);
                     }
                 }
                 ObjectId sitId;
-                if (plan.Valid && sit && keep.TryGetValue("WELL:SIT", out sitId) && !sitId.IsNull)
+                if (plan.Valid && keep.TryGetValue("WELL:SIT", out sitId) && !sitId.IsNull)
                 {
                     var vp = tr.GetObject(sitId, OpenMode.ForWrite) as Viewport;
                     if (vp != null && !vp.IsErased)
                     {
-                        Aim(vp, plan, 5000, "WELL:SIT", 0.0);
-                        FreezePlan(tr, vp, sheet);
+                        Aim(vp, plan, nSit, "WELL:SIT", 0.0);
+                        FreezeSit(tr, vp);
                     }
                 }
                 double planTwist = 0.0;
@@ -319,7 +300,8 @@ namespace Nvk.Cad
             }
             NvkLog.Write("[НВК] альбом " + name + (created ? " новый" : " обновлён")
                 + "  план 1:" + nPlan.ToString()
-                + (cut ? "  разрезы" : "  сечения"));
+                + "  ситуация 1:" + nSit.ToString()
+                + (cut ? "  разрезы 1:" + nCs.ToString() : "  сечения"));
             return true;
         }
 
@@ -483,23 +465,6 @@ namespace Nvk.Cad
             return list;
         }
 
-        static bool Slot(SheetSnapLayout lay, string key, double dx, double dy, double fw, double fh,
-            out double cx, out double cy, out double w, out double h)
-        {
-            cx = 0.0;
-            cy = 0.0;
-            w = 0.0;
-            h = 0.0;
-            if (lay == null || !SheetSnap.TryVp(lay, key, out cx, out cy, out w, out h))
-                return false;
-            cx += dx;
-            cy += dy;
-            if (fw < 50.0) fw = 420.0;
-            if (fh < 50.0) fh = 297.0;
-            SheetSnap.ClampVp(ref cx, ref cy, w, h, 4.0, 4.0, fw - 4.0, fh - 4.0);
-            return w > 8.0 && h > 8.0;
-        }
-
         static void PutVp(Transaction tr, BlockTableRecord ps, Dictionary<string, ObjectId> have,
             string key, double cx, double cy, double w, double h)
         {
@@ -521,31 +486,24 @@ namespace Nvk.Cad
         }
 
         static void PlaceCutVps(Transaction tr, BlockTableRecord ps,
-            Dictionary<string, ObjectId> have, List<SheetWin> wins,
-            SheetSnapLayout lay, int kindN, double dx, double dy, double fw, double fh,
-            double baseCx, double baseCy, double baseW, double baseH)
+            Dictionary<string, ObjectId> have, List<SheetWin> wins, WellPaper band)
         {
-            int n = wins == null ? 0 : wins.Count;
-            if (n < 1) return;
-            for (int i = 0; i < n; i++)
+            int n = 0;
+            int total = wins == null ? 0 : wins.Count;
+            for (int i = 0; i < total; i++)
+                if (wins[i] != null && wins[i].Valid) n++;
+            if (n < 1 || band.W < 12.0) return;
+            double gap = 4.0;
+            double w = (band.W - gap * (n - 1)) / n;
+            if (w < 12.0) w = 12.0;
+            double x = band.Cx - band.W * 0.5;
+            int k = 0;
+            for (int i = 0; i < total; i++)
             {
                 if (wins[i] == null || !wins[i].Valid) continue;
-                string key = "WELL:CS:" + i.ToString();
-                double cx, cy, w, h;
-                bool hit = Slot(lay, "CS:" + kindN.ToString() + ":" + i.ToString(),
-                    dx, dy, fw, fh, out cx, out cy, out w, out h);
-                if (!hit)
-                {
-                    cx = baseCx;
-                    cy = baseCy;
-                    w = baseW;
-                    h = baseH;
-                    SheetSnap.OffsetCsCopy(i, h, 6.0, ref cy);
-                    if (fw < 50.0) fw = 420.0;
-                    if (fh < 50.0) fh = 297.0;
-                    SheetSnap.ClampVp(ref cx, ref cy, w, h, 4.0, 4.0, fw - 4.0, fh - 4.0);
-                }
-                PutVp(tr, ps, have, key, cx, cy, w, h);
+                double cx = x + k * (w + gap) + w * 0.5;
+                PutVp(tr, ps, have, "WELL:CS:" + i.ToString(), cx, band.Cy, w, band.H);
+                k++;
             }
         }
 
@@ -576,26 +534,61 @@ namespace Nvk.Cad
             double cy = (win.MinY + win.MaxY) * 0.5;
             double twist = PlanView.TwistRad(twistDeg);
             double viewH = SheetSnap.ViewHeightAtScale(vp.Height, scaleN);
+            var target = new Point3d(cx, cy, 0.0);
             try { vp.Locked = false; } catch (Exc) { }
             try { vp.On = true; } catch (Exc) { }
             try { vp.PerspectiveOn = false; } catch (Exc) { }
             try { vp.ViewDirection = new Vector3d(0.0, 0.0, 1.0); } catch (Exc) { }
-            try { vp.ViewTarget = new Point3d(cx, cy, 0.0); } catch (Exc) { }
-            try { vp.ViewCenter = new Point2d(0.0, 0.0); } catch (Exc) { }
-            try { vp.TwistAngle = twist; } catch (Exc) { }
-            try { vp.ViewHeight = viewH; } catch (Exc) { }
+            ApplyScale(vp, scaleN, viewH, target, twist);
             NvkAnno.ApplyToViewport(vp, scaleN);
+            ApplyScale(vp, scaleN, viewH, target, twist);
+            double got = 0.0;
+            try { got = vp.CustomScale; } catch (Exc) { }
+            NvkLog.Write("[НВК] альбом VP " + key
+                + " 1:" + scaleN.ToString()
+                + "  cs=" + got.ToString("0.###")
+                + "  H=" + viewH.ToString("0.00")
+                + "  бумага " + vp.Width.ToString("0.0") + "x" + vp.Height.ToString("0.0"));
+        }
+
+        static void ApplyScale(Viewport vp, int scaleN, double viewH, Point3d target, double twist)
+        {
+            double custom = SheetSnap.CustomScaleOf(scaleN);
+            try { vp.StandardScale = StandardScaleType.CustomScale; } catch (Exc) { }
+            try { vp.CustomScale = custom; } catch (Exc) { }
             try { vp.ViewHeight = viewH; } catch (Exc) { }
-            try { vp.ViewTarget = new Point3d(cx, cy, 0.0); } catch (Exc) { }
+            try { vp.ViewTarget = target; } catch (Exc) { }
             try { vp.ViewCenter = new Point2d(0.0, 0.0); } catch (Exc) { }
             try { vp.TwistAngle = twist; } catch (Exc) { }
             try { vp.On = true; } catch (Exc) { }
-            NvkLog.Write("[НВК] альбом VP " + key + " 1:" + scaleN.ToString());
         }
 
-        static void FreezePlan(Transaction tr, Viewport vp, int sheet)
+        static void FreezePlan(Transaction tr, Viewport vp, int sheet, ProfileKind kind)
         {
-            if (vp == null || tr == null) return;
+            var on = PlanView.SplitLayers(NvkUiState.PlanVpOnFor(kind));
+            bool custom = on != null && on.Count > 0;
+            bool freezeSamp = kind == ProfileKind.Truba;
+            FreezeVp(tr, vp, "PLAN", delegate (string nm)
+            {
+                bool? mh = null;
+                if (!custom && nm.StartsWith("NVK-MH-", StringComparison.OrdinalIgnoreCase))
+                    mh = WellAlbum.PlanLayerOn(sheet, nm);
+                return PlanView.ThawOnPlan(nm, on, freezeSamp, mh);
+            });
+        }
+
+        static void FreezeSit(Transaction tr, Viewport vp)
+        {
+            var on = new List<string> { PlanView.LayerSit, "NVK-PLAN" };
+            FreezeVp(tr, vp, "SIT", delegate (string nm)
+            {
+                return PlanView.ThawOnPlan(nm, on, true, null);
+            });
+        }
+
+        static void FreezeVp(Transaction tr, Viewport vp, string tag, System.Func<string, bool> show)
+        {
+            if (vp == null || tr == null || show == null) return;
             try
             {
                 var db = vp.Database;
@@ -612,18 +605,8 @@ namespace Nvk.Cad
                         thaw.Add(id);
                         continue;
                     }
-                    if (nm.StartsWith("NVK-MH-", StringComparison.OrdinalIgnoreCase))
-                    {
-                        if (WellAlbum.PlanLayerOn(sheet, nm)) thaw.Add(id);
-                        else freeze.Add(id);
-                        continue;
-                    }
-                    if (nm.StartsWith("NVK-", StringComparison.OrdinalIgnoreCase))
-                    {
-                        freeze.Add(id);
-                        continue;
-                    }
-                    thaw.Add(id);
+                    if (show(nm)) thaw.Add(id);
+                    else if (!rec.IsOff && !rec.IsFrozen) freeze.Add(id);
                 }
                 if (thaw.Count > 0)
                 {
@@ -633,6 +616,7 @@ namespace Nvk.Cad
                 {
                     try { vp.FreezeLayersInViewport(freeze.GetEnumerator()); } catch (Exc) { }
                 }
+                NvkLog.Write("[НВК] альбом " + tag + " заморозка VP " + freeze.Count.ToString());
             }
             catch (Exc ex)
             {
@@ -799,54 +783,20 @@ namespace Nvk.Cad
             }
         }
 
-        static void WriteSlots(BlockTableRecord ps, Transaction tr, int sheet, List<FactWell> facts,
-            bool volBox, double volCx, double volCy, double volW, double volH,
-            bool coBox, double coCx, double coCy, double coW, double coH,
-            bool saBox, double saCx, double saCy, double saW, double saH)
+        static string VolumeText(int sheet, List<FactWell> facts)
         {
-            var ru = CultureInfo.GetCultureInfo("ru-RU");
-            if (volBox)
-                WriteBox(ps, tr, volCx, volCy, volW, volH, Volume(sheet, facts), 1.8);
-            if (coBox)
-                WriteBox(ps, tr, coCx, coCy, coW, coH, Catalog(facts, ru), 1.8);
-            if (saBox && (sheet == 0 || sheet == 1))
-                WriteBox(ps, tr, saCx, saCy, saW, saH, Samples(facts, ru), 1.8);
-        }
-
-        static void WriteLooseNotes(BlockTableRecord ps, Transaction tr, int sheet, List<FactWell> facts,
-            bool volBox, bool noteBox, double cx, double cy, double w, double h,
-            bool tolInStamp, bool legInStamp)
-        {
-            var sb = new StringBuilder();
-            if (!volBox)
+            if (sheet == 2)
             {
-                string vol = Volume(sheet, facts);
-                if (!string.IsNullOrEmpty(vol)) sb.Append(vol).Append("\\P");
-            }
-            if (!legInStamp)
-            {
-                string leg = WellAlbum.SignLegend(sheet);
-                if (!string.IsNullOrEmpty(leg)) sb.Append(leg).Append("\\P");
-            }
-            if (sheet == 2 && NvkUiState.WellBodyPlastic)
-            {
-                double diam = facts != null && facts.Count > 0 ? facts[0].Diam : 1.0;
                 int n = facts == null ? 0 : facts.Count;
-                string line = WellAlbum.PlasticLine(n, diam);
-                if (!string.IsNullOrEmpty(line)) sb.Append(line).Append("\\P");
+                double diam = n > 0 ? facts[0].Diam : 1.0;
+                if (NvkUiState.WellBodyPlastic)
+                {
+                    string line = WellAlbum.PlasticLine(n, diam);
+                    if (!string.IsNullOrEmpty(line)) return line;
+                }
+                return "Колодцев " + n.ToString() + " шт.";
             }
-            if (!tolInStamp)
-                sb.Append(WellAlbum.Tolerance(sheet)).Append("\\P");
-            sb.Append(WellAlbum.Boiler());
-            if (sb.Length == 0) return;
-            if (!noteBox)
-            {
-                cx = 230.0;
-                cy = 150.0;
-                w = 150.0;
-                h = 90.0;
-            }
-            WriteBox(ps, tr, cx, cy, w, h, sb.ToString(), 1.8);
+            return Volume(sheet, facts);
         }
 
         static void WriteBox(BlockTableRecord ps, Transaction tr,
@@ -991,14 +941,13 @@ namespace Nvk.Cad
             if (n < 1) return;
             double gap = 3.0;
             double w = (bandW - gap * (n - 1)) / n;
-            if (w > 62.0) w = 62.0;
             if (w < 28.0) w = 28.0;
             for (int i = 0; i < n; i++)
             {
                 double x = x0 + i * (w + gap);
                 string title = (i + 1).ToString() + "-" + (i + 1).ToString();
-                Paper(ps, tr, x + w * 0.5, y0 + bandH + 0.5, title + "  " + facts[i].Name,
-                    2.2, w, AttachmentPoint.BottomCenter);
+                Paper(ps, tr, x + w * 0.5, y0 + bandH - 1.2, title + "  " + facts[i].Name,
+                    2.2, w - 2.0, AttachmentPoint.TopCenter);
                 if (sheet == 0) SchemeSand(ps, tr, facts[i], x, y0, w, bandH);
                 else if (sheet == 1) SchemePit(ps, tr, facts[i], x, y0, w, bandH, false);
                 else if (sheet == 2) SchemeWell(ps, tr, facts[i], x, y0, w, bandH);
