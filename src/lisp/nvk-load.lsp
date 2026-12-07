@@ -1,7 +1,7 @@
-;;; nvk-load.lsp — NETLOAD одной Nvk.Cad.dll.
+;;; nvk-load.lsp — SWLOAD одной Nvk.Cad.dll. NETLOAD не вызывается.
 ;;; Команды, конвейер, NOD, панель — в DLL.
+;;; Тот же bin\v309 прописан в Swift_lps\Dll\SwiftLoad\out\swiftload.txt.
 ;;; (load "E:/Новая папка/Lich15/Поперечник НВК/src/lisp/nvk-load.lsp")
-;;; Можно сразу NETLOAD bin\v193\Nvk.Cad.dll без Lisp.
 
 (vl-load-com)
 
@@ -38,6 +38,7 @@
 (while (member (substr *nvk-dir* (strlen *nvk-dir*) 1) '("\\" "/"))
   (setq *nvk-dir* (substr *nvk-dir* 1 (1- (strlen *nvk-dir*)))))
 
+;;; v309 — та же папка, что в swiftload.txt. Новая сборка: оба места.
 (defun nvk-dll-put ( / kandidaty p k)
   (setq kandidaty
     (list
@@ -233,13 +234,18 @@
   (princ (strcat "\n[НВК] в памяти: " (if (and s (> (strlen s) 0)) s "старая DLL")))
   (princ "\n[НВК] ================================================")
   (princ "\n[НВК]  НУЖНА 0.309. Закрой Civil 3D ПОЛНОСТЬЮ")
-  (princ "\n[НВК]  (Файл → Выход), открой чертёж снова,")
-  (princ "\n[НВК]  потом (load \"nvk-load.lsp\")")
-  (princ "\n[НВК]  NETLOAD на уже загруженную DLL не подменяет.")
+  (princ "\n[НВК]  (Файл → Выход), открой чертёж снова.")
+  (princ "\n[НВК]  Если панель уже у SwiftLoad — SWRELOAD этой DLL.")
   (princ "\n[НВК] ================================================")
   nil)
 
-(defun nvk-netload ( / put old-fdia old-echo err s)
+(defun nvk-swload-est-p ( / r)
+  (setq r (vl-catch-all-apply 'getcname (list "SWLOAD")))
+  (and (not (vl-catch-all-error-p r))
+       (= (type r) 'STR)
+       (> (strlen r) 0)))
+
+(defun nvk-netload ( / put old-fdia old-echo old-mutt err s)
   (if (nvk-ping-est-p)
     (progn
       (setq s (nvk-ping-stroka))
@@ -252,31 +258,38 @@
         (progn
           (princ "\n[НВК] Nvk.Cad.dll не найдена. Собери: dotnet build src\\csharp\\Nvk.sln -c Release")
           nil)
-        (progn
-          (princ (strcat "\n[НВК] NETLOAD " put))
-          (setq old-fdia (getvar "FILEDIA")
-                old-echo (getvar "CMDECHO"))
-          (setvar "FILEDIA" 0)
-          (setvar "CMDECHO" 0)
-          (setq err
-            (if (and (boundp 'command-s) (car (atoms-family 1 '("COMMAND-S"))))
-              (vl-catch-all-apply 'command-s (list "._NETLOAD" put))
-              (vl-catch-all-apply 'vl-cmdf (list "._NETLOAD" put))))
-          (setvar "FILEDIA" old-fdia)
-          (setvar "CMDECHO" old-echo)
-          (if (vl-catch-all-error-p err)
-            (princ (strcat "\n[НВК] NETLOAD ошибка: " (vl-catch-all-error-message err))))
-          (if (nvk-ping-est-p)
-            (progn
-              (if (car (atoms-family 1 '("NVK-ROOT")))
-                (vl-catch-all-apply 'nvk-root (list *nvk-dir*)))
-              (setq s (nvk-ping-stroka))
-              (if (nvk-dll-svezhaya-p s)
-                (progn (princ (strcat "\n[НВК] DLL на связи: " s)) T)
-                (nvk-dll-staraa-preduprezhdenie s)))
-            (progn
-              (princ "\n[НВК] NETLOAD не подхватился. Закрой Civil и load снова, либо NETLOAD вручную.")
-              nil)))))))
+        (if (not (nvk-swload-est-p))
+          (progn
+            (princ "\n[НВК] SWLOAD ещё нет. Панель возьмёт swiftload.txt, NETLOAD не вызываю.")
+            nil)
+          (progn
+            (princ (strcat "\n[НВК] SWLOAD " put))
+            (setq old-fdia (getvar "FILEDIA")
+                  old-echo (getvar "CMDECHO")
+                  old-mutt (getvar "NOMUTT"))
+            (setvar "FILEDIA" 0)
+            (setvar "CMDECHO" 0)
+            (setvar "NOMUTT" 0)
+            (setq err
+              (if (and (boundp 'command-s) (car (atoms-family 1 '("COMMAND-S"))))
+                (vl-catch-all-apply 'command-s (list "._SWLOAD" put))
+                (vl-catch-all-apply 'vl-cmdf (list "._SWLOAD" put))))
+            (if (and old-fdia (eq (type old-fdia) 'INT)) (setvar "FILEDIA" old-fdia))
+            (if (and old-echo (eq (type old-echo) 'INT)) (setvar "CMDECHO" old-echo))
+            (if (and old-mutt (eq (type old-mutt) 'INT)) (setvar "NOMUTT" old-mutt))
+            (if (vl-catch-all-error-p err)
+              (princ (strcat "\n[НВК] SWLOAD ошибка: " (vl-catch-all-error-message err))))
+            (if (nvk-ping-est-p)
+              (progn
+                (if (car (atoms-family 1 '("NVK-ROOT")))
+                  (vl-catch-all-apply 'nvk-root (list *nvk-dir*)))
+                (setq s (nvk-ping-stroka))
+                (if (nvk-dll-svezhaya-p s)
+                  (progn (princ (strcat "\n[НВК] DLL на связи: " s)) T)
+                  (nvk-dll-staraa-preduprezhdenie s)))
+              (progn
+                (princ "\n[НВК] SWLOAD не подхватился. Закрой Civil и открой снова.")
+                nil))))))))
 
 ;;; Включить плавающие видовые на всех листах без смены CTAB (DXF 68).
 (defun NVK-VP-ON-ALL ( / ss i e d n)
