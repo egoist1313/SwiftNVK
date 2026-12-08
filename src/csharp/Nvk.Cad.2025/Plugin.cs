@@ -12,6 +12,7 @@ namespace Nvk.Cad
         public void Initialize()
         {
             NvkSession.RootDir = FindRoot();
+            try { NvkProfile.Load(); } catch { }
             var dm = Application.DocumentManager;
             dm.DocumentBecameCurrent += OnDoc;
             dm.DocumentCreated += OnDoc;

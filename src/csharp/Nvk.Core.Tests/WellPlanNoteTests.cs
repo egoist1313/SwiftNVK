@@ -1,0 +1,104 @@
+using System.Collections.Generic;
+using Nvk.Core;
+using Xunit;
+
+namespace Nvk.Core.Tests
+{
+    public class WellPlanNoteTests
+    {
+        [Fact]
+        public void SectionNumberIsTheWellNotTheStage()
+        {
+            Assert.Equal("Сечение 1-1", WellPlanNote.SectionTitle(1, false));
+            Assert.Equal("Сечение 2-2", WellPlanNote.SectionTitle(2, false));
+            Assert.Equal("Разрез 3-3", WellPlanNote.SectionTitle(3, true));
+            Assert.DoesNotContain("Песок", WellPlanNote.SectionTitle(2, false));
+            Assert.DoesNotContain("Колодец", WellPlanNote.SectionTitle(3, true));
+            Assert.DoesNotContain("засыпк", WellPlanNote.SectionTitle(4, false));
+        }
+
+        [Fact]
+        public void SquareIsThreeMetersOnTheWell()
+        {
+            var s = WellPlanNote.Square(10.0, 20.0, 3.0);
+            Assert.Equal(4, s.Count);
+            Assert.Equal(8.5, s[0].X, 6);
+            Assert.Equal(18.5, s[0].Y, 6);
+            Assert.Equal(11.5, s[2].X, 6);
+            Assert.Equal(21.5, s[2].Y, 6);
+        }
+
+        [Fact]
+        public void SituationRingRoundTrips()
+        {
+            var ring = new List<WellPt>
+            {
+                new WellPt(1.5, 2.25, 0),
+                new WellPt(40, 2.25, 0),
+                new WellPt(40, 30, 0),
+                new WellPt(1.5, 30, 0)
+            };
+            string text = WellPlanNote.FormatRing(ring);
+            var back = WellPlanNote.ParseRing(text);
+            Assert.Equal(4, back.Count);
+            Assert.Equal(1.5, back[0].X, 3);
+            Assert.Equal(30, back[3].Y, 3);
+            Assert.True(WellPlanNote.RingOk(back));
+            Assert.False(WellPlanNote.RingOk(WellPlanNote.ParseRing("0,0;0.2,0;0.2,0.2")));
+        }
+
+        [Fact]
+        public void TopAndLeftAreBermBottomAndRightAreFloor()
+        {
+            var berm = Rect(-3, -2, 3, 2);
+            var floor = Rect(-1.5, -1, 1.5, 1);
+            var dims = WellPlanNote.Sides(berm, floor, 1, 0, 0, 1, 1.0);
+            var top = Find(dims, "top");
+            var left = Find(dims, "left");
+            var bottom = Find(dims, "bottom");
+            var right = Find(dims, "right");
+            Assert.True(top.Berm);
+            Assert.True(left.Berm);
+            Assert.False(bottom.Berm);
+            Assert.False(right.Berm);
+            Assert.Equal(6.0, top.Length, 3);
+            Assert.Equal(4.0, left.Length, 3);
+            Assert.Equal(3.0, bottom.Length, 3);
+            Assert.Equal(2.0, right.Length, 3);
+            Assert.Equal(3.0, top.DimY, 3);
+            Assert.Equal(-4.0, left.DimX, 3);
+            Assert.Equal(-3.0, bottom.DimY, 3);
+            Assert.Equal(4.0, right.DimX, 3);
+        }
+
+        [Fact]
+        public void CutLineCrossesTheBerm()
+        {
+            var berm = Rect(-4, -3, 4, 3);
+            double x1, y1, x2, y2;
+            WellPlanNote.CutSpan(1.0, 0.5, 0, 1, 9, berm, out x1, out y1, out x2, out y2);
+            Assert.Equal(1.0, x1, 3);
+            Assert.Equal(1.0, x2, 3);
+            Assert.Equal(-3.0, y1, 3);
+            Assert.Equal(3.0, y2, 3);
+        }
+
+        static PitSideDim Find(List<PitSideDim> dims, string side)
+        {
+            for (int i = 0; i < dims.Count; i++)
+                if (dims[i].Side == side) return dims[i];
+            return null;
+        }
+
+        static List<WellPt> Rect(double x0, double y0, double x1, double y1)
+        {
+            return new List<WellPt>
+            {
+                new WellPt(x0, y0, 0),
+                new WellPt(x1, y0, 0),
+                new WellPt(x1, y1, 0),
+                new WellPt(x0, y1, 0)
+            };
+        }
+    }
+}

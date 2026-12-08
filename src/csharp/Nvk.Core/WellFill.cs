@@ -92,13 +92,10 @@ namespace Nvk.Core
             }
         }
 
-        public static string Title(int stage, bool cut)
+        /// <summary>Номер сечения — порядковый номер колодца, не этап песок/колодец/засыпка.</summary>
+        public static string Title(int wellNo, bool cut)
         {
-            string kind = cut ? "Разрез" : "Сечение";
-            int n = stage < 1 ? 1 : stage;
-            return kind + " " + n.ToString(CultureInfo.InvariantCulture)
-                 + "-" + n.ToString(CultureInfo.InvariantCulture)
-                 + ". " + Name(stage);
+            return WellPlanNote.SectionTitle(wellNo, cut);
         }
 
         public static ProfileKind KindOf(int stage)

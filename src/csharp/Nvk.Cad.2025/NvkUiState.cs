@@ -178,6 +178,8 @@ namespace Nvk.Cad
         /// <summary>Листы схемы колодцев. Масштабы свои, к «Параметры» труб не привязаны.</summary>
         public static bool WellDoSheets = true;
         public static double WellVpPlan = 200;
+        /// <summary>Рамка ситуационного видового, все чертежи. «x,y;x,y;…» в settings.txt.</summary>
+        public static string WellSitRing = "";
         /// <summary>Случайный Д размеров схемы, ± м. 0 — проект без сдвига.</summary>
         public static double WellDSize = 0.15;
         /// <summary>Случайный Д отметок схемы, ± м.</summary>
@@ -544,6 +546,7 @@ namespace Nvk.Cad
             Pair(rb, "MH_JOINT", WellJoint ?? "SOCKET");
             Pair(rb, "MH_SHEETS", WellDoSheets ? "1" : "0");
             Pair(rb, "MH_VP_PLAN", F(WellVpPlan, 0));
+            Pair(rb, "MH_SIT_RING", WellSitRing ?? "");
             Pair(rb, "MH_D_SIZE", F(WellDSize, 3));
             Pair(rb, "MH_D_Z", F(WellDZ, 3));
             Pair(rb, "MH_D_SALT", WellFactSalt.ToString());
@@ -621,7 +624,11 @@ namespace Nvk.Cad
                 NvkSites.TakeFrom(map, db);
                 return true;
             }
+            double keepPlan = WellVpPlan;
+            string keepSit = WellSitRing ?? "";
             FromMap(map);
+            WellVpPlan = keepPlan;
+            WellSitRing = keepSit;
             NvkNod.ApplyLayout(db, map);
             NvkSites.TakeFrom(map, db);
             LoadedDocKey = key;
@@ -825,6 +832,7 @@ namespace Nvk.Cad
             WellJoint = "SOCKET";
             WellDoSheets = true;
             WellVpPlan = 200;
+            WellSitRing = "";
             WellDSize = 0.15;
             WellDZ = 0.05;
             WellFactSalt = 1;
@@ -1046,6 +1054,7 @@ namespace Nvk.Cad
                 case "MH_JOINT": if (v.Length > 0) WellJoint = v; break;
                 case "MH_SHEETS": WellDoSheets = v != "0"; break;
                 case "MH_VP_PLAN": WellVpPlan = D(v, WellVpPlan); if (WellVpPlan < 1) WellVpPlan = 200; break;
+                case "MH_SIT_RING": WellSitRing = v ?? ""; break;
                 case "MH_D_SIZE": WellDSize = D(v, WellDSize); if (WellDSize < 0) WellDSize = 0; break;
                 case "MH_D_Z": WellDZ = D(v, WellDZ); if (WellDZ < 0) WellDZ = 0; break;
                 case "MH_D_SALT":

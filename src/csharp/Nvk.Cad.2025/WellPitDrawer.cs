@@ -34,6 +34,9 @@ namespace Nvk.Cad
         const string LayerPit = "NVK-MH-PIT";
         const string LayerSand = "NVK-MH-SAND";
         const string LayerBerm = "NVK-MH-BERM";
+        const string LayerBermBlue = "NVK-MH-BERM-С";
+        const string LayerDim = "NVK-MH-РАЗМ";
+        const string LayerSec = "NVK-MH-СЕЧ";
         const string LayerSlope = "NVK-MH-SLOPE";
         const string LayerPipeC = "NVK-MH-PIPE-C";
         const string LayerPipeR = "NVK-MH-PIPE-R";
@@ -74,6 +77,12 @@ namespace Nvk.Cad
 
         [CommandMethod("NVKWELLSFENCE")]
         public void PickFenceEn() { PickFence(); }
+
+        [CommandMethod("НВК-СИТУАЦИЯ")]
+        public void SitRu() { PickSituation(); }
+
+        [CommandMethod("NVKSIT")]
+        public void SitEn() { PickSituation(); }
 
         [CommandMethod("НВК-КОЛОДЦЫ-НАБОР", CommandFlags.UsePickSet)]
         public void EditSetRu() { EditSelectedSets(); }
@@ -189,6 +198,7 @@ namespace Nvk.Cad
                         var shape = WellPitGeom.Build(well, cfg, tin, tris);
                         items.Add(new WellItem
                         {
+                            No = items.Count + 1,
                             W = well,
                             S = shape,
                             Cfg = cfg,
@@ -246,6 +256,7 @@ namespace Nvk.Cad
                                 batch.Sand.Add(new List<WellPt>(sandPad));
                             DrawName(ms, tr, grp[i].W, grp[i].S != null ? grp[i].S : shape);
                             DrawAlbumMarks(ms, tr, grp[i]);
+                            DrawSection(ms, tr, grp[i], shape);
                         }
                         var berm = shape != null && shape.Berm != null && shape.Berm.Count >= 3
                             ? shape.Berm
@@ -310,8 +321,8 @@ namespace Nvk.Cad
             NvkPalette.SetStatus("Колодцы: " + nOk + " шт.");
             if (nOk > 0 && NvkUiState.WellDoSheets)
             {
-                if (!AskSitRect(ed, keepRot))
-                    ed.WriteMessage("\n[НВК] ситуация не задана. Лист без обзорного экрана.");
+                if (!LoadSitFrame())
+                    ed.WriteMessage("\n[НВК] рамка ситуации не задана. Кнопка «Рамка ситуации…». Лист без обзорного экрана.");
                 BuildWellSheets(doc, ed);
             }
         }
@@ -361,16 +372,44 @@ namespace Nvk.Cad
                 + (nLay > 0 ? "  листов " + nLay : ""));
         }
 
-        /// <summary>
-        /// Построить спрашивает прямоугольник. Обновить берёт прошлый.
-        /// Выбор замкнутой полилинии или два угла.
-        /// </summary>
-        static bool AskSitRect(Editor ed, bool keepRot)
+        static void PickSituation()
         {
-            if (keepRot && NvkSession.WellSitRing != null && NvkSession.WellSitRing.Count >= 3
-                && NvkSession.WellSitWin != null && NvkSession.WellSitWin.Valid)
-                return true;
-            var opt = new PromptEntityOptions("\n[НВК] замкнутая полилиния ситуации или [Начертить]: ");
+            var doc = AcadApp.DocumentManager.MdiActiveDocument;
+            if (doc == null) return;
+            var ed = doc.Editor;
+            if (!AskSitRect(ed))
+            {
+                ed.WriteMessage("\n[НВК] рамка ситуации не задана.");
+                return;
+            }
+            NvkUiState.WellSitRing = WellPlanNote.FormatRing(NvkSession.WellSitRing);
+            NvkProfile.Save();
+            var w = NvkSession.WellSitWin;
+            ed.WriteMessage("\n[НВК] рамка ситуации сохранена"
+                + (w != null && w.Valid
+                    ? "  " + w.Width.ToString("0.0") + "×" + w.Height.ToString("0.0") + " м"
+                    : "")
+                + ". На всех чертежах.");
+        }
+
+        /// <summary>Рамка из settings.txt. Построить её не спрашивает.</summary>
+        static bool LoadSitFrame()
+        {
+            var ring = WellPlanNote.ParseRing(NvkUiState.WellSitRing);
+            if (!WellPlanNote.RingOk(ring))
+            {
+                NvkSession.WellSitRing = new List<WellPt>();
+                NvkSession.WellSitWin = new SheetWin();
+                NvkSession.WellSitAim = new SheetWin();
+                return false;
+            }
+            return StoreSitRing(ring);
+        }
+
+        /// <summary>Выбор замкнутой полилинии или два угла.</summary>
+        static bool AskSitRect(Editor ed)
+        {
+            var opt = new PromptEntityOptions("\n[НВК] рамка ситуации — замкнутая полилиния или [Начертить]: ");
             opt.SetRejectMessage("\nНужна замкнутая полилиния.");
             opt.AddAllowedClass(typeof(Polyline), true);
             opt.AddAllowedClass(typeof(Polyline2d), true);
@@ -816,6 +855,7 @@ namespace Nvk.Cad
 
         sealed class WellItem
         {
+            public int No;
             public WellPitInput W;
             public WellPitShape S;
             public WellPitCfg Cfg;
@@ -847,10 +887,16 @@ namespace Nvk.Cad
             if (s.Berms != null && s.Berms.Count > 0)
             {
                 for (int i = 0; i < s.Berms.Count; i++)
-                    AddPline3(ms, tr, s.Berms[i], true, LayerBerm, 3, null);
+                {
+                    AddPline3(ms, tr, s.Berms[i], true, LayerBerm, 7, null);
+                    AddPline3(ms, tr, s.Berms[i], true, LayerBermBlue, 5, null);
+                }
             }
             else
-                AddPline3(ms, tr, s.Berm, true, LayerBerm, 3, null);
+            {
+                AddPline3(ms, tr, s.Berm, true, LayerBerm, 7, null);
+                AddPline3(ms, tr, s.Berm, true, LayerBermBlue, 5, null);
+            }
             if (s.SlopeTicks != null)
             {
                 for (int i = 0; i < s.SlopeTicks.Count; i++)
@@ -862,18 +908,19 @@ namespace Nvk.Cad
                 for (int i = 0; i < s.Bottoms.Count; i++)
                 {
                     if (s.Bottoms[i] == null || s.Bottoms[i].Count < 3) continue;
-                    AddPline3(ms, tr, s.Bottoms[i], true, LayerPit, 1, null);
+                    AddPline3(ms, tr, s.Bottoms[i], true, LayerPit, 7, null);
                     drewFloor = true;
                 }
             }
             if (!drewFloor && s.Outer != null && s.Outer.Count >= 3)
-                AddPline3(ms, tr, s.Outer, true, LayerPit, 1, null);
+                AddPline3(ms, tr, s.Outer, true, LayerPit, 7, null);
             if (s.Steps != null)
             {
                 for (int i = 0; i < s.Steps.Count; i++)
-                    AddPline3(ms, tr, s.Steps[i], false, LayerPit, 1, null);
+                    AddPline3(ms, tr, s.Steps[i], false, LayerPit, 7, null);
             }
             DrawSandBerm(ms, tr, grp, s);
+            DrawPitDims(ms, tr, s);
         }
 
         /// <summary>
@@ -970,7 +1017,7 @@ namespace Nvk.Cad
             if (w == null) return;
             var pts = WellPitGeom.SandRect(w, cfg);
             if (pts == null || pts.Count < 4) return;
-            AddPline3(ms, tr, pts, true, LayerSand, 2, w.Handle);
+            AddPline3(ms, tr, pts, true, LayerSand, 5, w.Handle);
         }
 
         static string HandlesInPoly(List<WellItem> grp, IList<WellPt> poly)
@@ -1545,16 +1592,16 @@ namespace Nvk.Cad
             if (px * px + py * py < 1e-6) { px = 1.0; py = 0.0; }
             double ax = it.W.X + px * reach;
             double ay = it.W.Y + py * reach;
-            NvkLeader.Make(ms, tr, LayerLeadRazr, ax, ay, ax + px * 3.5, ay + py * 2.2,
-                WellAlbum.LeaderRazr(m.SBermGross, m.STrenchBerm, m.SFloorGross, m.STrenchFloor, m.HExc));
+            PlainLeader(NvkLeader.Make(ms, tr, LayerLeadRazr, ax, ay, ax + px * 3.5, ay + py * 2.2,
+                WellAlbum.LeaderRazr(m.SBermGross, m.STrenchBerm, m.SFloorGross, m.STrenchFloor, m.HExc)));
             if (m.SCapGross > 0.05)
             {
                 double sandFloor = WellPitGeom.PolyArea(WellPitGeom.SandRect(it.W, it.Cfg));
                 if (sandFloor < 0.05) sandFloor = m.SCapGross;
                 double sx = it.W.X - px * reach;
                 double sy = it.W.Y - py * reach;
-                NvkLeader.Make(ms, tr, LayerLeadSand, sx, sy, sx - px * 3.5, sy - py * 2.2,
-                    WellAlbum.LeaderSand(m.SCapGross, sandFloor, m.HSand));
+                PlainLeader(NvkLeader.Make(ms, tr, LayerLeadSand, sx, sy, sx - px * 3.5, sy - py * 2.2,
+                    WellAlbum.LeaderSand(m.SCapGross, sandFloor, m.HSand)));
             }
             NvkText.Make(ms, tr, LayerAlbumZ, it.W.X, it.W.Y + 0.45,
                 it.W.Sump.ToString("0.000", ru), 0.25,
@@ -1575,7 +1622,7 @@ namespace Nvk.Cad
                 var sand = WellPitGeom.SandRect(it.W, it.Cfg);
                 if (sand == null || sand.Count < 3) continue;
                 sands.Add(sand);
-                AddHatch(ms, tr, sand, null, LayerAlbumSand, "AR-SAND", 0.1, 2, z, under);
+                AddHatch(ms, tr, sand, null, LayerAlbumSand, "AR-SAND", 0.1, 5, z, under);
             }
             if (berms != null && berms.Count > 0)
             {
@@ -1715,9 +1762,12 @@ namespace Nvk.Cad
 
         static void EnsureLayers(Database db, Transaction tr)
         {
-            Ensure(db, tr, LayerPit, 1);
-            Ensure(db, tr, LayerSand, 2);
-            Ensure(db, tr, LayerBerm, 3);
+            Ensure(db, tr, LayerPit, 7, null, true);
+            Ensure(db, tr, LayerSand, 5, null, true);
+            Ensure(db, tr, LayerBerm, 7, null, true);
+            Ensure(db, tr, LayerBermBlue, 5, "Бровка на листе засыпки", true);
+            Ensure(db, tr, LayerDim, 7, null, true);
+            Ensure(db, tr, LayerSec, 7, null, true);
             Ensure(db, tr, LayerSlope, 4);
             Ensure(db, tr, LayerPipeC, 1);
             Ensure(db, tr, LayerPipeR, 5);
@@ -1727,30 +1777,178 @@ namespace Nvk.Cad
             Ensure(db, tr, LayerRazrab, 8, "Разработка");
             Ensure(db, tr, LayerZasyp, 5, "Обратная засыпка колодца");
             Ensure(db, tr, LayerTxt, 7, null);
-            Ensure(db, tr, LayerAlbumSand, 2, "Песок под колодец");
+            Ensure(db, tr, LayerAlbumSand, 5, "Песок под колодец", true);
             Ensure(db, tr, LayerAlbumFill, 5, "Обратная засыпка котлована колодца");
             Ensure(db, tr, LayerAlbumS, 7, null);
-            Ensure(db, tr, LayerLeadRazr, 8, "Площади разработки колодца");
-            Ensure(db, tr, LayerLeadSand, 2, "Площади песка колодца");
+            Ensure(db, tr, LayerLeadRazr, 7, "Площади разработки колодца", true);
+            Ensure(db, tr, LayerLeadSand, 7, "Площади песка колодца", true);
             Ensure(db, tr, LayerLeadZas, 5, "Площади засыпки колодца");
             Ensure(db, tr, LayerAlbumZ, 7, null);
         }
 
+        static double PlanText()
+        {
+            double n = NvkUiState.WellVpPlan;
+            if (n < 1.0) n = 200.0;
+            return PlanView.PaperMmToModel(WellPlanNote.TextMm, n);
+        }
+
+        /// <summary>Высота 2.5 мм на листе плана. Аннотативность стиля её раздувает.</summary>
+        static void PlainLeader(MLeader ml)
+        {
+            if (ml == null) return;
+            double h = PlanText();
+            if (h < 0.05) h = 0.5;
+            try { ml.Annotative = AnnotativeStates.False; } catch (Exc) { }
+            ml.Color = Aci(7);
+            try { ml.ArrowSize = h; } catch (Exc) { }
+            try { ml.DoglegLength = Math.Max(0.15, h * 0.8); } catch (Exc) { }
+            try
+            {
+                var mt = ml.MText;
+                if (mt != null)
+                {
+                    mt.TextHeight = h;
+                    mt.Color = Aci(7);
+                    ml.MText = mt;
+                }
+            }
+            catch (Exc) { }
+            try { ml.TextHeight = h; } catch (Exc) { }
+        }
+
+        static void DrawSection(BlockTableRecord ms, Transaction tr, WellItem it, WellPitShape pit)
+        {
+            if (it == null || it.W == null) return;
+            var s = it.S ?? pit;
+            double px = s != null ? s.Px : 0.0;
+            double py = s != null ? s.Py : 1.0;
+            if (px * px + py * py < 1e-8) { px = 0.0; py = 1.0; }
+            double half = s != null && s.BermAcross > 0.2 ? s.BermAcross : 1.5;
+            IList<WellPt> ring = null;
+            if (pit != null && pit.Berm != null && pit.Berm.Count >= 3) ring = pit.Berm;
+            else if (s != null && s.Berm != null && s.Berm.Count >= 3) ring = s.Berm;
+            double x1, y1, x2, y2;
+            WellPlanNote.CutSpan(it.W.X, it.W.Y, px, py, half, ring, out x1, out y1, out x2, out y2);
+            AddPline3(ms, tr, new List<WellPt>
+            {
+                new WellPt(x1, y1, 0.0),
+                new WellPt(x2, y2, 0.0)
+            }, false, LayerSec, 7, null);
+            double dx = x2 - x1, dy = y2 - y1;
+            double len = Math.Sqrt(dx * dx + dy * dy);
+            if (len < 1e-6) return;
+            double ux = dx / len, uy = dy / len;
+            double vx = -uy, vy = ux;
+            double tick = Math.Max(0.35, PlanText());
+            AddPline3(ms, tr, new List<WellPt>
+            {
+                new WellPt(x1, y1, 0.0),
+                new WellPt(x1 + vx * tick, y1 + vy * tick, 0.0)
+            }, false, LayerSec, 7, null);
+            AddPline3(ms, tr, new List<WellPt>
+            {
+                new WellPt(x2, y2, 0.0),
+                new WellPt(x2 + vx * tick, y2 + vy * tick, 0.0)
+            }, false, LayerSec, 7, null);
+            string num = (it.No < 1 ? 1 : it.No).ToString(CultureInfo.InvariantCulture);
+            double h = PlanText();
+            BlackText(ms, tr, x1 - ux * h * 1.4 + vx * tick, y1 - uy * h * 1.4 + vy * tick, num, h);
+            BlackText(ms, tr, x2 + ux * h * 1.4 + vx * tick, y2 + uy * h * 1.4 + vy * tick, num, h);
+        }
+
+        static void BlackText(BlockTableRecord ms, Transaction tr, double x, double y, string text, double h)
+        {
+            var mt = NvkText.Make(ms, tr, LayerSec, x, y, text, h, AttachmentPoint.MiddleCenter, 0.0, 0.0, false);
+            if (mt == null) return;
+            try { mt.Annotative = AnnotativeStates.False; } catch (Exc) { }
+            mt.TextHeight = h;
+            mt.Color = Aci(7);
+        }
+
+        static void DrawPitDims(BlockTableRecord ms, Transaction tr, WellPitShape s)
+        {
+            if (s == null) return;
+            var berm = new List<WellPt>();
+            if (s.Berms != null && s.Berms.Count > 0)
+            {
+                for (int i = 0; i < s.Berms.Count; i++)
+                    if (s.Berms[i] != null) berm.AddRange(s.Berms[i]);
+            }
+            else if (s.Berm != null)
+                berm.AddRange(s.Berm);
+            var floor = new List<WellPt>();
+            if (s.Bottoms != null)
+            {
+                for (int i = 0; i < s.Bottoms.Count; i++)
+                    if (s.Bottoms[i] != null) floor.AddRange(s.Bottoms[i]);
+            }
+            if (floor.Count < 3 && s.Outer != null) floor.AddRange(s.Outer);
+            double gap = Math.Max(0.4, PlanText() * 1.6);
+            var dims = WellPlanNote.Sides(berm, floor, s.Ax, s.Ay, s.Px, s.Py, gap);
+            for (int i = 0; i < dims.Count; i++)
+                AddSideDim(ms, tr, dims[i]);
+        }
+
+        static void AddSideDim(BlockTableRecord ms, Transaction tr, PitSideDim d)
+        {
+            if (d == null || d.Length < 0.05) return;
+            try
+            {
+                var dim = new RotatedDimension();
+                dim.SetDatabaseDefaults();
+                try { dim.DimensionStyle = ms.Database.Dimstyle; } catch (Exc) { }
+                dim.Layer = LayerDim;
+                dim.XLine1Point = new Point3d(d.X1, d.Y1, 0.0);
+                dim.XLine2Point = new Point3d(d.X2, d.Y2, 0.0);
+                dim.DimLinePoint = new Point3d(d.DimX, d.DimY, 0.0);
+                dim.Rotation = d.Rotation;
+                ms.AppendEntity(dim);
+                tr.AddNewlyCreatedDBObject(dim, true);
+                NvkAnno.ApplyDim(dim, tr);
+                double sc = PlanText() / WellPlanNote.TextMm;
+                if (sc < 1e-4) sc = 0.2;
+                try { dim.Dimtxt = WellPlanNote.TextMm; } catch (Exc) { }
+                try { dim.Dimasz = WellPlanNote.TextMm; } catch (Exc) { }
+                try { dim.Dimexe = 1.25; } catch (Exc) { }
+                try { dim.Dimexo = 0.625; } catch (Exc) { }
+                try { dim.Dimgap = 0.625; } catch (Exc) { }
+                try { dim.Dimscale = sc; } catch (Exc) { }
+                try { dim.Annotative = AnnotativeStates.False; } catch (Exc) { }
+                dim.Color = Aci(7);
+                try { dim.Dimclrd = Aci(7); } catch (Exc) { }
+                try { dim.Dimclre = Aci(7); } catch (Exc) { }
+                try { dim.Dimclrt = Aci(7); } catch (Exc) { }
+                NvkTag.Stamp(tr, dim);
+            }
+            catch (Exc ex)
+            {
+                NvkLog.Write("[НВК] размер котлована: " + ex.Message);
+            }
+        }
+
         static void Ensure(Database db, Transaction tr, string name, short color)
         {
-            Ensure(db, tr, name, color, null);
+            Ensure(db, tr, name, color, null, false);
         }
 
         static void Ensure(Database db, Transaction tr, string name, short color, string desc)
         {
+            Ensure(db, tr, name, color, desc, false);
+        }
+
+        static void Ensure(Database db, Transaction tr, string name, short color, string desc, bool paint)
+        {
             var lt = (LayerTable)tr.GetObject(db.LayerTableId, OpenMode.ForRead);
             if (lt.Has(name))
             {
-                if (string.IsNullOrEmpty(desc)) return;
                 var exist = (LayerTableRecord)tr.GetObject(lt[name], OpenMode.ForRead);
-                if (!string.IsNullOrEmpty(exist.Description)) return;
+                bool needDesc = !string.IsNullOrEmpty(desc) && string.IsNullOrEmpty(exist.Description);
+                bool needColor = paint && (exist.Color == null || exist.Color.ColorIndex != color);
+                if (!needDesc && !needColor) return;
                 exist.UpgradeOpen();
-                exist.Description = desc;
+                if (needColor) exist.Color = Aci(color);
+                if (needDesc) exist.Description = desc;
                 return;
             }
             lt.UpgradeOpen();

@@ -400,6 +400,12 @@ namespace Nvk.Core
 
         public const string CharTableTitle = "Таблица координат характерных точек";
         public const string SampTableTitle = "Таблица точек отбора проб";
+        /// <summary>Бровка только листа засыпки. На остальных листах чёрная NVK-MH-BERM.</summary>
+        public const string LayerBermBlue = "NVK-MH-BERM-С";
+        public const string LayerDim = "NVK-MH-РАЗМ";
+        public const string LayerSec = "NVK-MH-СЕЧ";
+        /// <summary>Видовые таблиц характерных точек и отбора проб.</summary>
+        public const int TableScale = 1000;
 
         public static string PlasticLine(int count, double diamM)
         {
@@ -428,21 +434,25 @@ namespace Nvk.Core
                     return Eq(layer, "NVK-MH-SAND") || Eq(layer, "NVK-MH-PIT")
                         || Eq(layer, "NVK-MH-TXT") || Eq(layer, "NVK-MH-BERM")
                         || Eq(layer, "NVK-MH-SLOPE")
-                        || Eq(layer, "NVK-MH-КОЛ-ПЕСОК") || Eq(layer, "NVK-MH-В-ПЕСОК");
+                        || Eq(layer, "NVK-MH-КОЛ-ПЕСОК") || Eq(layer, "NVK-MH-В-ПЕСОК")
+                        || Eq(layer, LayerDim) || Eq(layer, LayerSec);
                 case 1:
                     return Eq(layer, "NVK-MH-BERM") || Eq(layer, "NVK-MH-PIT")
                         || Eq(layer, "NVK-MH-SLOPE") || Eq(layer, "NVK-MH-TXT")
                         || Eq(layer, "NVK-MH-PIPE-C") || Eq(layer, "NVK-MH-PIPE-R")
-                        || Eq(layer, "NVK-MH-В-РАЗР");
+                        || Eq(layer, "NVK-MH-В-РАЗР")
+                        || Eq(layer, LayerDim) || Eq(layer, LayerSec);
                 case 2:
                     return Eq(layer, "NVK-MH-PIT") || Eq(layer, "NVK-MH-TXT")
-                        || Eq(layer, "NVK-MH-SLOPE")
+                        || Eq(layer, "NVK-MH-BERM") || Eq(layer, "NVK-MH-SLOPE")
                         || Eq(layer, "NVK-MH-HATCH-WELL") || Eq(layer, "NVK-MH-PIPE-C")
-                        || Eq(layer, "NVK-MH-КОЛ-Z");
+                        || Eq(layer, "NVK-MH-КОЛ-Z")
+                        || Eq(layer, LayerDim) || Eq(layer, LayerSec);
                 default:
-                    return Eq(layer, "NVK-MH-BERM") || Eq(layer, "NVK-MH-PIT")
+                    return Eq(layer, LayerBermBlue) || Eq(layer, "NVK-MH-PIT")
                         || Eq(layer, "NVK-MH-TXT")
-                        || Eq(layer, "NVK-MH-PIPE-R") || Eq(layer, "NVK-MH-ЗАСЫПКА");
+                        || Eq(layer, "NVK-MH-PIPE-R") || Eq(layer, "NVK-MH-ЗАСЫПКА")
+                        || Eq(layer, LayerDim) || Eq(layer, LayerSec);
             }
         }
 

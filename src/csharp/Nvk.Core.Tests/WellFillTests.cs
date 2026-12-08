@@ -14,8 +14,10 @@ namespace Nvk.Core.Tests
             Assert.Equal("Песчаная подготовка", WellCutStage.Name(2));
             Assert.Equal("Колодец", WellCutStage.Name(3));
             Assert.Equal("Обратная засыпка", WellCutStage.Name(4));
-            Assert.Equal("Сечение 1-1. Разработка котлована", WellCutStage.Title(1, false));
-            Assert.Equal("Разрез 3-3. Колодец", WellCutStage.Title(3, true));
+            Assert.Equal("Сечение 1-1", WellCutStage.Title(1, false));
+            Assert.Equal("Разрез 2-2", WellCutStage.Title(2, true));
+            Assert.DoesNotContain("Песок", WellCutStage.Title(2, false));
+            Assert.DoesNotContain("Колодец", WellCutStage.Title(3, true));
             Assert.True(WellCutStage.ShowsWell(3));
             Assert.False(WellCutStage.ShowsWell(2));
             Assert.False(WellCutStage.ShowsPipes(2));

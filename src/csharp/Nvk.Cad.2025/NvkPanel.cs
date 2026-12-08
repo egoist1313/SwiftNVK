@@ -409,6 +409,7 @@ namespace Nvk.Cad
             _mhVpCs = Num(pMhSet, "Лист сечения 1:", "200");
             _mhSitW = Num(pMhSet, "Ситуация ширина, мм", "108");
             _mhSitH = Num(pMhSet, "Ситуация высота, мм", "104");
+            pMhSet.Controls.Add(Btn("Рамка ситуации…", PickSitFrame, 240));
             _mhDSize = Num(pMhSet, "Д размеры, ± м", "0.15");
             _mhDZ = Num(pMhSet, "Д отметки, ± м", "0.05");
             pMhSet.Controls.Add(Head("Поверхности"));
@@ -958,6 +959,12 @@ namespace Nvk.Cad
                 ShowStatus("Сбой: " + ex.Message);
                 NvkLog.Write("[НВК] панель Объёмы: " + ex.Message);
             }
+        }
+
+        void PickSitFrame()
+        {
+            SaveToState();
+            Send("НВК-СИТУАЦИЯ ");
         }
 
         void BuildWells()

@@ -1,0 +1,266 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+
+namespace Nvk.Core
+{
+    /// <summary>Одна сторона размера котлована: бровка сверху и слева, подошва снизу и справа.</summary>
+    public sealed class PitSideDim
+    {
+        public string Side;
+        public bool Berm;
+        public double X1, Y1, X2, Y2;
+        public double DimX, DimY;
+        public double Rotation;
+        public double Length;
+    }
+
+    /// <summary>
+    /// План колодца: квадрат ситуации, номер сечения по колодцу,
+    /// размеры бровки и подошвы.
+    /// </summary>
+    public static class WellPlanNote
+    {
+        public const double SitSquare = 3.0;
+        public const double TextMm = 2.5;
+
+        public static string SectionTitle(int wellNo, bool cut)
+        {
+            int n = wellNo < 1 ? 1 : wellNo;
+            string kind = cut ? "Разрез" : "Сечение";
+            string s = n.ToString(CultureInfo.InvariantCulture);
+            return kind + " " + s + "-" + s;
+        }
+
+        public static List<WellPt> Square(double x, double y, double side)
+        {
+            double h = side * 0.5;
+            if (h < 0.05) h = SitSquare * 0.5;
+            return new List<WellPt>
+            {
+                new WellPt(x - h, y - h, 0.0),
+                new WellPt(x + h, y - h, 0.0),
+                new WellPt(x + h, y + h, 0.0),
+                new WellPt(x - h, y + h, 0.0)
+            };
+        }
+
+        public static string FormatRing(IList<WellPt> ring)
+        {
+            if (ring == null || ring.Count == 0) return "";
+            var sb = new System.Text.StringBuilder();
+            for (int i = 0; i < ring.Count; i++)
+            {
+                if (i > 0) sb.Append(';');
+                sb.Append(ring[i].X.ToString("0.###", CultureInfo.InvariantCulture));
+                sb.Append(',');
+                sb.Append(ring[i].Y.ToString("0.###", CultureInfo.InvariantCulture));
+            }
+            return sb.ToString();
+        }
+
+        public static List<WellPt> ParseRing(string text)
+        {
+            var ring = new List<WellPt>();
+            if (string.IsNullOrWhiteSpace(text)) return ring;
+            var parts = text.Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries);
+            for (int i = 0; i < parts.Length; i++)
+            {
+                var xy = parts[i].Split(',');
+                if (xy.Length < 2) continue;
+                double x, y;
+                if (!double.TryParse(xy[0].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out x))
+                    continue;
+                if (!double.TryParse(xy[1].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out y))
+                    continue;
+                ring.Add(new WellPt(x, y, 0.0));
+            }
+            return ring;
+        }
+
+        public static bool RingOk(IList<WellPt> ring)
+        {
+            if (ring == null || ring.Count < 3) return false;
+            double minX = 1e99, minY = 1e99, maxX = -1e99, maxY = -1e99;
+            for (int i = 0; i < ring.Count; i++)
+            {
+                if (ring[i].X < minX) minX = ring[i].X;
+                if (ring[i].Y < minY) minY = ring[i].Y;
+                if (ring[i].X > maxX) maxX = ring[i].X;
+                if (ring[i].Y > maxY) maxY = ring[i].Y;
+            }
+            return maxX - minX >= 1.0 && maxY - minY >= 1.0;
+        }
+
+        /// <summary>
+        /// Отрезок сечения через колодец поперёк котлована.
+        /// Берётся ближайшее пересечение с бровкой с каждой стороны.
+        /// </summary>
+        public static void CutSpan(double x, double y, double px, double py, double half,
+            IList<WellPt> ring, out double x1, out double y1, out double x2, out double y2)
+        {
+            double dx = px, dy = py;
+            double len = Math.Sqrt(dx * dx + dy * dy);
+            if (len < 1e-9)
+            {
+                dx = 0.0;
+                dy = 1.0;
+                len = 1.0;
+            }
+            dx /= len;
+            dy /= len;
+            if (half < 0.2) half = 1.5;
+            double tNeg, tPos;
+            if (!NearestHits(x, y, dx, dy, ring, out tNeg, out tPos))
+            {
+                tNeg = -half;
+                tPos = half;
+            }
+            x1 = x + dx * tNeg;
+            y1 = y + dy * tNeg;
+            x2 = x + dx * tPos;
+            y2 = y + dy * tPos;
+        }
+
+        /// <summary>
+        /// Сверху и слева — бровка, снизу и справа — подошва.
+        /// Ось along ложится горизонтально на лист, across — вверх.
+        /// </summary>
+        public static List<PitSideDim> Sides(IList<WellPt> berm, IList<WellPt> floor,
+            double ax, double ay, double px, double py, double gap)
+        {
+            var list = new List<PitSideDim>();
+            if (berm == null || berm.Count < 3) return list;
+            if (gap < 0.05) gap = 0.05;
+            Norm(ref ax, ref ay, 1.0, 0.0);
+            if (px * px + py * py < 1e-12)
+            {
+                px = -ay;
+                py = ax;
+            }
+            else Norm(ref px, ref py, -ay, ax);
+            double ox = 0.0, oy = 0.0;
+            for (int i = 0; i < berm.Count; i++)
+            {
+                ox += berm[i].X;
+                oy += berm[i].Y;
+            }
+            ox /= berm.Count;
+            oy /= berm.Count;
+            double minAb, maxAb, minCb, maxCb;
+            if (!Span(berm, ox, oy, ax, ay, px, py, out minAb, out maxAb, out minCb, out maxCb))
+                return list;
+            Add(list, "top", true, ox, oy, ax, ay, px, py,
+                minAb, maxCb, maxAb, maxCb, 0.5 * (minAb + maxAb), maxCb + gap, Math.Atan2(ay, ax));
+            Add(list, "left", true, ox, oy, ax, ay, px, py,
+                minAb, minCb, minAb, maxCb, minAb - gap, 0.5 * (minCb + maxCb), Math.Atan2(py, px));
+            if (floor == null || floor.Count < 3) return list;
+            double minAf, maxAf, minCf, maxCf;
+            if (!Span(floor, ox, oy, ax, ay, px, py, out minAf, out maxAf, out minCf, out maxCf))
+                return list;
+            Add(list, "bottom", false, ox, oy, ax, ay, px, py,
+                minAf, minCf, maxAf, minCf, 0.5 * (minAf + maxAf), minCb - gap, Math.Atan2(ay, ax));
+            Add(list, "right", false, ox, oy, ax, ay, px, py,
+                maxAf, minCf, maxAf, maxCf, maxAb + gap, 0.5 * (minCf + maxCf), Math.Atan2(py, px));
+            return list;
+        }
+
+        static void Add(List<PitSideDim> list, string side, bool bermSide,
+            double ox, double oy, double ax, double ay, double px, double py,
+            double a1, double c1, double a2, double c2, double ad, double cd, double rot)
+        {
+            double x1 = ox + ax * a1 + px * c1;
+            double y1 = oy + ay * a1 + py * c1;
+            double x2 = ox + ax * a2 + px * c2;
+            double y2 = oy + ay * a2 + py * c2;
+            double len = Math.Sqrt((x2 - x1) * (x2 - x1) + (y2 - y1) * (y2 - y1));
+            if (len < 0.05) return;
+            list.Add(new PitSideDim
+            {
+                Side = side,
+                Berm = bermSide,
+                X1 = x1,
+                Y1 = y1,
+                X2 = x2,
+                Y2 = y2,
+                DimX = ox + ax * ad + px * cd,
+                DimY = oy + ay * ad + py * cd,
+                Rotation = rot,
+                Length = len
+            });
+        }
+
+        static bool Span(IList<WellPt> pts, double ox, double oy,
+            double ax, double ay, double px, double py,
+            out double minA, out double maxA, out double minC, out double maxC)
+        {
+            minA = 1e99;
+            maxA = -1e99;
+            minC = 1e99;
+            maxC = -1e99;
+            int n = 0;
+            for (int i = 0; i < pts.Count; i++)
+            {
+                double dx = pts[i].X - ox;
+                double dy = pts[i].Y - oy;
+                double a = dx * ax + dy * ay;
+                double c = dx * px + dy * py;
+                if (a < minA) minA = a;
+                if (a > maxA) maxA = a;
+                if (c < minC) minC = c;
+                if (c > maxC) maxC = c;
+                n++;
+            }
+            return n >= 2 && maxA - minA >= 0.05 && maxC - minC >= 0.05;
+        }
+
+        static void Norm(ref double x, ref double y, double dx, double dy)
+        {
+            double l = Math.Sqrt(x * x + y * y);
+            if (l < 1e-12)
+            {
+                x = dx;
+                y = dy;
+                l = Math.Sqrt(x * x + y * y);
+            }
+            if (l < 1e-12) l = 1.0;
+            x /= l;
+            y /= l;
+        }
+
+        static bool NearestHits(double x, double y, double dx, double dy, IList<WellPt> ring,
+            out double tNeg, out double tPos)
+        {
+            tNeg = 0.0;
+            tPos = 0.0;
+            if (ring == null || ring.Count < 3) return false;
+            bool hasN = false, hasP = false;
+            int n = ring.Count;
+            for (int i = 0; i < n; i++)
+            {
+                var a = ring[i];
+                var b = ring[(i + 1) % n];
+                double ex = b.X - a.X;
+                double ey = b.Y - a.Y;
+                double den = dx * ey - dy * ex;
+                if (Math.Abs(den) < 1e-10) continue;
+                double rx = a.X - x;
+                double ry = a.Y - y;
+                double t = (rx * ey - ry * ex) / den;
+                double u = (rx * dy - ry * dx) / den;
+                if (u < -1e-6 || u > 1.0 + 1e-6) continue;
+                if (t < -1e-4)
+                {
+                    if (!hasN || t > tNeg) tNeg = t;
+                    hasN = true;
+                }
+                else if (t > 1e-4)
+                {
+                    if (!hasP || t < tPos) tPos = t;
+                    hasP = true;
+                }
+            }
+            return hasN && hasP;
+        }
+    }
+}

@@ -286,7 +286,7 @@ namespace Nvk.Cad
                     var vp = tr.GetObject(coordId, OpenMode.ForWrite) as Viewport;
                     if (vp != null && !vp.IsErased)
                     {
-                        AimFit(vp, charWin, "WELL:COORD");
+                        Aim(vp, charWin, WellAlbum.TableScale, "WELL:COORD", 0.0);
                         FreezeOnly(tr, vp, "COORD", LayerChar);
                     }
                 }
@@ -296,7 +296,7 @@ namespace Nvk.Cad
                     var vp = tr.GetObject(sampId, OpenMode.ForWrite) as Viewport;
                     if (vp != null && !vp.IsErased)
                     {
-                        AimFit(vp, sampWin, "WELL:SAMP");
+                        Aim(vp, sampWin, WellAlbum.TableScale, "WELL:SAMP", 0.0);
                         FreezeOnly(tr, vp, "SAMP", LayerProbe);
                     }
                 }
@@ -1368,60 +1368,65 @@ namespace Nvk.Cad
 
         static void DrawSituation(Database db, Transaction tr)
         {
-            var ring = NvkSession.WellSitRing;
-            if (ring == null || ring.Count < 3) return;
+            var rows = WellAlbumSession.Rows;
+            if (rows == null || rows.Count == 0) return;
             var bt = (BlockTable)tr.GetObject(db.BlockTableId, OpenMode.ForRead);
             var ms = (BlockTableRecord)tr.GetObject(bt[BlockTableRecord.ModelSpace], OpenMode.ForWrite);
-            var pl = new Polyline();
-            pl.SetDatabaseDefaults();
-            pl.Layer = PlanView.LayerSit;
-            pl.Color = AcadColor.FromColorIndex(ColorMethod.ByAci, 5);
-            int n = 0;
-            for (int i = 0; i < ring.Count; i++)
+            double nx = rows[0].X, ny = rows[0].Y;
+            bool any = false;
+            for (int i = 0; i < rows.Count; i++)
             {
-                if (n > 0)
+                var r = rows[i];
+                if (r == null) continue;
+                var sq = WellPlanNote.Square(r.X, r.Y, WellPlanNote.SitSquare);
+                var pl = new Polyline();
+                pl.SetDatabaseDefaults();
+                pl.Layer = PlanView.LayerSit;
+                pl.Color = AcadColor.FromColorIndex(ColorMethod.ByAci, 5);
+                for (int k = 0; k < sq.Count; k++)
+                    pl.AddVertexAt(k, new Point2d(sq[k].X, sq[k].Y), 0.0, 0.0, 0.0);
+                pl.Closed = true;
+                ms.AppendEntity(pl);
+                tr.AddNewlyCreatedDBObject(pl, true);
+                MarkSit(tr, pl);
+                HatchSituation(ms, tr, pl);
+                if (!any || r.Y > ny)
                 {
-                    var prev = pl.GetPoint2dAt(n - 1);
-                    double dx = prev.X - ring[i].X;
-                    double dy = prev.Y - ring[i].Y;
-                    if (dx * dx + dy * dy < 1e-8) continue;
-                }
-                pl.AddVertexAt(n, new Point2d(ring[i].X, ring[i].Y), 0.0, 0.0, 0.0);
-                n++;
-            }
-            if (n < 3) return;
-            pl.Closed = true;
-            ms.AppendEntity(pl);
-            tr.AddNewlyCreatedDBObject(pl, true);
-            MarkSit(tr, pl);
-            HatchSituation(ms, tr, pl);
-            double ax = ring[0].X, ay = ring[0].Y;
-            for (int i = 1; i < ring.Count; i++)
-            {
-                if (ring[i].Y > ay)
-                {
-                    ax = ring[i].X;
-                    ay = ring[i].Y;
+                    nx = r.X;
+                    ny = r.Y + WellPlanNote.SitSquare * 0.5;
+                    any = true;
                 }
             }
-            double tx = ax;
-            double ty = ay + PlanGeom.SitTextM;
-            var ml = NvkLeader.Make(ms, tr, PlanView.LayerSit, ax, ay, tx, ty, PlanView.SitLabel, 0.0);
-            if (ml != null) MarkSit(tr, ml);
-            var aim = new SheetWin();
-            for (int i = 0; i < ring.Count; i++)
-                aim.Union(ring[i].X, ring[i].Y, ring[i].X, ring[i].Y);
-            aim.Union(tx - 4.0, ty - 4.0, tx + 42.0, ty + 6.0);
+            if (!any) return;
+            double tx = nx;
+            double ty = ny + 2.0;
+            var ml = NvkLeader.Make(ms, tr, PlanView.LayerSit, nx, ny, tx, ty, PlanView.SitLabel, 0.0);
             if (ml != null)
             {
-                try
-                {
-                    var ext = ml.GeometricExtents;
-                    aim.Union(ext.MinPoint.X, ext.MinPoint.Y, ext.MaxPoint.X, ext.MaxPoint.Y);
-                }
-                catch (Exc) { }
+                MarkSit(tr, ml);
+                SitLeader(ml);
             }
-            if (aim.Valid) NvkSession.WellSitAim = aim;
+        }
+
+        static void SitLeader(MLeader ml)
+        {
+            if (ml == null) return;
+            double h = PlanView.PaperMmToModel(WellPlanNote.TextMm, 1000.0);
+            try { ml.Annotative = AnnotativeStates.False; } catch (Exc) { }
+            ml.Color = AcadColor.FromColorIndex(ColorMethod.ByAci, 5);
+            try { ml.ArrowSize = h; } catch (Exc) { }
+            try { ml.DoglegLength = Math.Max(0.3, h * 0.8); } catch (Exc) { }
+            try
+            {
+                var mt = ml.MText;
+                if (mt != null)
+                {
+                    mt.TextHeight = h;
+                    ml.MText = mt;
+                }
+            }
+            catch (Exc) { }
+            try { ml.TextHeight = h; } catch (Exc) { }
         }
 
         static void HatchSituation(BlockTableRecord ms, Transaction tr, Polyline pl)
@@ -1436,9 +1441,9 @@ namespace Nvk.Cad
                 ms.AppendEntity(h);
                 tr.AddNewlyCreatedDBObject(h, true);
                 NvkAnno.HatchStart(h);
-                h.SetHatchPattern(HatchPatternType.PreDefined, "ANSI31");
-                double sc = PlanGeom.SituationHatchScale(DimScale());
-                h.PatternScale = sc;
+                try { h.SetHatchPattern(HatchPatternType.PreDefined, "SOLID"); }
+                catch (Exc) { h.SetHatchPattern(HatchPatternType.PreDefined, "ANSI31"); }
+                double sc = 1.0;
                 h.Associative = false;
                 var verts = new Point2dCollection();
                 var bulges = new DoubleCollection();

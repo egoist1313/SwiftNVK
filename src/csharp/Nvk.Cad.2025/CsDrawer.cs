@@ -192,10 +192,11 @@ namespace Nvk.Cad
                     var ins = new Point3d(origin.X + (s - 1) * colGap, origin.Y - i * rowGap, 0.0);
                     string bname = "NVK-MH-CS-" + (it.Handle ?? i.ToString()) + "-S" + s.ToString();
                     int stage = s;
+                    int wellNo = i + 1;
                     var fill = NvkUiState.WellFillFor(it.Handle);
                     ObjectId btrId = RecreateBlock(tr, bt, bname, btr =>
                     {
-                        DrawWellStage(btr, tr, it, fill, stage, cut, scale, m, hw, th);
+                        DrawWellStage(btr, tr, it, fill, stage, wellNo, cut, scale, m, hw, th);
                     });
                     var br = new BlockReference(ins, btrId);
                     br.Layer = LayerIns;
@@ -224,10 +225,10 @@ namespace Nvk.Cad
         }
 
         static void DrawWellStage(BlockTableRecord btr, Transaction tr, WellCsDraw it,
-            WellFill fill, int stage, bool cut, double scale, double m, double hw, double th)
+            WellFill fill, int stage, int wellNo, bool cut, double scale, double m, double hw, double th)
         {
             var kind = WellCutStage.KindOf(stage);
-            string title = WellCutStage.Title(stage, cut);
+            string title = WellCutStage.Title(wellNo, cut);
             double sandH = it.SandHalf > 1e-6 ? it.SandHalf : 0.0;
             DrawLevel(btr, tr, it.Geom, kind, scale, m, m, stage - 1, 0, 0, hw, false,
                 title, !cut, false, sandH, false);
