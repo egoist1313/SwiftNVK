@@ -1164,6 +1164,27 @@ namespace Nvk.Core.Tests
         }
 
         [Fact]
+        public void OpenFenceCutsThePitFloor()
+        {
+            var cfg = Cfg();
+            cfg.SlopeM = 1.0;
+            cfg.Fence = new List<WellPt> { new WellPt(100.4, 190.0, 0), new WellPt(100.4, 210.0, 0) };
+            cfg.FenceClosed = false;
+            var s = WellPitGeom.Build(Well(), cfg, (x, y) => 105.0);
+            Assert.True(s.Outer != null && s.Outer.Count >= 3);
+            double maxX = -1e9;
+            for (int i = 0; i < s.Outer.Count; i++)
+            {
+                Assert.True(s.Outer[i].X <= 100.42, "floor crossed the fence");
+                if (s.Outer[i].X > maxX) maxX = s.Outer[i].X;
+            }
+            Assert.True(maxX > 100.2);
+            Assert.True(s.Berm != null);
+            for (int i = 0; i < s.Berm.Count; i++)
+                Assert.True(s.Berm[i].X <= 100.5, "berm crossed the fence");
+        }
+
+        [Fact]
         public void OpenFenceStopsBermAndSlope()
         {
             var cfg = Cfg();

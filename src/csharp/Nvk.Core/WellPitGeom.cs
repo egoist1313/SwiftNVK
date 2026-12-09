@@ -457,11 +457,7 @@ namespace Nvk.Core
             if (double.IsNaN(zMid) || zMid < 1.0) zMid = w.Rim;
 
             var bot = Rect(w.X, w.Y, zBot, ax, ay, px, py, along, across);
-            if (FenceIsClosed)
-            {
-                var clipped = ClipPolyToClosed(bot, FencePts);
-                if (clipped != null && clipped.Count >= 3) bot = clipped;
-            }
+            bot = ApplyFence(bot, w.X, w.Y);
             var berm = new List<WellPt>();
             var faces = new List<WellPt[]>();
             var rays = new List<WellPt[]>();
@@ -1109,6 +1105,151 @@ namespace Nvk.Core
             var hull = OuterHull(pts, 0.05);
             if (hull != null && hull.Count >= 3 && SignedArea(hull) > 0.0) hull.Reverse();
             return hull;
+        }
+
+        /// <summary>
+        /// Подошва не выходит за линию ограничения.
+        /// Замкнутый контур режется как окно. Открытая линия режет котлован,
+        /// если пересекает его, и оставляет сторону, где стоит колодец.
+        /// </summary>
+        static List<WellPt> ApplyFence(List<WellPt> poly, double keepX, double keepY)
+        {
+            if (poly == null || poly.Count < 3 || FencePts == null || FencePts.Count < 2)
+                return poly;
+            List<WellPt> clipped = FenceIsClosed
+                ? ClipPolyToClosed(poly, FencePts)
+                : ClipPolyToBarrier(poly, FencePts, keepX, keepY);
+            if (clipped == null || clipped.Count < 3) return poly;
+            PullInside(clipped, keepX, keepY);
+            return clipped;
+        }
+
+        /// <summary>
+        /// Точки на самой линии сдвигаются к колодцу, чтобы откос стартовал внутри
+        /// и остановился на линии, а не перешагнул её.
+        /// </summary>
+        static void PullInside(List<WellPt> poly, double keepX, double keepY)
+        {
+            if (poly == null || FencePts == null) return;
+            const double pull = 0.03;
+            for (int i = 0; i < poly.Count; i++)
+            {
+                var p = poly[i];
+                if (!NearFence(p.X, p.Y, 0.015)) continue;
+                double dx = keepX - p.X;
+                double dy = keepY - p.Y;
+                double len = Math.Sqrt(dx * dx + dy * dy);
+                if (len < 0.05) continue;
+                poly[i] = new WellPt(p.X + dx / len * pull, p.Y + dy / len * pull, p.Z);
+            }
+        }
+
+        static bool NearFence(double x, double y, double tol)
+        {
+            if (FencePts == null || FencePts.Count < 2) return false;
+            int n = FencePts.Count;
+            bool closed = FenceIsClosed;
+            if (!closed && n >= 3)
+            {
+                double dx0 = FencePts[0].X - FencePts[n - 1].X;
+                double dy0 = FencePts[0].Y - FencePts[n - 1].Y;
+                if (dx0 * dx0 + dy0 * dy0 < 4e-4) closed = true;
+            }
+            int nSeg = closed ? n : n - 1;
+            double tol2 = tol * tol;
+            for (int i = 0; i < nSeg; i++)
+            {
+                var a = FencePts[i];
+                var b = FencePts[(i + 1) % n];
+                double abx = b.X - a.X, aby = b.Y - a.Y;
+                double ab2 = abx * abx + aby * aby;
+                if (ab2 < 1e-12) continue;
+                double u = ((x - a.X) * abx + (y - a.Y) * aby) / ab2;
+                if (u < 0.0) u = 0.0;
+                if (u > 1.0) u = 1.0;
+                double dx = x - (a.X + u * abx);
+                double dy = y - (a.Y + u * aby);
+                if (dx * dx + dy * dy <= tol2) return true;
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// Режет многоугольник каждой стороной открытой линии, которая его пересекает.
+        /// Сторона колодца сохраняется.
+        /// </summary>
+        public static List<WellPt> ClipPolyToBarrier(IList<WellPt> subj, IList<WellPt> fence,
+            double keepX, double keepY)
+        {
+            if (subj == null || subj.Count < 3 || fence == null || fence.Count < 2)
+                return subj == null ? new List<WellPt>() : new List<WellPt>(subj);
+            var cur = new List<WellPt>(subj);
+            int nSeg = fence.Count - 1;
+            var a0 = fence[0];
+            var aN = fence[fence.Count - 1];
+            double cdx = a0.X - aN.X, cdy = a0.Y - aN.Y;
+            if (nSeg > 1 && cdx * cdx + cdy * cdy < 4e-4) nSeg--;
+            for (int e = 0; e < nSeg; e++)
+            {
+                var a = fence[e];
+                var b = fence[e + 1];
+                double abx = b.X - a.X, aby = b.Y - a.Y;
+                double ab2 = abx * abx + aby * aby;
+                if (ab2 < 1e-12) continue;
+                if (!SegmentHitsPoly(cur, a, b)) continue;
+                double tol = Math.Sqrt(ab2) * 1e-9;
+                double keep = abx * (keepY - a.Y) - aby * (keepX - a.X);
+                if (Math.Abs(keep) <= tol) continue;
+                bool keepPos = keep > 0.0;
+                var next = new List<WellPt>();
+                var s = cur[cur.Count - 1];
+                for (int i = 0; i < cur.Count; i++)
+                {
+                    var p = cur[i];
+                    double sp = abx * (s.Y - a.Y) - aby * (s.X - a.X);
+                    double pp = abx * (p.Y - a.Y) - aby * (p.X - a.X);
+                    bool sIn = keepPos ? sp >= -tol : sp <= tol;
+                    bool pIn = keepPos ? pp >= -tol : pp <= tol;
+                    if (pIn)
+                    {
+                        if (!sIn) next.Add(LineCut(s, p, a, b));
+                        next.Add(p);
+                    }
+                    else if (sIn)
+                        next.Add(LineCut(s, p, a, b));
+                    s = p;
+                }
+                if (next.Count >= 3) cur = next;
+            }
+            return cur.Count >= 3 ? cur : new List<WellPt>(subj);
+        }
+
+        static bool SegmentHitsPoly(IList<WellPt> poly, WellPt a, WellPt b)
+        {
+            if (poly == null || poly.Count < 2) return false;
+            int n = poly.Count;
+            for (int i = 0; i < n; i++)
+            {
+                var p = poly[i];
+                var q = poly[(i + 1) % n];
+                double t, u;
+                if (SegSeg(p.X, p.Y, q.X, q.Y, a.X, a.Y, b.X, b.Y, out t, out u))
+                    return true;
+            }
+            return false;
+        }
+
+        static WellPt LineCut(WellPt s, WellPt p, WellPt a, WellPt b)
+        {
+            double rx = p.X - s.X, ry = p.Y - s.Y;
+            double sx = b.X - a.X, sy = b.Y - a.Y;
+            double den = rx * sy - ry * sx;
+            double t = 0.0;
+            if (Math.Abs(den) > 1e-14)
+                t = ((a.X - s.X) * sy - (a.Y - s.Y) * sx) / den;
+            if (t < 0.0) t = 0.0;
+            if (t > 1.0) t = 1.0;
+            return new WellPt(s.X + t * rx, s.Y + t * ry, s.Z + t * (p.Z - s.Z));
         }
 
         public static List<WellPt> ClipPolyToClosed(IList<WellPt> subj, IList<WellPt> clip)
@@ -2685,11 +2826,18 @@ namespace Nvk.Core
                 var hull = ConnectByExtremePoints(outers);
                 if (hull != null && hull.Count >= 3)
                 {
-                    if (FenceIsClosed)
+                    double kx = 0.0, ky = 0.0;
+                    for (int i = 0; i < sites.Count; i++)
                     {
-                        var clipped = ClipPolyToClosed(hull, FencePts);
-                        if (clipped != null && clipped.Count >= 3) hull = clipped;
+                        kx += sites[i].X;
+                        ky += sites[i].Y;
                     }
+                    if (sites.Count > 0)
+                    {
+                        kx /= sites.Count;
+                        ky /= sites.Count;
+                    }
+                    hull = ApplyFence(hull, kx, ky);
                     bottoms.Add(StampZWithSteps(hull, sites, steps, stepFaces));
                 }
                 else

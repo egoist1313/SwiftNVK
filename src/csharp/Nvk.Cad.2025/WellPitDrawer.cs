@@ -104,6 +104,11 @@ namespace Nvk.Cad
             var ed = doc.Editor;
             var cfg = CfgFromUi();
             LoadFence(doc.Database, cfg);
+            if (!string.IsNullOrEmpty(NvkUiState.WellFenceHandle) && (cfg.Fence == null || cfg.Fence.Count < 2))
+                ed.WriteMessage("\n[НВК] линия ограничения в этом чертеже не найдена.");
+            else if (cfg.Fence != null && cfg.Fence.Count >= 2)
+                ed.WriteMessage("\n[НВК] котлован режется линией ограничения, вершин "
+                    + cfg.Fence.Count.ToString() + (cfg.FenceClosed ? ", замкнута." : "."));
             var csItems = new List<WellCsDraw>();
             int nOk = 0, nSkip = 0, nKept = 0;
             string albumNet = "";
@@ -785,54 +790,92 @@ namespace Nvk.Cad
             {
                 var ent = tr.GetObject(id, OpenMode.ForRead) as Entity;
                 if (ent == null) continue;
-                if (!string.Equals(ent.Layer, LayerPit, StringComparison.OrdinalIgnoreCase)) continue;
+                bool pit = string.Equals(ent.Layer, LayerPit, StringComparison.OrdinalIgnoreCase);
+                bool sand = string.Equals(ent.Layer, LayerSand, StringComparison.OrdinalIgnoreCase);
+                if (!pit && !sand) continue;
                 string raw = NvkTag.Get1000(ent, "MH=");
                 if (string.IsNullOrEmpty(raw)) continue;
-                var xs = new List<double>();
-                var ys = new List<double>();
-                var pl2 = ent as Polyline;
-                int nVert = 0;
-                if (pl2 != null && pl2.NumberOfVertices >= 4)
-                {
-                    nVert = pl2.NumberOfVertices;
-                    int n = nVert == 4 ? 4 : 0;
-                    for (int i = 0; i < n; i++)
-                    {
-                        var p = pl2.GetPoint2dAt(i);
-                        xs.Add(p.X);
-                        ys.Add(p.Y);
-                    }
-                }
-                else
-                {
-                    var pl3 = ent as Polyline3d;
-                    if (pl3 == null) continue;
-                    foreach (ObjectId vid in pl3)
-                    {
-                        var v = tr.GetObject(vid, OpenMode.ForRead) as PolylineVertex3d;
-                        if (v == null) continue;
-                        xs.Add(v.Position.X);
-                        ys.Add(v.Position.Y);
-                    }
-                    nVert = xs.Count;
-                    if (nVert != 4) xs.Clear();
-                }
-                double[] rot = null;
-                if (xs.Count == 4)
-                {
-                    double ax, ay;
-                    WellPitGeom.AxisFromRect(xs, ys, out ax, out ay);
-                    rot = new[] { ax, ay };
-                }
+                double[] rot = AxisOfTag(NvkTag.Get1000(ent, "AX="));
+                if (rot == null) rot = AxisOfQuad(ent, tr);
                 var parts = raw.Split(',');
                 for (int i = 0; i < parts.Length; i++)
                 {
                     string h = parts[i].Trim();
                     if (h.Length == 0) continue;
-                    if (!map.ContainsKey(h) || rot != null) map[h] = rot;
+                    double[] old;
+                    bool has = map.TryGetValue(h, out old);
+                    if (!has || old == null || (pit && rot != null))
+                        map[h] = rot;
                 }
             }
             return map;
+        }
+
+        static double[] AxisOfTag(string text)
+        {
+            if (string.IsNullOrWhiteSpace(text)) return null;
+            var parts = text.Split(',');
+            if (parts.Length < 2) return null;
+            double ax, ay;
+            if (!double.TryParse(parts[0].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out ax))
+                return null;
+            if (!double.TryParse(parts[1].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out ay))
+                return null;
+            double len = Math.Sqrt(ax * ax + ay * ay);
+            if (len < 1e-9) return null;
+            return new[] { ax / len, ay / len };
+        }
+
+        static double[] AxisOfQuad(Entity ent, Transaction tr)
+        {
+            var xs = new List<double>();
+            var ys = new List<double>();
+            var pl2 = ent as Polyline;
+            if (pl2 != null && pl2.NumberOfVertices == 4)
+            {
+                for (int i = 0; i < 4; i++)
+                {
+                    var p = pl2.GetPoint2dAt(i);
+                    xs.Add(p.X);
+                    ys.Add(p.Y);
+                }
+            }
+            else
+            {
+                var pl3 = ent as Polyline3d;
+                if (pl3 == null) return null;
+                foreach (ObjectId vid in pl3)
+                {
+                    var v = tr.GetObject(vid, OpenMode.ForRead) as PolylineVertex3d;
+                    if (v == null) continue;
+                    xs.Add(v.Position.X);
+                    ys.Add(v.Position.Y);
+                }
+                if (xs.Count != 4) return null;
+            }
+            double ax, ay;
+            WellPitGeom.AxisFromRect(xs, ys, out ax, out ay);
+            return new[] { ax, ay };
+        }
+
+        static string FloorTag(List<WellItem> grp, IList<WellPt> poly)
+        {
+            string mh = HandlesInPoly(grp, poly);
+            if (!string.IsNullOrEmpty(mh)) return mh;
+            return HandlesOf(grp);
+        }
+
+        static string AxisTag(double ax, double ay)
+        {
+            double len = Math.Sqrt(ax * ax + ay * ay);
+            if (len < 1e-9)
+            {
+                ax = 1.0;
+                ay = 0.0;
+                len = 1.0;
+            }
+            return (ax / len).ToString("0.######", CultureInfo.InvariantCulture)
+                + "," + (ay / len).ToString("0.######", CultureInfo.InvariantCulture);
         }
 
         static List<ObjectId> StructuresFromKept(Database db, Transaction tr, Dictionary<string, double[]> kept)
@@ -904,17 +947,18 @@ namespace Nvk.Cad
                     AddPline3(ms, tr, new List<WellPt>(s.SlopeTicks[i]), false, LayerSlope, 4, null);
             }
             bool drewFloor = false;
+            string axis = AxisTag(s.Ax, s.Ay);
             if (s.Bottoms != null)
             {
                 for (int i = 0; i < s.Bottoms.Count; i++)
                 {
                     if (s.Bottoms[i] == null || s.Bottoms[i].Count < 3) continue;
-                    AddPline3(ms, tr, s.Bottoms[i], true, LayerPit, 7, null);
+                    AddPline3(ms, tr, s.Bottoms[i], true, LayerPit, 7, FloorTag(grp, s.Bottoms[i]), axis);
                     drewFloor = true;
                 }
             }
             if (!drewFloor && s.Outer != null && s.Outer.Count >= 3)
-                AddPline3(ms, tr, s.Outer, true, LayerPit, 7, null);
+                AddPline3(ms, tr, s.Outer, true, LayerPit, 7, FloorTag(grp, s.Outer), axis);
             if (s.Steps != null)
             {
                 for (int i = 0; i < s.Steps.Count; i++)
@@ -1018,7 +1062,14 @@ namespace Nvk.Cad
             if (w == null) return;
             var pts = WellPitGeom.SandRect(w, cfg);
             if (pts == null || pts.Count < 4) return;
-            AddPline3(ms, tr, pts, true, LayerSand, 5, w.Handle);
+            if (cfg != null && cfg.Fence != null && cfg.Fence.Count >= 2)
+            {
+                var cut = cfg.FenceClosed
+                    ? WellPitGeom.ClipPolyToClosed(pts, cfg.Fence)
+                    : WellPitGeom.ClipPolyToBarrier(pts, cfg.Fence, w.X, w.Y);
+                if (cut != null && cut.Count >= 3) pts = cut;
+            }
+            AddPline3(ms, tr, pts, true, LayerSand, 5, w.Handle, AxisTag(w.AxisX, w.AxisY));
         }
 
         static string HandlesInPoly(List<WellItem> grp, IList<WellPt> poly)
@@ -1523,7 +1574,7 @@ namespace Nvk.Cad
         }
 
         static void AddPline3(BlockTableRecord ms, Transaction tr, List<WellPt> pts,
-            bool closed, string layer, short color, string mh)
+            bool closed, string layer, short color, string mh, string axis = null)
         {
             if (pts == null || pts.Count < 2) return;
             var pl = new Polyline3d();
@@ -1542,6 +1593,8 @@ namespace Nvk.Cad
             NvkTag.Stamp(tr, pl);
             if (!string.IsNullOrEmpty(mh))
                 NvkTag.Put1000(tr, pl, "MH=", mh);
+            if (!string.IsNullOrEmpty(axis))
+                NvkTag.Put1000(tr, pl, "AX=", axis);
         }
 
         static void AddFace(BlockTableRecord ms, Transaction tr, WellPt[] q, string layer, short color)
