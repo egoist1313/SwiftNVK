@@ -144,14 +144,12 @@ namespace Nvk.Core
         }
 
         /// <summary>
-        /// Ручка «Ширина» стоит на левом конце. Сдвиг точки вставки вдоль разреза,
-        /// чтобы середина концов осталась на центре. Ноль, когда длина равна 28 мм блока.
+        /// Ширина разреза — абсолютная длина по бровке и сидит по центру вставки.
+        /// Масштаб блока меняет стрелки и текст, на ширину и на центр не влияет.
         /// </summary>
         public static double SectionInsertShift(double cutLen, double paperScale)
         {
-            if (cutLen < 0.05) cutLen = 0.05;
-            if (paperScale < 1e-9) paperScale = 0.2;
-            return SectionTipMm * paperScale - cutLen * 0.5;
+            return 0.0;
         }
 
         public static double SectionArrowModel(double paperScale)
