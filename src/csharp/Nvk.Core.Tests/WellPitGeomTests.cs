@@ -408,6 +408,114 @@ namespace Nvk.Core.Tests
         }
 
         [Fact]
+        public void BowtieSplitsIntoTwoSimpleRings()
+        {
+            var bow = new List<WellPt>
+            {
+                new WellPt(0, 0, 0),
+                new WellPt(2, 2, 0),
+                new WellPt(0, 2, 0),
+                new WellPt(2, 0, 0)
+            };
+            Assert.True(WellPitGeom.RingCrosses(bow));
+            var parts = WellPitGeom.SimpleRings(bow);
+            Assert.True(parts.Count >= 2);
+            for (int i = 0; i < parts.Count; i++)
+                Assert.False(WellPitGeom.RingCrosses(parts[i]));
+        }
+
+        [Fact]
+        public void BowtieKeepsBothLobes()
+        {
+            var bow = new List<WellPt>
+            {
+                new WellPt(0, 0, 0),
+                new WellPt(2, 2, 0),
+                new WellPt(0, 2, 0),
+                new WellPt(2, 0, 0)
+            };
+            var parts = WellPitGeom.UntieBerm(bow);
+            Assert.True(parts.Count >= 2);
+            for (int i = 0; i < parts.Count; i++)
+                Assert.False(WellPitGeom.RingCrosses(parts[i]));
+        }
+
+        [Fact]
+        public void Dk46BermDropsSelfCrossingKnots()
+        {
+            var ring = Dk46Berm();
+            Assert.True(WellPitGeom.RingCrosses(ring));
+            var parts = WellPitGeom.UntieBerm(ring);
+            Assert.Single(parts);
+            Assert.False(WellPitGeom.RingCrosses(parts[0]));
+            Assert.True(parts[0].Count >= 24 && parts[0].Count < ring.Count);
+            double minX = 1e9, maxX = -1e9, minY = 1e9, maxY = -1e9, a = 0;
+            var p = parts[0];
+            for (int i = 0; i < p.Count; i++)
+            {
+                if (p[i].X < minX) minX = p[i].X;
+                if (p[i].X > maxX) maxX = p[i].X;
+                if (p[i].Y < minY) minY = p[i].Y;
+                if (p[i].Y > maxY) maxY = p[i].Y;
+                var q = p[(i + 1) % p.Count];
+                a += p[i].X * q.Y - q.X * p[i].Y;
+            }
+            Assert.True(maxX - minX > 3.0);
+            Assert.True(maxY - minY > 4.0);
+            Assert.True(Math.Abs(a) * 0.5 > 10.0);
+        }
+
+        static List<WellPt> Dk46Berm()
+        {
+            double[,] v =
+            {
+                { 2338967.7970, 477269.1921, 202.489 },
+                { 2338967.4427, 477269.3615, 202.498 },
+                { 2338967.4427, 477269.3615, 202.498 },
+                { 2338967.4021, 477269.4637, 202.500 },
+                { 2338966.8095, 477270.9529, 202.534 },
+                { 2338966.7744, 477271.2538, 202.539 },
+                { 2338966.8952, 477271.5321, 202.541 },
+                { 2338967.1394, 477271.7122, 202.540 },
+                { 2338969.0024, 477272.4398, 202.519 },
+                { 2338969.3015, 477272.4727, 202.514 },
+                { 2338969.5763, 477272.3516, 202.508 },
+                { 2338969.7533, 477272.1098, 202.501 },
+                { 2338969.7652, 477272.0789, 202.500 },
+                { 2338970.3795, 477270.4964, 202.464 },
+                { 2338970.3795, 477270.4964, 202.464 },
+                { 2338970.2299, 477270.1482, 202.461 },
+                { 2338970.0578, 477269.7543, 202.458 },
+                { 2338969.9100, 477269.6959, 202.460 },
+                { 2338970.0833, 477270.0876, 202.463 },
+                { 2338970.3041, 477269.5033, 202.450 },
+                { 2338970.3721, 477269.4501, 202.672 },
+                { 2338970.4414, 477269.3959, 202.899 },
+                { 2338970.6666, 477268.9179, 203.097 },
+                { 2338970.7065, 477268.6931, 203.181 },
+                { 2338970.6232, 477268.4721, 203.254 },
+                { 2338970.4312, 477268.3262, 203.282 },
+                { 2338969.3683, 477267.9189, 203.285 },
+                { 2338968.8440, 477267.7172, 203.290 },
+                { 2338968.6028, 477267.6966, 203.267 },
+                { 2338968.3911, 477267.8049, 203.202 },
+                { 2338968.2694, 477268.0005, 203.117 },
+                { 2338968.1230, 477268.4905, 202.925 },
+                { 2338968.1306, 477268.5337, 202.812 },
+                { 2338968.1534, 477268.6634, 202.474 },
+                { 2338967.9275, 477269.2463, 202.487 },
+                { 2338968.3290, 477269.0707, 202.478 },
+                { 2338968.1979, 477269.0189, 202.479 },
+                { 2338968.0395, 477269.0005, 202.482 },
+                { 2338967.8928, 477269.0637, 202.485 }
+            };
+            var ring = new List<WellPt>(v.GetLength(0));
+            for (int i = 0; i < v.GetLength(0); i++)
+                ring.Add(new WellPt(v[i, 0], v[i, 1], v[i, 2]));
+            return ring;
+        }
+
+        [Fact]
         public void BowtieRingCrossesSquareDoesNot()
         {
             var bow = new List<WellPt>

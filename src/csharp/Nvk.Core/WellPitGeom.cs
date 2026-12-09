@@ -499,6 +499,8 @@ namespace Nvk.Core
             var faces = new List<WellPt[]>();
             var rays = new List<WellPt[]>();
             GradeSquare(bot, c.SlopeM, zBot, zMid, tinZ, tris, berm, faces, rays, bot, c.CornerFan);
+            var bermLoops = new List<List<WellPt>>();
+            SanitizeBerm(ref berm, bermLoops);
             double maxOff = 0.0;
             for (int i = 0; i < berm.Count; i++)
             {
@@ -519,6 +521,7 @@ namespace Nvk.Core
                 Px = px,
                 Py = py,
                 Outer = bot,
+                Berms = bermLoops.Count > 0 ? bermLoops : null,
                 Berm = berm,
                 Faces = faces,
                 SlopeRays = rays,
@@ -2808,6 +2811,211 @@ namespace Nvk.Core
             return false;
         }
 
+        /// <summary>
+        /// Самопересечение режется на простые кольца. Исходный порядок вершин
+        /// сохраняется на каждом куске, точка пересечения становится общей вершиной.
+        /// </summary>
+        public static List<List<WellPt>> SimpleRings(IList<WellPt> ring)
+        {
+            var result = new List<List<WellPt>>();
+            var open = DropSpurs(OpenRing(ring));
+            if (open == null || open.Count < 3) return result;
+            var stack = new Stack<List<WellPt>>();
+            stack.Push(open);
+            int guard = 0;
+            while (stack.Count > 0 && guard++ < 48)
+            {
+                var cur = stack.Pop();
+                int i, j;
+                double t, u;
+                if (!FirstCross(cur, out i, out j, out t, out u))
+                {
+                    if (cur.Count >= 3 && Math.Abs(SignedArea(cur)) > 1e-4)
+                        result.Add(cur);
+                    continue;
+                }
+                int n = cur.Count;
+                var h = new WellPt(
+                    cur[i].X + t * (cur[(i + 1) % n].X - cur[i].X),
+                    cur[i].Y + t * (cur[(i + 1) % n].Y - cur[i].Y),
+                    cur[i].Z + t * (cur[(i + 1) % n].Z - cur[i].Z));
+                var left = new List<WellPt>();
+                left.Add(h);
+                for (int k = i + 1; k <= j; k++)
+                    left.Add(cur[k % n]);
+                var right = new List<WellPt>();
+                right.Add(h);
+                for (int k = j + 1; k <= i + n; k++)
+                    right.Add(cur[k % n]);
+                left = DropSpurs(left);
+                right = DropSpurs(right);
+                bool progressed = left.Count < n || right.Count < n;
+                if (!progressed || (left.Count < 3 && right.Count < 3))
+                {
+                    result.Add(cur);
+                    continue;
+                }
+                if (left.Count >= 3 && left.Count < n) stack.Push(left);
+                if (right.Count >= 3 && right.Count < n) stack.Push(right);
+            }
+            return result;
+        }
+
+        static List<WellPt> OpenRing(IList<WellPt> ring)
+        {
+            if (ring == null) return null;
+            int n = ring.Count;
+            if (n >= 2)
+            {
+                double dx = ring[0].X - ring[n - 1].X;
+                double dy = ring[0].Y - ring[n - 1].Y;
+                if (dx * dx + dy * dy < 1e-12) n--;
+            }
+            if (n < 3) return null;
+            var d = new List<WellPt>(n);
+            for (int i = 0; i < n; i++)
+                d.Add(new WellPt(ring[i].X, ring[i].Y, ring[i].Z));
+            return d;
+        }
+
+        static List<WellPt> DropSpurs(List<WellPt> ring)
+        {
+            if (ring == null || ring.Count < 2) return ring;
+            var d = new List<WellPt>(ring.Count);
+            for (int i = 0; i < ring.Count; i++)
+            {
+                if (d.Count == 0)
+                {
+                    d.Add(ring[i]);
+                    continue;
+                }
+                var p = d[d.Count - 1];
+                double dx = ring[i].X - p.X, dy = ring[i].Y - p.Y;
+                if (dx * dx + dy * dy < 1e-8) continue;
+                d.Add(ring[i]);
+            }
+            if (d.Count >= 2)
+            {
+                var a = d[0];
+                var b = d[d.Count - 1];
+                double dx = a.X - b.X, dy = a.Y - b.Y;
+                if (dx * dx + dy * dy < 1e-8) d.RemoveAt(d.Count - 1);
+            }
+            return d;
+        }
+
+        static bool FirstCross(IList<WellPt> ring, out int i, out int j, out double t, out double u)
+        {
+            i = j = 0;
+            t = u = 0.0;
+            if (ring == null) return false;
+            int n = ring.Count;
+            if (n < 4) return false;
+            for (int a = 0; a < n; a++)
+            {
+                int a2 = (a + 1) % n;
+                for (int b = a + 2; b < n; b++)
+                {
+                    int b2 = (b + 1) % n;
+                    if (b2 == a) continue;
+                    double tt, uu;
+                    if (!SegSeg(ring[a].X, ring[a].Y, ring[a2].X, ring[a2].Y,
+                        ring[b].X, ring[b].Y, ring[b2].X, ring[b2].Y, out tt, out uu))
+                        continue;
+                    if (tt > 1e-6 && tt < 1.0 - 1e-6 && uu > 1e-6 && uu < 1.0 - 1e-6)
+                    {
+                        i = a;
+                        j = b;
+                        t = tt;
+                        u = uu;
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// Самопересечение режется. Мелкая петля узла (несколько вершин)
+        /// выбрасывается, крупная доля бровки остаётся.
+        /// </summary>
+        public static List<List<WellPt>> UntieBerm(IList<WellPt> ring)
+        {
+            var split = SimpleRings(ring);
+            return DropKnots(split);
+        }
+
+        static List<List<WellPt>> DropKnots(List<List<WellPt>> parts)
+        {
+            var keep = new List<List<WellPt>>();
+            if (parts == null || parts.Count == 0) return keep;
+            double maxA = 0.0;
+            var area = new double[parts.Count];
+            for (int i = 0; i < parts.Count; i++)
+            {
+                area[i] = parts[i] == null ? 0.0 : Math.Abs(SignedArea(parts[i]));
+                if (area[i] > maxA) maxA = area[i];
+            }
+            for (int i = 0; i < parts.Count; i++)
+            {
+                if (parts[i] == null || parts[i].Count < 3) continue;
+                int n = parts[i].Count;
+                bool knot = n <= 8 && area[i] < 1.0 && area[i] < maxA * 0.15;
+                if (!knot) keep.Add(parts[i]);
+            }
+            if (keep.Count > 0) return keep;
+            int best = 0;
+            for (int i = 1; i < parts.Count; i++)
+                if (area[i] > area[best]) best = i;
+            if (parts[best] != null && parts[best].Count >= 3) keep.Add(parts[best]);
+            return keep;
+        }
+
+        static void SanitizeBerm(ref List<WellPt> berm, List<List<WellPt>> berms)
+        {
+            var src = new List<List<WellPt>>();
+            if (berms != null && berms.Count > 0)
+            {
+                for (int i = 0; i < berms.Count; i++)
+                    if (berms[i] != null && berms[i].Count >= 3) src.Add(berms[i]);
+            }
+            else if (berm != null && berm.Count >= 3)
+                src.Add(berm);
+            bool any = false;
+            for (int i = 0; i < src.Count; i++)
+                if (RingCrosses(src[i])) { any = true; break; }
+            if (!any || berms == null) return;
+            var clean = new List<List<WellPt>>();
+            for (int i = 0; i < src.Count; i++)
+            {
+                if (!RingCrosses(src[i]))
+                {
+                    clean.Add(src[i]);
+                    continue;
+                }
+                var parts = UntieBerm(src[i]);
+                if (parts.Count == 0) clean.Add(src[i]);
+                else clean.AddRange(parts);
+            }
+            if (clean.Count == 0) return;
+            berms.Clear();
+            List<WellPt> big = null;
+            double best = 0.0;
+            for (int i = 0; i < clean.Count; i++)
+            {
+                if (RingCrosses(clean[i])) continue;
+                berms.Add(clean[i]);
+                double a = Math.Abs(SignedArea(clean[i]));
+                if (big == null || a > best)
+                {
+                    big = clean[i];
+                    best = a;
+                }
+            }
+            if (big != null) berm = big;
+            else if (berms.Count > 0) berm = berms[0];
+        }
+
         static bool LoopsCross(List<PolyLoop> loops)
         {
             if (loops == null) return false;
@@ -3017,8 +3225,17 @@ namespace Nvk.Core
                 if (shapes != null)
                 {
                     for (int i = 0; i < shapes.Count; i++)
-                        if (shapes[i] != null && shapes[i].Berm != null && shapes[i].Berm.Count >= 3)
+                    {
+                        if (shapes[i] == null) continue;
+                        if (shapes[i].Berms != null && shapes[i].Berms.Count > 0)
+                        {
+                            for (int k = 0; k < shapes[i].Berms.Count; k++)
+                                if (shapes[i].Berms[k] != null && shapes[i].Berms[k].Count >= 3)
+                                    bermSrc.Add(shapes[i].Berms[k]);
+                        }
+                        else if (shapes[i].Berm != null && shapes[i].Berm.Count >= 3)
                             bermSrc.Add(shapes[i].Berm);
+                    }
                 }
                 if (bermSrc.Count == 0)
                 {
@@ -3089,6 +3306,7 @@ namespace Nvk.Core
             for (int i = 0; i < stepFaces.Count; i++)
                 faces.Add(stepFaces[i]);
 
+            SanitizeBerm(ref berm, berms);
             List<WellPt> outer = bottoms.Count > 0 ? bottoms[0] : outers[0];
             double maxOff = 0.0;
             for (int i = 0; i < berm.Count; i++)
