@@ -141,7 +141,7 @@ namespace Nvk.Cad
                 SyncFromDoc(doc, false);
             if (_ps == null)
             {
-                _ps = new PaletteSet("Поперечник НВК", "NVKPANEL", Id);
+                _ps = new PaletteSet("Поперечник НВК " + NvkSession.Version, "NVKPANEL", Id);
                 _ps.Style = PaletteSetStyles.ShowAutoHideButton
                     | PaletteSetStyles.ShowCloseButton
                     | PaletteSetStyles.Snappable;
@@ -154,7 +154,7 @@ namespace Nvk.Cad
                 try
                 {
                     _panel = new NvkPanel();
-                    _ps.Add("НВК", _panel);
+                    _ps.Add("НВК " + NvkSession.Version, _panel);
                 }
                 catch (System.Exception ex)
                 {
