@@ -1905,16 +1905,12 @@ namespace Nvk.Cad
                 dim.Rotation = d.Rotation;
                 ms.AppendEntity(dim);
                 tr.AddNewlyCreatedDBObject(dim, true);
+                int planN = (int)Math.Round(NvkUiState.WellVpPlan);
+                if (planN < 1) planN = 200;
+                NvkAnno.EnsureOne(ms.Database, planN);
                 NvkAnno.ApplyDim(dim, tr);
-                double sc = PlanText() / WellPlanNote.TextMm;
-                if (sc < 1e-4) sc = 0.2;
-                try { dim.Dimtxt = WellPlanNote.TextMm; } catch (Exc) { }
-                try { dim.Dimasz = WellPlanNote.TextMm; } catch (Exc) { }
-                try { dim.Dimexe = 1.25; } catch (Exc) { }
-                try { dim.Dimexo = 0.625; } catch (Exc) { }
-                try { dim.Dimgap = 0.625; } catch (Exc) { }
-                try { dim.Dimscale = sc; } catch (Exc) { }
-                try { dim.Annotative = AnnotativeStates.False; } catch (Exc) { }
+                try { dim.Annotative = AnnotativeStates.True; } catch (Exc) { }
+                NvkAnno.EnsureVisible(dim);
                 dim.Color = Aci(7);
                 try { dim.Dimclrd = Aci(7); } catch (Exc) { }
                 try { dim.Dimclre = Aci(7); } catch (Exc) { }

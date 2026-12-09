@@ -876,6 +876,8 @@ namespace Nvk.Cad
             if (Near(den, NvkUiState.VpScaleCs)) return true;
             if (Near(den, NvkUiState.VpScaleEp)) return true;
             if (Near(den, NvkUiState.VpScalePlan)) return true;
+            if (Near(den, NvkUiState.WellVpPlan)) return true;
+            if (Near(den, NvkUiState.WellVpCs)) return true;
             return false;
         }
 
