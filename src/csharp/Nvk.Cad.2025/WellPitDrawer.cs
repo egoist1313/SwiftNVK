@@ -1180,10 +1180,13 @@ namespace Nvk.Cad
         {
             if (w == null || s == null) return;
             string name = string.IsNullOrWhiteSpace(w.Name) ? "колодец" : w.Name;
-            double lx = w.X + s.Px * (s.BermAcross + 0.4);
-            double ly = w.Y + s.Py * (s.BermAcross + 0.4);
-            NvkText.Make(ms, tr, LayerTxt, lx, ly, name, 0.35,
-                AttachmentPoint.BottomLeft, 0.0, 8.0, true);
+            double px = s.Px, py = s.Py;
+            if (px * px + py * py < 1e-8) { px = 0.0; py = 1.0; }
+            double reach = s.BermAcross > 0.2 ? s.BermAcross : 1.2;
+            double gap = Math.Max(0.8, PlanText() * 2.0);
+            double tx = w.X + px * (reach + gap);
+            double ty = w.Y + py * (reach + gap);
+            PlainLeader(NvkLeader.Make(ms, tr, LayerTxt, w.X, w.Y, tx, ty, name));
         }
 
         static List<List<WellItem>> ClusterItems(List<WellItem> items)
