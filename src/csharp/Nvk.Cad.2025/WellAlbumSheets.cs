@@ -66,18 +66,7 @@ namespace Nvk.Cad
         {
             if (doc == null) return "[НВК] альбом: нет документа";
             if (WellAlbumSession.Rows.Count == 0) return "[НВК] альбом: нет колодцев";
-            int salt = NvkUiState.WellFactSalt;
-            if (NvkSession.WellFactFresh || NvkSession.FreshRandom)
-            {
-                salt = Environment.TickCount;
-                if (salt == 0) salt = 1;
-                NvkSession.WellFactFresh = false;
-                NvkSession.FreshRandom = false;
-                NvkSession.FreshRandomKind = 0;
-                NvkUiState.WellFactSalt = salt;
-            }
-            if (salt == 0) salt = 1;
-            WellAlbumSession.Salt = salt;
+            EnsureFactSalt();
             var db = doc.Database;
             var lm = LayoutManager.Current;
             object[] quiet = null;
@@ -329,6 +318,24 @@ namespace Nvk.Cad
                 + (nSit > 0 ? "  ситуация 1:" + nSit.ToString() : "")
                 + "  разрезы 1:" + nCs.ToString());
             return true;
+        }
+
+        /// <summary>Одно зерно фактических размеров на построение плана и листов.</summary>
+        public static int EnsureFactSalt()
+        {
+            int salt = NvkUiState.WellFactSalt;
+            if (NvkSession.WellFactFresh || NvkSession.FreshRandom)
+            {
+                salt = Environment.TickCount;
+                if (salt == 0) salt = 1;
+                NvkSession.WellFactFresh = false;
+                NvkSession.FreshRandom = false;
+                NvkSession.FreshRandomKind = 0;
+                NvkUiState.WellFactSalt = salt;
+            }
+            if (salt == 0) salt = 1;
+            WellAlbumSession.Salt = salt;
+            return salt;
         }
 
         static int ScaleN(double v, int fallback)

@@ -24,6 +24,29 @@ namespace Nvk.Core
         public const double SitSquare = 3.0;
         public const double TextMm = 2.5;
 
+        /// <summary>
+        /// Слот «Д размеры» для стороны плана.
+        /// Справа тот же слот, что у фактической ширины подошвы.
+        /// </summary>
+        public static int SlotOf(string side)
+        {
+            if (side == "top") return 21;
+            if (side == "left") return 22;
+            if (side == "bottom") return 23;
+            if (side == "right") return 3;
+            return 20;
+        }
+
+        /// <summary>Длина на размере: проект плюс равномерный сдвиг в ±amp.</summary>
+        public static double FactLength(double measured, double amp, int seed, int slot)
+        {
+            if (measured < 0.05) return measured;
+            if (amp <= 1e-12) return measured;
+            double fact = WellAlbum.Fact(measured, amp, seed, slot);
+            if (fact < 0.01) return measured;
+            return fact;
+        }
+
         public static string SectionTitle(int wellNo, bool cut)
         {
             int n = wellNo < 1 ? 1 : wellNo;

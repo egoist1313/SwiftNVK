@@ -100,5 +100,17 @@ namespace Nvk.Core.Tests
                 new WellPt(x0, y1, 0)
             };
         }
+
+        [Fact]
+        public void FactLengthStaysInsideTheSizeTolerance()
+        {
+            Assert.Equal(6.0, WellPlanNote.FactLength(6.0, 0.0, 5, 21), 6);
+            double a = WellPlanNote.FactLength(6.0, 0.15, 5, 21);
+            double b = WellPlanNote.FactLength(6.0, 0.15, 5, 21);
+            Assert.Equal(a, b, 9);
+            Assert.InRange(a, 6.0 - 0.15, 6.0 + 0.15);
+            Assert.NotEqual(a, WellPlanNote.FactLength(6.0, 0.15, 5, 22));
+            Assert.Equal(3, WellPlanNote.SlotOf("right"));
+        }
     }
 }

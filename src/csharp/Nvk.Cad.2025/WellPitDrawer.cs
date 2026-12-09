@@ -239,6 +239,7 @@ namespace Nvk.Cad
                         ed.WriteMessage("\n" + axisMsg);
                         nOk++;
                     }
+                    WellAlbumSheets.EnsureFactSalt();
                     var groups = ClusterItems(items);
                     var batch = new PipeBatch();
                     var berms = new List<List<WellPt>>();
@@ -920,7 +921,7 @@ namespace Nvk.Cad
                     AddPline3(ms, tr, s.Steps[i], false, LayerPit, 7, null);
             }
             DrawSandBerm(ms, tr, grp, s);
-            DrawPitDims(ms, tr, s);
+            DrawPitDims(ms, tr, grp, s);
         }
 
         /// <summary>
@@ -1866,7 +1867,7 @@ namespace Nvk.Cad
             mt.Color = Aci(7);
         }
 
-        static void DrawPitDims(BlockTableRecord ms, Transaction tr, WellPitShape s)
+        static void DrawPitDims(BlockTableRecord ms, Transaction tr, List<WellItem> grp, WellPitShape s)
         {
             if (s == null) return;
             var berm = new List<WellPt>();
@@ -1886,11 +1887,16 @@ namespace Nvk.Cad
             if (floor.Count < 3 && s.Outer != null) floor.AddRange(s.Outer);
             double gap = Math.Max(0.4, PlanText() * 1.6);
             var dims = WellPlanNote.Sides(berm, floor, s.Ax, s.Ay, s.Px, s.Py, gap);
+            int seed = WellAlbum.SeedOf(HandlesOf(grp));
+            int salt = WellAlbumSession.Salt;
+            if (salt != 0) seed ^= salt;
+            double amp = NvkUiState.WellDSize;
+            if (amp < 0.0) amp = 0.0;
             for (int i = 0; i < dims.Count; i++)
-                AddSideDim(ms, tr, dims[i]);
+                AddSideDim(ms, tr, dims[i], seed, amp);
         }
 
-        static void AddSideDim(BlockTableRecord ms, Transaction tr, PitSideDim d)
+        static void AddSideDim(BlockTableRecord ms, Transaction tr, PitSideDim d, int seed, double amp)
         {
             if (d == null || d.Length < 0.05) return;
             try
@@ -1915,12 +1921,25 @@ namespace Nvk.Cad
                 try { dim.Dimclrd = Aci(7); } catch (Exc) { }
                 try { dim.Dimclre = Aci(7); } catch (Exc) { }
                 try { dim.Dimclrt = Aci(7); } catch (Exc) { }
+                ApplySizeTol(dim, d, seed, amp);
                 NvkTag.Stamp(tr, dim);
             }
             catch (Exc ex)
             {
                 NvkLog.Write("[НВК] размер котлована: " + ex.Message);
             }
+        }
+
+        /// <summary>Текст размера = проект ± «Д размеры». Выносные остаются на контуре.</summary>
+        static void ApplySizeTol(RotatedDimension dim, PitSideDim d, int seed, double amp)
+        {
+            if (dim == null || d == null || d.Length < 0.05 || amp <= 1e-12) return;
+            double shown = WellPlanNote.FactLength(d.Length, amp, seed, WellPlanNote.SlotOf(d.Side));
+            if (Math.Abs(shown - d.Length) < 1e-6) return;
+            double lfac = 1.0;
+            try { lfac = dim.Dimlfac; } catch (Exc) { }
+            if (Math.Abs(lfac) < 1e-12) lfac = 1.0;
+            try { dim.Dimlfac = lfac * (shown / d.Length); } catch (Exc) { }
         }
 
         static void Ensure(Database db, Transaction tr, string name, short color)
