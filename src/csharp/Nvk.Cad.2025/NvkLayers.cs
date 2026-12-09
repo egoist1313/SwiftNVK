@@ -42,7 +42,7 @@ namespace Nvk.Cad
             ("NVK-MH-BERM-С", 5, false, false),
             ("NVK-MH-РАЗМ",  7, false, false),
             ("NVK-MH-СЕЧ",   7, false, false),
-            ("NVK-MH-SLOPE", 4, false, false),
+            ("NVK-MH-SLOPE", 7, false, false),
             ("NVK-MH-PIPE-C", 1, false, false),
             ("NVK-MH-PIPE-R", 5, false, false),
             ("NVK-MH-CS",    6, false, false),

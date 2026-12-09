@@ -944,7 +944,7 @@ namespace Nvk.Cad
             if (s.SlopeTicks != null)
             {
                 for (int i = 0; i < s.SlopeTicks.Count; i++)
-                    AddPline3(ms, tr, new List<WellPt>(s.SlopeTicks[i]), false, LayerSlope, 4, null);
+                    AddPline3(ms, tr, new List<WellPt>(s.SlopeTicks[i]), false, LayerSlope, 7, null);
             }
             bool drewFloor = false;
             string axis = AxisTag(s.Ax, s.Ay);
@@ -1824,7 +1824,7 @@ namespace Nvk.Cad
             Ensure(db, tr, LayerBermBlue, 5, "Бровка на листе засыпки", true);
             Ensure(db, tr, LayerDim, 7, null, true);
             Ensure(db, tr, LayerSec, 7, null, true);
-            Ensure(db, tr, LayerSlope, 4);
+            Ensure(db, tr, LayerSlope, 7, null, true);
             Ensure(db, tr, LayerPipeC, 1);
             Ensure(db, tr, LayerPipeR, 5);
             Ensure(db, tr, LayerHatchTr, 8, null);
