@@ -156,7 +156,7 @@ namespace Nvk.Cad
                         };
                     }
                     var ms = Ms(doc.Database, tr);
-                    var items = new List<WellItem>();
+                    var pending = new List<PendingWell>();
                     foreach (var id in ids)
                     {
                         var st = tr.GetObject(id, OpenMode.ForRead) as CivilDb.Structure;
@@ -172,14 +172,20 @@ namespace Nvk.Cad
                             continue;
                         }
                         if (albumNet.Length == 0) albumNet = NetOf(st);
-                        string h = well.Handle ?? id.Handle.ToString();
-                        double[] rot;
-                        if (kept.TryGetValue(h, out rot) && rot != null && rot.Length >= 2)
+                        pending.Add(new PendingWell
                         {
-                            well.AxisX = rot[0];
-                            well.AxisY = rot[1];
-                            nKept++;
-                        }
+                            Well = well,
+                            Handle = well.Handle ?? id.Handle.ToString(),
+                            PipeX = well.AxisX,
+                            PipeY = well.AxisY
+                        });
+                    }
+                    ApplyKeptAxes(pending, kept, ref nKept);
+                    var items = new List<WellItem>();
+                    foreach (var p in pending)
+                    {
+                        var well = p.Well;
+                        string h = p.Handle;
                         Func<double, double, double> tin = (x, y) =>
                         {
                             if (surfId.IsNull) return well.Rim;
@@ -233,7 +239,9 @@ namespace Nvk.Cad
                         string axisMsg = "[НВК] колодец " + (well.Name ?? "?")
                             + "  ось " + az.ToString("0.0") + "°"
                             + "  труб " + well.PipeCount
-                            + (keepRot ? "  (с квадрата)" : "");
+                            + (p.Foreign
+                                ? "  ось трубы, квадрат был от соседнего"
+                                : (p.FromSquare ? "  (с квадрата)" : ""));
                         NvkLog.Write(axisMsg
                             + "  Øтр=" + well.PipeDiam.ToString("0.000")
                             + "  Øк=" + well.Diam.ToString("0.000")
@@ -865,6 +873,23 @@ namespace Nvk.Cad
             return HandlesOf(grp);
         }
 
+        static string AxisForFloor(List<WellItem> grp, IList<WellPt> poly, string groupAxis)
+        {
+            if (grp == null || poly == null || poly.Count < 3) return groupAxis;
+            WellItem hit = null;
+            int n = 0;
+            for (int i = 0; i < grp.Count; i++)
+            {
+                var w = grp[i] != null ? grp[i].W : null;
+                if (w == null) continue;
+                if (!WellPitGeom.PointInPoly(poly, w.X, w.Y)) continue;
+                hit = grp[i];
+                n++;
+            }
+            if (n != 1 || hit == null || hit.W == null) return groupAxis;
+            return AxisTag(hit.W.AxisX, hit.W.AxisY);
+        }
+
         static string AxisTag(double ax, double ay)
         {
             double len = Math.Sqrt(ax * ax + ay * ay);
@@ -907,6 +932,65 @@ namespace Nvk.Cad
             public Func<double, double, double> FillTin;
             public double ZHint;
             public string Handle;
+        }
+
+        sealed class PendingWell
+        {
+            public WellPitInput Well;
+            public string Handle;
+            public double PipeX, PipeY;
+            public bool FromSquare;
+            public bool Foreign;
+        }
+
+        /// <summary>
+        /// Квадрат одного колодца крутится как раньше. Ось общего котлована,
+        /// совпавшая со створом соседа, на колодец с другой трубой не ставится:
+        /// иначе ДК46 получает 201.5° от колодца 95 и бровка плетётся поперёк трубы.
+        /// </summary>
+        static void ApplyKeptAxes(List<PendingWell> pending, Dictionary<string, double[]> kept, ref int nKept)
+        {
+            if (pending == null || kept == null || kept.Count == 0) return;
+            int n = pending.Count;
+            var kx = new double[n];
+            var ky = new double[n];
+            var has = new bool[n];
+            for (int i = 0; i < n; i++)
+            {
+                double[] rot;
+                if (pending[i] == null || pending[i].Well == null) continue;
+                if (!kept.TryGetValue(pending[i].Handle ?? "", out rot) || rot == null || rot.Length < 2)
+                    continue;
+                kx[i] = rot[0];
+                ky[i] = rot[1];
+                has[i] = true;
+            }
+            for (int i = 0; i < n; i++)
+            {
+                if (!has[i]) continue;
+                var nkx = new List<double>();
+                var nky = new List<double>();
+                var npx = new List<double>();
+                var npy = new List<double>();
+                for (int j = 0; j < n; j++)
+                {
+                    if (j == i || !has[j]) continue;
+                    nkx.Add(kx[j]);
+                    nky.Add(ky[j]);
+                    npx.Add(pending[j].PipeX);
+                    npy.Add(pending[j].PipeY);
+                }
+                if (!WellPitGeom.AcceptKeptAxis(kx[i], ky[i], pending[i].PipeX, pending[i].PipeY,
+                    nkx, nky, npx, npy))
+                {
+                    pending[i].Foreign = true;
+                    continue;
+                }
+                pending[i].Well.AxisX = kx[i];
+                pending[i].Well.AxisY = ky[i];
+                pending[i].FromSquare = true;
+                nKept++;
+            }
         }
 
         static string HandlesOf(List<WellItem> grp)
@@ -953,12 +1037,14 @@ namespace Nvk.Cad
                 for (int i = 0; i < s.Bottoms.Count; i++)
                 {
                     if (s.Bottoms[i] == null || s.Bottoms[i].Count < 3) continue;
-                    AddPline3(ms, tr, s.Bottoms[i], true, LayerPit, 7, FloorTag(grp, s.Bottoms[i]), axis);
+                    AddPline3(ms, tr, s.Bottoms[i], true, LayerPit, 7, FloorTag(grp, s.Bottoms[i]),
+                        AxisForFloor(grp, s.Bottoms[i], axis));
                     drewFloor = true;
                 }
             }
             if (!drewFloor && s.Outer != null && s.Outer.Count >= 3)
-                AddPline3(ms, tr, s.Outer, true, LayerPit, 7, FloorTag(grp, s.Outer), axis);
+                AddPline3(ms, tr, s.Outer, true, LayerPit, 7, FloorTag(grp, s.Outer),
+                    AxisForFloor(grp, s.Outer, axis));
             if (s.Steps != null)
             {
                 for (int i = 0; i < s.Steps.Count; i++)

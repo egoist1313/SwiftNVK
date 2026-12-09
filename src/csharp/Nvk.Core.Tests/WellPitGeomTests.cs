@@ -408,6 +408,135 @@ namespace Nvk.Core.Tests
         }
 
         [Fact]
+        public void BowtieRingCrossesSquareDoesNot()
+        {
+            var bow = new List<WellPt>
+            {
+                new WellPt(0, 0, 0),
+                new WellPt(2, 2, 0),
+                new WellPt(0, 2, 0),
+                new WellPt(2, 0, 0)
+            };
+            Assert.True(WellPitGeom.RingCrosses(bow));
+            var sq = new List<WellPt>
+            {
+                new WellPt(0, 0, 0),
+                new WellPt(2, 0, 0),
+                new WellPt(2, 2, 0),
+                new WellPt(0, 2, 0)
+            };
+            Assert.False(WellPitGeom.RingCrosses(sq));
+        }
+
+        [Fact]
+        public void SharedSquareAxisStaysWithItsPipe()
+        {
+            double k = 201.5 * Math.PI / 180.0;
+            double p46 = 110.9 * Math.PI / 180.0;
+            double p95 = 201.5 * Math.PI / 180.0;
+            double kx = Math.Cos(k), ky = Math.Sin(k);
+            bool keep46 = WellPitGeom.AcceptKeptAxis(kx, ky, Math.Cos(p46), Math.Sin(p46),
+                new[] { kx }, new[] { ky },
+                new[] { Math.Cos(p95) }, new[] { Math.Sin(p95) });
+            bool keep95 = WellPitGeom.AcceptKeptAxis(kx, ky, Math.Cos(p95), Math.Sin(p95),
+                new[] { kx }, new[] { ky },
+                new[] { Math.Cos(p46) }, new[] { Math.Sin(p46) });
+            Assert.False(keep46);
+            Assert.True(keep95);
+        }
+
+        [Fact]
+        public void LoneRotatedSquareIsKept()
+        {
+            Assert.True(WellPitGeom.AcceptKeptAxis(0, 1, 1, 0, null, null, null, null));
+        }
+
+        [Fact]
+        public void ParallelPairKeepsASharedNudge()
+        {
+            double pipe = 20.0 * Math.PI / 180.0;
+            double nudged = 40.0 * Math.PI / 180.0;
+            double kx = Math.Cos(nudged), ky = Math.Sin(nudged);
+            double px = Math.Cos(pipe), py = Math.Sin(pipe);
+            bool keep = WellPitGeom.AcceptKeptAxis(kx, ky, px, py,
+                new[] { kx }, new[] { ky },
+                new[] { px }, new[] { py });
+            Assert.True(keep);
+        }
+
+        [Fact]
+        public void PerpendicularPitsDoNotWeaveBerm()
+        {
+            var cfg = new WellPitCfg { TrenchGap = 0.50, SlopeM = 1.0, Bedding = 0.0, CornerFan = true };
+            var a = new WellPitInput { X = 0, Y = 0, Diam = 1.0, Sump = 100, Rim = 105, AxisX = 1, AxisY = 0 };
+            var b = new WellPitInput { X = 2.2, Y = 0.2, Diam = 0.7, Sump = 100, Rim = 105, AxisX = 0, AxisY = 1 };
+            Func<double, double, double> tin = (x, y) => 105.0;
+            var sa = WellPitGeom.Build(a, cfg, tin);
+            var sb = WellPitGeom.Build(b, cfg, tin);
+            var u = WellPitGeom.UnionPits(new List<WellPitShape> { sa, sb }, cfg, tin, null, 105);
+            Assert.NotNull(u);
+            Assert.True(u.Bottoms != null && u.Bottoms.Count == 2);
+            Assert.False(BermCrosses(u));
+        }
+
+        [Fact]
+        public void CrossingBermUnionFallsBackToClippedRings()
+        {
+            Func<double, double, double> tin = (x, y) => 105.0;
+            var cfg = new WellPitCfg { TrenchGap = 0.50, SlopeM = 1.0, Bedding = 0.0 };
+            var sa = new WellPitShape
+            {
+                Ax = 1, Ay = 0, Px = 0, Py = 1,
+                Outer = Square(0, 0, 1, 100),
+                Berm = new List<WellPt>
+                {
+                    new WellPt(-2, -2, 105),
+                    new WellPt(4, 2, 105),
+                    new WellPt(-2, 2, 105),
+                    new WellPt(4, -2, 105)
+                }
+            };
+            var sb = new WellPitShape
+            {
+                Ax = 0, Ay = 1, Px = -1, Py = 0,
+                Outer = Square(4, 0, 1, 100),
+                Berm = new List<WellPt>
+                {
+                    new WellPt(2, -2, 105),
+                    new WellPt(6, 2, 105),
+                    new WellPt(2, 2, 105),
+                    new WellPt(6, -2, 105)
+                }
+            };
+            Assert.True(WellPitGeom.RingCrosses(sa.Berm));
+            var u = WellPitGeom.UnionPits(new List<WellPitShape> { sa, sb }, cfg, tin, null, 105);
+            Assert.NotNull(u);
+            Assert.False(BermCrosses(u));
+            Assert.True(u.Berms != null && u.Berms.Count >= 1);
+        }
+
+        static bool BermCrosses(WellPitShape u)
+        {
+            if (u == null) return true;
+            if (u.Berm != null && WellPitGeom.RingCrosses(u.Berm)) return true;
+            if (u.Berms == null) return false;
+            for (int i = 0; i < u.Berms.Count; i++)
+                if (WellPitGeom.RingCrosses(u.Berms[i])) return true;
+            return false;
+        }
+
+        static List<WellPt> Square(double cx, double cy, double half, double z)
+        {
+            return new List<WellPt>
+            {
+                new WellPt(cx - half, cy - half, z),
+                new WellPt(cx + half, cy - half, z),
+                new WellPt(cx + half, cy + half, z),
+                new WellPt(cx - half, cy + half, z)
+            };
+        }
+
+        [Fact]
         public void CorridorDoesNotTreatShoulderAsCorner()
         {
             Func<double, double, double> tin = (x, y) => 105.0;

@@ -268,6 +268,43 @@ namespace Nvk.Core
             ay = vy / len;
         }
 
+        /// <summary>
+        /// Ось квадрата общего котлована не переносится на колодец, чья труба
+        /// смотрит в другую сторону, если эта же ось совпала со створом соседа.
+        /// Поворот одного своего квадрата (рядом нет колодца с этой осью) остаётся.
+        /// Угол без знака: 110.9° и 290.9° — одна ось.
+        /// </summary>
+        public static bool AcceptKeptAxis(double kx, double ky, double px, double py,
+            IList<double> nkx, IList<double> nky, IList<double> npx, IList<double> npy)
+        {
+            double kl = Math.Sqrt(kx * kx + ky * ky);
+            double pl = Math.Sqrt(px * px + py * py);
+            if (kl < 1e-9 || pl < 1e-9) return true;
+            kx /= kl;
+            ky /= kl;
+            px /= pl;
+            py /= pl;
+            double agree = Math.Cos(25.0 * Math.PI / 180.0);
+            if (Math.Abs(kx * px + ky * py) >= agree) return true;
+            if (nkx == null || nky == null || npx == null || npy == null) return true;
+            int n = nkx.Count;
+            if (nky.Count < n) n = nky.Count;
+            if (npx.Count < n) n = npx.Count;
+            if (npy.Count < n) n = npy.Count;
+            double same = Math.Cos(10.0 * Math.PI / 180.0);
+            for (int i = 0; i < n; i++)
+            {
+                double nl = Math.Sqrt(nkx[i] * nkx[i] + nky[i] * nky[i]);
+                double ol = Math.Sqrt(npx[i] * npx[i] + npy[i] * npy[i]);
+                if (nl < 1e-9 || ol < 1e-9) continue;
+                double nx = nkx[i] / nl, ny = nky[i] / nl;
+                double ox = npx[i] / ol, oy = npy[i] / ol;
+                if (Math.Abs(kx * nx + ky * ny) < same) continue;
+                if (Math.Abs(nx * ox + ny * oy) >= agree) return false;
+            }
+            return true;
+        }
+
         /// <summary>Касательная оси из нормали сечения Chain (Nx, Ny).</summary>
         public static void TangentFromNormal(double nx, double ny, out double ax, out double ay)
         {
@@ -2741,6 +2778,47 @@ namespace Nvk.Core
             return false;
         }
 
+        /// <summary>Несоседние рёбра кольца пересекаются. Общая вершина соседних рёбер не считается.</summary>
+        public static bool RingCrosses(IList<WellPt> ring)
+        {
+            if (ring == null) return false;
+            int n = ring.Count;
+            if (n >= 2)
+            {
+                double dx = ring[0].X - ring[n - 1].X;
+                double dy = ring[0].Y - ring[n - 1].Y;
+                if (dx * dx + dy * dy < 1e-12) n--;
+            }
+            if (n < 4) return false;
+            for (int i = 0; i < n; i++)
+            {
+                int i2 = (i + 1) % n;
+                for (int j = i + 2; j < n; j++)
+                {
+                    int j2 = (j + 1) % n;
+                    if (j2 == i) continue;
+                    double t, u;
+                    if (!SegSeg(ring[i].X, ring[i].Y, ring[i2].X, ring[i2].Y,
+                        ring[j].X, ring[j].Y, ring[j2].X, ring[j2].Y, out t, out u))
+                        continue;
+                    if (t > 1e-6 && t < 1.0 - 1e-6 && u > 1e-6 && u < 1.0 - 1e-6)
+                        return true;
+                }
+            }
+            return false;
+        }
+
+        static bool LoopsCross(List<PolyLoop> loops)
+        {
+            if (loops == null) return false;
+            for (int i = 0; i < loops.Count; i++)
+            {
+                if (loops[i] == null || loops[i].Pts == null) continue;
+                if (RingCrosses(loops[i].Pts)) return true;
+            }
+            return false;
+        }
+
         /// <summary>
         /// Общий котлован: пересекающиеся подошвы сливаются с перепадом по середине;
         /// непересекающиеся остаются отдельными; пересекающиеся откосы режутся
@@ -2925,13 +3003,15 @@ namespace Nvk.Core
                 for (int i = 0; i < ns; i++)
                     pads.Add(new GradePad { Poly = sites[i].Outer, ZBot = sites[i].Z, M = c.SlopeM });
                 var clusterHull = OuterHull(pitCorners, 0.05);
-                var unused = new List<WellPt>();
+                var clipped = new List<List<WellPt>>();
                 for (int i = 0; i < ns; i++)
                 {
                     var gp = new List<WellPt>(sites[i].Outer);
                     if (SignedArea(gp) > 0.0) gp.Reverse();
+                    var ring = new List<WellPt>();
                     GradeSquare(gp, c.SlopeM, sites[i].Z, zMid, tinZ, tris,
-                        unused, faces, rays, pitCorners, c.CornerFan, pads, clusterHull);
+                        ring, faces, rays, pitCorners, c.CornerFan, pads, clusterHull);
+                    if (ring.Count >= 3) clipped.Add(ring);
                 }
                 var bermSrc = new List<List<WellPt>>();
                 if (shapes != null)
@@ -2946,7 +3026,26 @@ namespace Nvk.Core
                         bermSrc.Add(sites[i].Outer);
                 }
                 var bermLoops = UnionPolygons(bermSrc, zMid);
-                CollectBermLoops(bermLoops, tinZ, zMid, berms, ref berm);
+                if (LoopsCross(bermLoops) && clipped.Count > 0)
+                {
+                    List<WellPt> biggest = null;
+                    double bestA = 0.0;
+                    for (int i = 0; i < clipped.Count; i++)
+                    {
+                        if (RingCrosses(clipped[i])) continue;
+                        berms.Add(clipped[i]);
+                        double a = Math.Abs(SignedArea(clipped[i]));
+                        if (biggest == null || a > bestA)
+                        {
+                            biggest = clipped[i];
+                            bestA = a;
+                        }
+                    }
+                    if (biggest != null) berm = biggest;
+                    else CollectBermLoops(bermLoops, tinZ, zMid, berms, ref berm);
+                }
+                else
+                    CollectBermLoops(bermLoops, tinZ, zMid, berms, ref berm);
             }
             else
             {
