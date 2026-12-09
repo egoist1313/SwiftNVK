@@ -92,6 +92,30 @@ namespace Nvk.Core
             return designArea * k * k;
         }
 
+        /// <summary>
+        /// Площади альбома из четырёх размеров плана.
+        /// Бровка — верх и лево, подошва и песок — низ и право. Высоты не меняются.
+        /// </summary>
+        public static void ScaleToPlanDims(WellSlice s, double bermScale, double floorScale)
+        {
+            if (s == null) return;
+            if (bermScale < 0.0) bermScale = 0.0;
+            if (floorScale < 0.0) floorScale = 0.0;
+            s.SBerm *= bermScale;
+            s.SBermGross *= bermScale;
+            s.BfTop *= bermScale;
+            s.SFloor *= floorScale;
+            s.SFloorGross *= floorScale;
+            s.SandBot *= floorScale;
+            s.SCapGross *= floorScale;
+            s.SandTop *= floorScale;
+            s.BfBot *= floorScale;
+            s.SWellFloor = s.SFloorGross - s.SandBot;
+            if (s.SWellFloor < 0.0) s.SWellFloor = 0.0;
+            s.SWellCap = s.SCapGross - s.SandTop;
+            if (s.SWellCap < 0.0) s.SWellCap = 0.0;
+        }
+
         public static string Num(double v)
         {
             return Math.Round(v, 2).ToString("0.00", Ru);

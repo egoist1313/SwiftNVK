@@ -16,6 +16,42 @@ namespace Nvk.Core
     }
 
     /// <summary>
+    /// Четыре размера плана: сверху и слева бровка, снизу и справа подошва.
+    /// Площадь считается из этих длин, а не отдельным случайным сдвигом.
+    /// </summary>
+    public sealed class PitPlanFacts
+    {
+        public double Top, Left, Bottom, Right;
+        public double FactTop, FactLeft, FactBottom, FactRight;
+
+        public double BermScale
+        {
+            get { return SideScale(FactTop, Top) * SideScale(FactLeft, Left); }
+        }
+
+        public double FloorScale
+        {
+            get { return SideScale(FactBottom, Bottom) * SideScale(FactRight, Right); }
+        }
+
+        public static double SideScale(double fact, double design)
+        {
+            if (design < 0.05 || fact < 0.01) return 1.0;
+            return fact / design;
+        }
+
+        /// <summary>
+        /// Прямоугольник даёт произведение фактических сторон.
+        /// Прочий контур сохраняет свою форму и масштабируется обеими сторонами.
+        /// </summary>
+        public double Area(double designArea, bool berm)
+        {
+            if (designArea < 0.0) return 0.0;
+            return designArea * (berm ? BermScale : FloorScale);
+        }
+    }
+
+    /// <summary>
     /// План колодца: квадрат ситуации, номер сечения по колодцу,
     /// размеры бровки и подошвы.
     /// </summary>
@@ -45,6 +81,45 @@ namespace Nvk.Core
             double fact = WellAlbum.Fact(measured, amp, seed, slot);
             if (fact < 0.01) return measured;
             return fact;
+        }
+
+        /// <summary>
+        /// Те же четыре длины, что пишутся на размерах плана.
+        /// Зерно и слоты совпадают с Dimlfac размера.
+        /// </summary>
+        public static PitPlanFacts FactsOf(IList<WellPt> berm, IList<WellPt> floor,
+            double ax, double ay, double px, double py, double amp, int seed)
+        {
+            var facts = new PitPlanFacts();
+            if (amp < 0.0) amp = 0.0;
+            var dims = Sides(berm, floor, ax, ay, px, py, 0.4);
+            for (int i = 0; i < dims.Count; i++)
+            {
+                var d = dims[i];
+                if (d == null) continue;
+                double fact = FactLength(d.Length, amp, seed, SlotOf(d.Side));
+                if (d.Side == "top")
+                {
+                    facts.Top = d.Length;
+                    facts.FactTop = fact;
+                }
+                else if (d.Side == "left")
+                {
+                    facts.Left = d.Length;
+                    facts.FactLeft = fact;
+                }
+                else if (d.Side == "bottom")
+                {
+                    facts.Bottom = d.Length;
+                    facts.FactBottom = fact;
+                }
+                else if (d.Side == "right")
+                {
+                    facts.Right = d.Length;
+                    facts.FactRight = fact;
+                }
+            }
+            return facts;
         }
 
         public static string SectionTitle(int wellNo, bool cut)

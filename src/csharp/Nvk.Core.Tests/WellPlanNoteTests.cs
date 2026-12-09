@@ -112,5 +112,43 @@ namespace Nvk.Core.Tests
             Assert.NotEqual(a, WellPlanNote.FactLength(6.0, 0.15, 5, 22));
             Assert.Equal(3, WellPlanNote.SlotOf("right"));
         }
+
+        [Fact]
+        public void RectangleAreaIsTheProductOfTheFactSides()
+        {
+            var berm = Rect(-3, -2, 3, 2);
+            var floor = Rect(-1.5, -1, 1.5, 1);
+            var f = WellPlanNote.FactsOf(berm, floor, 1, 0, 0, 1, 0.15, 5);
+            Assert.Equal(6.0, f.Top, 3);
+            Assert.Equal(4.0, f.Left, 3);
+            Assert.Equal(3.0, f.Bottom, 3);
+            Assert.Equal(2.0, f.Right, 3);
+            Assert.Equal(WellPlanNote.FactLength(6.0, 0.15, 5, 21), f.FactTop, 9);
+            Assert.Equal(WellPlanNote.FactLength(4.0, 0.15, 5, 22), f.FactLeft, 9);
+            Assert.Equal(WellPlanNote.FactLength(3.0, 0.15, 5, 23), f.FactBottom, 9);
+            Assert.Equal(WellPlanNote.FactLength(2.0, 0.15, 5, 3), f.FactRight, 9);
+            Assert.Equal(f.FactTop * f.FactLeft, f.Area(24.0, true), 6);
+            Assert.Equal(f.FactBottom * f.FactRight, f.Area(6.0, false), 6);
+        }
+
+        [Fact]
+        public void ZeroSizeToleranceKeepsTheDesignArea()
+        {
+            var f = WellPlanNote.FactsOf(Rect(-3, -2, 3, 2), Rect(-1.5, -1, 1.5, 1), 1, 0, 0, 1, 0, 5);
+            Assert.Equal(24.0, f.Area(24.0, true), 6);
+            Assert.Equal(6.0, f.Area(6.0, false), 6);
+            Assert.Equal(1.0, f.BermScale, 9);
+            Assert.Equal(1.0, f.FloorScale, 9);
+        }
+
+        [Fact]
+        public void OtherContourScalesByBothSides()
+        {
+            var f = WellPlanNote.FactsOf(Rect(-3, -2, 3, 2), Rect(-1.5, -1, 1.5, 1), 1, 0, 0, 1, 0.15, 9);
+            double area = f.Area(10.0, true);
+            double expect = 10.0 * (f.FactTop / f.Top) * (f.FactLeft / f.Left);
+            Assert.Equal(expect, area, 6);
+            Assert.NotEqual(f.FactTop * f.FactLeft, area);
+        }
     }
 }

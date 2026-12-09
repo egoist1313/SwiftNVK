@@ -371,11 +371,11 @@ namespace Nvk.Cad
                 f.ThickFact = WellAlbum.Fact(r.Thick, ampS, seed, 6);
                 if (f.ThickFact < 0.0) f.ThickFact = 0.0;
                 f.SandW0 = r.SandW;
-                f.SandW = WellAlbum.Fact(r.SandW, ampS, seed, 0);
+                f.SandW = r.SandW;
                 var sandBox = WellAlbum.SandBox(f.SandW, f.ThickFact);
                 f.SideL = sandBox.Left;
                 f.SideR = sandBox.Right;
-                f.SandArea = WellAlbum.SandAreaFact(r.SandArea, r.SandW, f.SandW);
+                f.SandArea = r.SandArea;
                 f.SandBot = WellAlbum.Fact(r.BottomZ, ampZ, seed, 12);
                 f.SBerm = r.SBerm;
                 f.SBermGross = r.SBermGross;
@@ -390,7 +390,7 @@ namespace Nvk.Cad
                 f.BfBot = r.BfBot;
                 f.HBf = r.HBf;
                 f.FloorW0 = r.FloorW;
-                f.FloorW = WellAlbum.Fact(r.FloorW, ampS, seed, 3);
+                f.FloorW = r.FloorW;
                 f.BermW0 = r.BermW;
                 f.BermL = WellAlbum.Fact(r.BermL, ampZ, seed, 10);
                 f.BermR = WellAlbum.Fact(r.BermR, ampZ, seed, 11);

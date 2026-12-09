@@ -152,6 +152,24 @@ namespace Nvk.Core.Tests
         public void PrintedFormulaMatchesTheAreas()
         {
             Assert.Equal(4.84, WellAlbum.SandAreaFact(4.0, 2.0, 2.2), 6);
+            var slice = new WellSlice
+            {
+                SBerm = 24, SBermGross = 24, BfTop = 20,
+                SFloor = 6, SFloorGross = 6, SandBot = 5,
+                SCapGross = 4, SandTop = 3, BfBot = 3,
+                HExc = 1.5, HSand = 0.2, HBf = 1.1
+            };
+            WellAlbum.ScaleToPlanDims(slice, 1.1, 0.9);
+            Assert.Equal(26.4, slice.SBermGross, 6);
+            Assert.Equal(22.0, slice.BfTop, 6);
+            Assert.Equal(5.4, slice.SFloor, 6);
+            Assert.Equal(4.5, slice.SandBot, 6);
+            Assert.Equal(3.6, slice.SCapGross, 6);
+            Assert.Equal(2.7, slice.SandTop, 6);
+            Assert.Equal(2.7, slice.BfBot, 6);
+            Assert.Equal(1.5, slice.HExc, 6);
+            Assert.Equal(0.2, slice.HSand, 6);
+            Assert.Equal(1.1, slice.HBf, 6);
             string sand = WellAlbum.SandFormula(new[] { 2.0 }, new[] { 1.0 }, new[] { 0.50 });
             Assert.Contains("2,00", sand);
             Assert.Contains("1,00", sand);

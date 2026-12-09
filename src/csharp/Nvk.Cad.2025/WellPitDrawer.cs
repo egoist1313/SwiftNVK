@@ -1585,7 +1585,8 @@ namespace Nvk.Cad
         {
             if (it == null || it.W == null || it.S == null) return;
             var ru = CultureInfo.GetCultureInfo("ru-RU");
-            var m = MeasureOf(it);
+            double sandDesign;
+            var m = Measured(it, out sandDesign);
             double reach = 2.0;
             if (it.S.BermAcross > 0.2) reach = it.S.BermAcross;
             double px = it.S.Px;
@@ -1597,8 +1598,7 @@ namespace Nvk.Cad
                 WellAlbum.LeaderRazr(m.SBermGross, m.STrenchBerm, m.SFloorGross, m.STrenchFloor, m.HExc)));
             if (m.SCapGross > 0.05)
             {
-                double sandFloor = WellPitGeom.PolyArea(WellPitGeom.SandRect(it.W, it.Cfg));
-                if (sandFloor < 0.05) sandFloor = m.SCapGross;
+                double sandFloor = sandDesign >= 0.05 ? sandDesign : m.SCapGross;
                 double sx = it.W.X - px * reach;
                 double sy = it.W.Y - py * reach;
                 PlainLeader(NvkLeader.Make(ms, tr, LayerLeadSand, sx, sy, sx - px * 3.5, sy - py * 2.2,
@@ -1671,7 +1671,9 @@ namespace Nvk.Cad
                 var sand = WellPitGeom.SandRect(w, cfg);
                 var floor = FirstRing(it.S.Bottoms);
                 if (floor == null) floor = CopyRing(it.S.Outer);
-                var m = MeasureOf(it);
+                double sandDesign;
+                var m = Measured(it, out sandDesign);
+                double sandSide = SandSide(it);
                 var row = new WellAlbumRow
                 {
                     Name = w.Name,
@@ -1683,8 +1685,8 @@ namespace Nvk.Cad
                     Height = w.Height,
                     Diam = w.Diam,
                     OuterR = WellPitGeom.Radius(w),
-                    SandW = WellPitGeom.SandHalf(w, cfg) * 2.0,
-                    SandArea = WellPitGeom.PolyArea(sand),
+                    SandW = sandSide,
+                    SandArea = sandDesign,
                     Thick = bed,
                     SBerm = m.SBerm,
                     SBermGross = m.SBermGross,
@@ -1699,8 +1701,8 @@ namespace Nvk.Cad
                     BfBot = m.BfBot,
                     HBf = m.HBf,
                     TrenchArea = m.STrenchBerm,
-                    FloorW = WellPitGeom.BottomHalf(w, cfg) * 2.0,
-                    BermW = it.S != null ? it.S.BermAcross * 2.0 : 0.0,
+                    FloorW = PlanWidth(it, false),
+                    BermW = PlanWidth(it, true),
                     BermL = zL,
                     BermR = zR,
                     Sand = CopyRing(sand),
@@ -1870,7 +1872,22 @@ namespace Nvk.Cad
         static void DrawPitDims(BlockTableRecord ms, Transaction tr, List<WellItem> grp, WellPitShape s)
         {
             if (s == null) return;
-            var berm = new List<WellPt>();
+            List<WellPt> berm, floor;
+            DimRings(s, out berm, out floor);
+            double gap = Math.Max(0.4, PlanText() * 1.6);
+            var dims = WellPlanNote.Sides(berm, floor, s.Ax, s.Ay, s.Px, s.Py, gap);
+            int seed = PlanSeed(HandlesOf(grp));
+            double amp = SizeAmp();
+            for (int i = 0; i < dims.Count; i++)
+                AddSideDim(ms, tr, dims[i], seed, amp);
+        }
+
+        /// <summary>Те же кольца, по которым ставятся четыре размера плана.</summary>
+        static void DimRings(WellPitShape s, out List<WellPt> berm, out List<WellPt> floor)
+        {
+            berm = new List<WellPt>();
+            floor = new List<WellPt>();
+            if (s == null) return;
             if (s.Berms != null && s.Berms.Count > 0)
             {
                 for (int i = 0; i < s.Berms.Count; i++)
@@ -1878,22 +1895,83 @@ namespace Nvk.Cad
             }
             else if (s.Berm != null)
                 berm.AddRange(s.Berm);
-            var floor = new List<WellPt>();
             if (s.Bottoms != null)
             {
                 for (int i = 0; i < s.Bottoms.Count; i++)
                     if (s.Bottoms[i] != null) floor.AddRange(s.Bottoms[i]);
             }
             if (floor.Count < 3 && s.Outer != null) floor.AddRange(s.Outer);
-            double gap = Math.Max(0.4, PlanText() * 1.6);
-            var dims = WellPlanNote.Sides(berm, floor, s.Ax, s.Ay, s.Px, s.Py, gap);
-            int seed = WellAlbum.SeedOf(HandlesOf(grp));
-            int salt = WellAlbumSession.Salt;
-            if (salt != 0) seed ^= salt;
+        }
+
+        static double SizeAmp()
+        {
             double amp = NvkUiState.WellDSize;
-            if (amp < 0.0) amp = 0.0;
-            for (int i = 0; i < dims.Count; i++)
-                AddSideDim(ms, tr, dims[i], seed, amp);
+            return amp < 0.0 ? 0.0 : amp;
+        }
+
+        /// <summary>Зерно размера. Соль сессии, а после очистки альбома — сохранённая соль.</summary>
+        static int PlanSeed(string handle)
+        {
+            int seed = WellAlbum.SeedOf(handle);
+            int salt = WellAlbumSession.Salt;
+            if (salt == 0) salt = NvkUiState.WellFactSalt;
+            if (salt != 0) seed ^= salt;
+            return seed;
+        }
+
+        static string ItemHandle(WellItem it)
+        {
+            if (it == null) return null;
+            if (!string.IsNullOrEmpty(it.Handle)) return it.Handle;
+            return it.W != null ? it.W.Handle : null;
+        }
+
+        static PitPlanFacts FactsOfItem(WellItem it)
+        {
+            if (it == null || it.S == null) return new PitPlanFacts();
+            List<WellPt> berm, floor;
+            DimRings(it.S, out berm, out floor);
+            return WellPlanNote.FactsOf(
+                berm, floor, it.S.Ax, it.S.Ay, it.S.Px, it.S.Py,
+                SizeAmp(), PlanSeed(ItemHandle(it)));
+        }
+
+        /// <summary>
+        /// Площади выноски и объёма из четырёх размеров этого колодца.
+        /// sandDesign — уже масштабированная площадь подушки.
+        /// </summary>
+        static WellSlice Measured(WellItem it, out double sandDesign)
+        {
+            var m = MeasureOf(it);
+            var pf = FactsOfItem(it);
+            WellAlbum.ScaleToPlanDims(m, pf.BermScale, pf.FloorScale);
+            double raw = 0.0;
+            if (it != null && it.W != null)
+                raw = WellPitGeom.PolyArea(WellPitGeom.SandRect(it.W, it.Cfg));
+            sandDesign = raw >= 0.05 ? raw * pf.FloorScale : 0.0;
+            return m;
+        }
+
+        static double SandSide(WellItem it)
+        {
+            double side = 0.0;
+            if (it != null && it.W != null)
+                side = WellPitGeom.SandHalf(it.W, it.Cfg) * 2.0;
+            var pf = FactsOfItem(it);
+            double k = pf.FloorScale;
+            if (k < 0.0) k = 0.0;
+            return side * Math.Sqrt(k);
+        }
+
+        /// <summary>Слева — ширина бровки, справа — ширина подошвы. Это текст размера.</summary>
+        static double PlanWidth(WellItem it, bool berm)
+        {
+            var pf = FactsOfItem(it);
+            double fact = berm ? pf.FactLeft : pf.FactRight;
+            if (fact >= 0.05) return fact;
+            if (it == null || it.W == null) return 0.0;
+            if (berm) return it.S != null ? it.S.BermAcross * 2.0 : 0.0;
+            return WellPitGeom.BottomHalf(it.W, it.Cfg) * 2.0;
         }
 
         static void AddSideDim(BlockTableRecord ms, Transaction tr, PitSideDim d, int seed, double amp)
