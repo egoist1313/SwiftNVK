@@ -1,0 +1,163 @@
+using System;
+using System.IO;
+using System.Reflection;
+using Autodesk.AutoCAD.DatabaseServices;
+using Autodesk.AutoCAD.Geometry;
+using Nvk.Core;
+
+namespace Nvk.Cad
+{
+    /// <summary>
+    /// Знак разреза — динамический блок !Разрез из шаблона.
+    /// Масштаб вставки равен масштабу плана. Ширина тянется по бровке, поворот — вдоль сечения.
+    /// </summary>
+    static class WellSectionBlock
+    {
+        public const string Name = "!Разрез";
+
+        public static bool Place(Database db, Transaction tr, BlockTableRecord ms,
+            double x1, double y1, double x2, double y2, string number, string layer)
+        {
+            if (db == null || tr == null || ms == null) return false;
+            ObjectId id = Ensure(db, tr);
+            if (id.IsNull) return false;
+            double dx = x2 - x1, dy = y2 - y1;
+            double len = Math.Sqrt(dx * dx + dy * dy);
+            if (len < 1e-4) return false;
+            double ang = Math.Atan2(dy, dx);
+            double scale = WellPlanNote.SectionPaperScale(NvkUiState.WellVpPlan);
+            if (scale < 1e-6) scale = 0.2;
+            double mx = (x1 + x2) * 0.5;
+            double my = (y1 + y2) * 0.5;
+            var br = new BlockReference(new Point3d(mx, my, 0.0), id);
+            br.ScaleFactors = new Scale3d(scale, scale, scale);
+            br.Rotation = ang;
+            try { br.Layer = layer; } catch (System.Exception) { }
+            br.ColorIndex = 7;
+            ms.AppendEntity(br);
+            tr.AddNewlyCreatedDBObject(br, true);
+            bool stretched = false;
+            try
+            {
+                if (br.IsDynamicBlock)
+                    stretched = ApplyGrips(br, len, scale);
+            }
+            catch (System.Exception) { }
+            if (stretched)
+            {
+                double shift = WellPlanNote.SectionInsertShift(len, scale);
+                double ux = dx / len, uy = dy / len;
+                br.Position = new Point3d(mx + ux * shift, my + uy * shift, 0.0);
+            }
+            try { PutNumbers(tr, br, string.IsNullOrEmpty(number) ? "1" : number); }
+            catch (System.Exception) { }
+            return true;
+        }
+
+        static bool ApplyGrips(BlockReference br, double cutLen, double scale)
+        {
+            bool stretched = false;
+            double arrow = WellPlanNote.SectionArrowModel(scale);
+            foreach (DynamicBlockReferenceProperty p in br.DynamicBlockReferencePropertyCollection)
+            {
+                if (p == null || p.ReadOnly) continue;
+                string n = p.PropertyName ?? "";
+                try
+                {
+                    if (n.IndexOf("-->>", StringComparison.Ordinal) >= 0)
+                    {
+                        p.Value = cutLen;
+                        stretched = true;
+                    }
+                    else if (n.IndexOf("<-", StringComparison.Ordinal) >= 0
+                        && n.IndexOf("->", StringComparison.Ordinal) >= 0)
+                    {
+                        p.Value = arrow;
+                    }
+                }
+                catch (System.Exception) { }
+            }
+            return stretched;
+        }
+
+        static void PutNumbers(Transaction tr, BlockReference br, string number)
+        {
+            var btr = tr.GetObject(br.BlockTableRecord, OpenMode.ForRead) as BlockTableRecord;
+            if (btr == null || !btr.HasAttributeDefinitions) return;
+            foreach (ObjectId eid in btr)
+            {
+                var ad = tr.GetObject(eid, OpenMode.ForRead) as AttributeDefinition;
+                if (ad == null || ad.Constant) continue;
+                var ar = new AttributeReference();
+                ar.SetAttributeFromBlock(ad, br.BlockTransform);
+                ar.TextString = number;
+                br.AttributeCollection.AppendAttribute(ar);
+                tr.AddNewlyCreatedDBObject(ar, true);
+            }
+        }
+
+        static ObjectId Ensure(Database db, Transaction tr)
+        {
+            var bt = (BlockTable)tr.GetObject(db.BlockTableId, OpenMode.ForRead);
+            if (bt.Has(Name)) return bt[Name];
+            if (!Import(db)) return ObjectId.Null;
+            bt = (BlockTable)tr.GetObject(db.BlockTableId, OpenMode.ForRead);
+            return bt.Has(Name) ? bt[Name] : ObjectId.Null;
+        }
+
+        static bool Import(Database dest)
+        {
+            string path = Path.Combine(Path.GetTempPath(), "nvk-razrez.dwg");
+            try
+            {
+                Assembly asm = typeof(WellSectionBlock).Assembly;
+                string res = null;
+                foreach (string n in asm.GetManifestResourceNames())
+                {
+                    if (n.EndsWith("razrez.dwg", StringComparison.OrdinalIgnoreCase))
+                    {
+                        res = n;
+                        break;
+                    }
+                }
+                if (res == null)
+                {
+                    NvkLog.Write("[НВК] блок разреза: нет ресурса");
+                    return false;
+                }
+                using (Stream s = asm.GetManifestResourceStream(res))
+                {
+                    if (s == null) return false;
+                    using (var fs = File.Create(path))
+                        s.CopyTo(fs);
+                }
+                using (var src = new Database(false, true))
+                {
+                    src.ReadDwgFile(path, FileShare.Read, true, "");
+                    src.CloseInput(true);
+                    var ids = new ObjectIdCollection();
+                    using (var str = src.TransactionManager.StartTransaction())
+                    {
+                        var bt = (BlockTable)str.GetObject(src.BlockTableId, OpenMode.ForRead);
+                        if (!bt.Has(Name))
+                        {
+                            NvkLog.Write("[НВК] блок разреза: в dwg нет " + Name);
+                            return false;
+                        }
+                        ids.Add(bt[Name]);
+                        str.Commit();
+                    }
+                    var map = new IdMapping();
+                    dest.WblockCloneObjects(ids, dest.BlockTableId, map,
+                        DuplicateRecordCloning.Ignore, false);
+                }
+                return true;
+            }
+            catch (System.Exception ex)
+            {
+                NvkLog.Write("[НВК] блок разреза: " + ex.Message);
+                return false;
+            }
+        }
+    }
+}

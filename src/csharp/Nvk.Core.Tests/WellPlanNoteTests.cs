@@ -83,6 +83,17 @@ namespace Nvk.Core.Tests
             Assert.Equal(3.0, y2, 3);
         }
 
+        [Fact]
+        public void SectionBlockScaleIsThePlanScale()
+        {
+            Assert.Equal(0.2, WellPlanNote.SectionPaperScale(200), 6);
+            Assert.Equal(0.5, WellPlanNote.SectionPaperScale(500), 6);
+            Assert.Equal(0.2, WellPlanNote.SectionPaperScale(0), 6);
+            Assert.Equal(2.0, WellPlanNote.SectionArrowModel(0.2), 6);
+            Assert.Equal(0.0, WellPlanNote.SectionInsertShift(5.6, 0.2), 6);
+            Assert.Equal(-1.2, WellPlanNote.SectionInsertShift(8.0, 0.2), 6);
+        }
+
         static PitSideDim Find(List<PitSideDim> dims, string side)
         {
             for (int i = 0; i < dims.Count; i++)

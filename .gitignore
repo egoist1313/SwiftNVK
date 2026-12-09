@@ -25,6 +25,7 @@ nvk-log.txt
 # AutoCAD lock / backup
 *.dwg
 !presets/sheets/north.dwg
+!src/csharp/Nvk.Cad.2025/Resources/razrez.dwg
 *.bak
 *.sv$
 *.dwl

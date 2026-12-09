@@ -1886,6 +1886,15 @@ namespace Nvk.Cad
             else if (s != null && s.Berm != null && s.Berm.Count >= 3) ring = s.Berm;
             double x1, y1, x2, y2;
             WellPlanNote.CutSpan(it.W.X, it.W.Y, px, py, half, ring, out x1, out y1, out x2, out y2);
+            string num = (it.No < 1 ? 1 : it.No).ToString(CultureInfo.InvariantCulture);
+            if (WellSectionBlock.Place(ms.Database, tr, ms, x1, y1, x2, y2, num, LayerSec))
+                return;
+            DrawSectionLines(ms, tr, x1, y1, x2, y2, num);
+        }
+
+        static void DrawSectionLines(BlockTableRecord ms, Transaction tr,
+            double x1, double y1, double x2, double y2, string num)
+        {
             AddPline3(ms, tr, new List<WellPt>
             {
                 new WellPt(x1, y1, 0.0),
@@ -1907,7 +1916,6 @@ namespace Nvk.Cad
                 new WellPt(x2, y2, 0.0),
                 new WellPt(x2 + vx * tick, y2 + vy * tick, 0.0)
             }, false, LayerSec, 7, null);
-            string num = (it.No < 1 ? 1 : it.No).ToString(CultureInfo.InvariantCulture);
             double h = PlanText();
             BlackText(ms, tr, x1 - ux * h * 1.4 + vx * tick, y1 - uy * h * 1.4 + vy * tick, num, h);
             BlackText(ms, tr, x2 + ux * h * 1.4 + vx * tick, y2 + uy * h * 1.4 + vy * tick, num, h);

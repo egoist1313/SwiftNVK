@@ -130,6 +130,36 @@ namespace Nvk.Core
             return kind + " " + s + "-" + s;
         }
 
+        /// <summary>Концы линии в блоке !Разрез, мм. Полная ширина по умолчанию 28.</summary>
+        public const double SectionTipMm = 14.0;
+
+        /// <summary>Длина штриха стрелки в блоке, мм. На листе остаётся этой.</summary>
+        public const double SectionArrowMm = 10.0;
+
+        /// <summary>Масштаб вставки: 1 мм блока = N/1000 м модели. 1:200 → 0.2.</summary>
+        public static double SectionPaperScale(double planN)
+        {
+            if (planN < 1.0) planN = 200.0;
+            return planN / 1000.0;
+        }
+
+        /// <summary>
+        /// Ручка «Ширина» стоит на левом конце. Сдвиг точки вставки вдоль разреза,
+        /// чтобы середина концов осталась на центре. Ноль, когда длина равна 28 мм блока.
+        /// </summary>
+        public static double SectionInsertShift(double cutLen, double paperScale)
+        {
+            if (cutLen < 0.05) cutLen = 0.05;
+            if (paperScale < 1e-9) paperScale = 0.2;
+            return SectionTipMm * paperScale - cutLen * 0.5;
+        }
+
+        public static double SectionArrowModel(double paperScale)
+        {
+            if (paperScale < 1e-9) paperScale = 0.2;
+            return SectionArrowMm * paperScale;
+        }
+
         public static List<WellPt> Square(double x, double y, double side)
         {
             double h = side * 0.5;
