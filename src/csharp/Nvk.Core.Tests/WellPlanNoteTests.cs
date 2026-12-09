@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Nvk.Core;
 using Xunit;
@@ -106,6 +107,39 @@ namespace Nvk.Core.Tests
             Assert.Equal(-7.5, ay, 6);
             Assert.Equal(7.5, by, 6);
             Assert.Equal(0.0, (ay + by) * 0.5, 6);
+        }
+
+        [Fact]
+        public void SharedTrenchCutsAcrossNotAlong()
+        {
+            double[] ax, ay, bx, by;
+            Dirs(out ax, out ay, 201.5, 21.3, 290.9);
+            Dirs(out bx, out by, 110.9);
+            double tx, ty;
+            Assert.True(WellPlanNote.SharedTrench(ax, ay, bx, by, out tx, out ty));
+            double px, py;
+            WellPlanNote.Rotate90(tx, ty, out px, out py);
+            Assert.True(WellPlanNote.SectionParallel(px, py, Math.Cos(Rad(21.0)), Math.Sin(Rad(21.0))));
+            Assert.False(WellPlanNote.SectionParallel(px, py, Math.Cos(Rad(291.5)), Math.Sin(Rad(291.5))));
+            double nx, ny;
+            Assert.False(WellPlanNote.SharedTrench(
+                new[] { 1.0 }, new[] { 0.0 }, new[] { 0.0 }, new[] { 1.0 }, out nx, out ny));
+        }
+
+        static double Rad(double deg)
+        {
+            return deg * Math.PI / 180.0;
+        }
+
+        static void Dirs(out double[] x, out double[] y, params double[] deg)
+        {
+            x = new double[deg.Length];
+            y = new double[deg.Length];
+            for (int i = 0; i < deg.Length; i++)
+            {
+                x[i] = Math.Cos(Rad(deg[i]));
+                y[i] = Math.Sin(Rad(deg[i]));
+            }
         }
 
         [Fact]

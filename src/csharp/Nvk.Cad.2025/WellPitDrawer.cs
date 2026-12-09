@@ -1991,8 +1991,8 @@ namespace Nvk.Cad
 
         /// <summary>
         /// На одном колодце — одно сечение поперёк его оси.
-        /// На двойном котловане — одно, если оси совпадают, иначе два:
-        /// второе строго на 90° к первому.
+        /// Два колодца в одной траншее — оба сечения поперёк общей трубы.
+        /// Если общей трубы нет, второе сечение строго на 90° к первому.
         /// </summary>
         static void DrawSections(BlockTableRecord ms, Transaction tr, List<WellItem> grp, WellPitShape pit)
         {
@@ -2003,9 +2003,22 @@ namespace Nvk.Cad
                 if (grp[i] != null && grp[i].W != null) { first = grp[i]; break; }
             }
             if (first == null) return;
-            double px, py;
-            AcrossOf(first, pit, out px, out py);
-            DrawSection(ms, tr, first, pit, px, py);
+            double trenchX, trenchY;
+            if (grp.Count >= 2 && TrySharedTrench(grp, out trenchX, out trenchY))
+            {
+                double px, py;
+                WellPlanNote.Rotate90(trenchX, trenchY, out px, out py);
+                for (int i = 0; i < grp.Count; i++)
+                {
+                    if (grp[i] == null || grp[i].W == null) continue;
+                    DrawSection(ms, tr, grp[i], pit, px, py);
+                }
+                NvkLog.Write("[НВК] котлован " + PitNames(grp) + ": сечения поперёк траншеи");
+                return;
+            }
+            double fx, fy;
+            AcrossOf(first, pit, out fx, out fy);
+            DrawSection(ms, tr, first, pit, fx, fy);
             if (grp.Count < 2) return;
             WellItem other = null;
             for (int i = 0; i < grp.Count; i++)
@@ -2014,7 +2027,7 @@ namespace Nvk.Cad
                 if (it == null || it == first || it.W == null) continue;
                 double ox, oy;
                 AcrossOf(it, pit, out ox, out oy);
-                if (WellPlanNote.SectionParallel(px, py, ox, oy)) continue;
+                if (WellPlanNote.SectionParallel(fx, fy, ox, oy)) continue;
                 other = it;
                 break;
             }
@@ -2024,9 +2037,46 @@ namespace Nvk.Cad
                 return;
             }
             double qx, qy;
-            WellPlanNote.Rotate90(px, py, out qx, out qy);
+            WellPlanNote.Rotate90(fx, fy, out qx, out qy);
             DrawSection(ms, tr, other, pit, qx, qy);
             NvkLog.Write("[НВК] котлован " + PitNames(grp) + ": сечения 2, второе +90°");
+        }
+
+        static bool TrySharedTrench(List<WellItem> grp, out double tx, out double ty)
+        {
+            tx = 1.0;
+            ty = 0.0;
+            for (int i = 0; i < grp.Count; i++)
+            {
+                List<double> ax, ay;
+                PipeDirs(grp[i], out ax, out ay);
+                for (int j = i + 1; j < grp.Count; j++)
+                {
+                    List<double> bx, by;
+                    PipeDirs(grp[j], out bx, out by);
+                    if (WellPlanNote.SharedTrench(ax, ay, bx, by, out tx, out ty))
+                        return true;
+                }
+            }
+            return false;
+        }
+
+        static void PipeDirs(WellItem it, out List<double> dx, out List<double> dy)
+        {
+            dx = new List<double>();
+            dy = new List<double>();
+            var pipes = it != null && it.W != null ? it.W.Pipes : null;
+            if (pipes == null) return;
+            for (int i = 0; i < pipes.Count; i++)
+            {
+                var p = pipes[i];
+                if (p == null) continue;
+                double x = p.X1 - p.X0;
+                double y = p.Y1 - p.Y0;
+                if (x * x + y * y < 1e-8) continue;
+                dx.Add(x);
+                dy.Add(y);
+            }
         }
 
         static string PitNames(List<WellItem> grp)

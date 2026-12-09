@@ -204,6 +204,33 @@ namespace Nvk.Core
             return d >= Math.Cos(20.0 * Math.PI / 180.0);
         }
 
+        /// <summary>
+        /// Общая траншея двух колодцев: одна и та же труба, в том числе встречная.
+        /// Сечение тогда поперёк этой оси у каждого, а не вдоль траншеи.
+        /// </summary>
+        public static bool SharedTrench(IList<double> ax, IList<double> ay, IList<double> bx, IList<double> by,
+            out double tx, out double ty)
+        {
+            tx = 1.0;
+            ty = 0.0;
+            if (ax == null || ay == null || bx == null || by == null) return false;
+            int n = ax.Count < ay.Count ? ax.Count : ay.Count;
+            int m = bx.Count < by.Count ? bx.Count : by.Count;
+            for (int i = 0; i < n; i++)
+            {
+                for (int j = 0; j < m; j++)
+                {
+                    if (!SectionParallel(ax[i], ay[i], bx[j], by[j])) continue;
+                    double len = Math.Sqrt(ax[i] * ax[i] + ay[i] * ay[i]);
+                    if (len < 1e-9) continue;
+                    tx = ax[i] / len;
+                    ty = ay[i] / len;
+                    return true;
+                }
+            }
+            return false;
+        }
+
         public static double SectionArrowModel(double paperScale)
         {
             if (paperScale < 1e-9) paperScale = 0.2;
