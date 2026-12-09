@@ -100,6 +100,8 @@ namespace Nvk.Cad
             var doc = AcadApp.DocumentManager.MdiActiveDocument;
             if (doc == null) return;
             NvkPalette.Flush();
+            NvkLog.Write("[НВК] колодцы старт " + (keepRot ? "обновить" : "построить")
+                + (NvkUiState.WellCsAsCut ? "  вывод разрезы" : "  вывод сечения"));
             WellAlbumSession.Clear();
             var ed = doc.Editor;
             var cfg = CfgFromUi();

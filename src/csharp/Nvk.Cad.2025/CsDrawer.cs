@@ -171,8 +171,7 @@ namespace Nvk.Cad
             {
                 if (it == null || it.Geom == null) continue;
                 double osh = TrenchGeom.Osh(it.Geom.Elev);
-                double tblH = cut ? 0.0
-                    : CsAnnot.TableHeight(it.Geom, ProfileKind.Razrabotka, hw, it.Slope, it.Slope, tbl, null);
+                double tblH = CsAnnot.TableHeight(it.Geom, ProfileKind.Razrabotka, hw, it.Slope, it.Slope, tbl, null);
                 double need = (it.Geom.Elev.Surface - osh + 0.3) * scale + tblH + 5.0 * th;
                 if (need > rowGap) rowGap = need;
             }
@@ -196,7 +195,7 @@ namespace Nvk.Cad
                     var fill = NvkUiState.WellFillFor(it.Handle);
                     ObjectId btrId = RecreateBlock(tr, bt, bname, btr =>
                     {
-                        DrawWellStage(btr, tr, it, fill, stage, wellNo, cut, scale, m, hw, th);
+                        DrawWellStage(btr, tr, it, fill, stage, wellNo, cut, scale, m, hw, th, true);
                     });
                     var br = new BlockReference(ins, btrId);
                     br.Layer = LayerIns;
@@ -208,8 +207,7 @@ namespace Nvk.Cad
                     else
                         DrawSandPadDims(ms, tr, it.Geom, it.SandHalf, scale, m, ins.X, ins.Y);
                     double oshCs = TrenchGeom.Osh(it.Geom.Elev);
-                    double tblHcs = cut ? 0.0
-                        : CsAnnot.TableHeight(it.Geom, WellCutStage.KindOf(stage), hw, m, m, tbl, null);
+                    double tblHcs = CsAnnot.TableHeight(it.Geom, WellCutStage.KindOf(stage), hw, m, m, tbl, null);
                     double x0 = ins.X - hw * scale - labW - 2.0 * th;
                     double x1 = ins.X + hw * scale + 5.0 * th;
                     double y0 = ins.Y - tblHcs - 2.0 * th;
@@ -219,19 +217,20 @@ namespace Nvk.Cad
                 }
             }
             return "[НВК] колодцы " + (cut ? "разрезов " : "сечений ") + nIns
+                 + "  таблица"
                  + "  (" + items.Count + " кол. × " + nSt
                  + ")  шагX=" + colGap.ToString("0.0")
                  + "  шагY=" + rowGap.ToString("0.0");
         }
 
         static void DrawWellStage(BlockTableRecord btr, Transaction tr, WellCsDraw it,
-            WellFill fill, int stage, int wellNo, bool cut, double scale, double m, double hw, double th)
+            WellFill fill, int stage, int wellNo, bool cut, double scale, double m, double hw, double th, bool withTable)
         {
             var kind = WellCutStage.KindOf(stage);
             string title = WellCutStage.Title(wellNo, cut);
             double sandH = it.SandHalf > 1e-6 ? it.SandHalf : 0.0;
             DrawLevel(btr, tr, it.Geom, kind, scale, m, m, stage - 1, 0, 0, hw, false,
-                title, !cut, false, sandH, false);
+                title, withTable, false, sandH, false);
             DrawPitFloorLine(btr, tr, it.Geom, scale, 0, 0);
             double osh = TrenchGeom.Osh(it.Geom.Elev);
             double zSeat = it.Geom.Elev.SandTop;
