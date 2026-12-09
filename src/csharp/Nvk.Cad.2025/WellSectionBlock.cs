@@ -10,7 +10,8 @@ namespace Nvk.Cad
     /// <summary>
     /// Знак разреза — динамический блок !Разрез из шаблона.
     /// Масштаб вставки равен масштабу плана и не меняет ширину.
-    /// Ширина — длина по бровке, по центру сечения. Поворот — вдоль сечения.
+    /// Ширина — длина знака в метрах, по центру вставки.
+    /// Поворот только у свойства «Поворот разреза». Вставка и «Поворот текста» — 0.
     /// </summary>
     static class WellSectionBlock
     {
@@ -32,7 +33,7 @@ namespace Nvk.Cad
             double my = (y1 + y2) * 0.5;
             var br = new BlockReference(new Point3d(mx, my, 0.0), id);
             br.ScaleFactors = new Scale3d(scale, scale, scale);
-            br.Rotation = ang;
+            br.Rotation = 0.0;
             try { br.Layer = layer; } catch (System.Exception) { }
             br.ColorIndex = 7;
             ms.AppendEntity(br);
@@ -41,7 +42,7 @@ namespace Nvk.Cad
             try
             {
                 if (br.IsDynamicBlock)
-                    stretched = ApplyGrips(br, len, scale);
+                    stretched = ApplyGrips(br, len, scale, ang);
             }
             catch (System.Exception) { }
             if (stretched)
@@ -55,9 +56,10 @@ namespace Nvk.Cad
             return true;
         }
 
-        static bool ApplyGrips(BlockReference br, double cutLen, double scale)
+        static bool ApplyGrips(BlockReference br, double cutLen, double scale, double ang)
         {
             bool stretched = false;
+            bool turned = false;
             double arrow = WellPlanNote.SectionArrowModel(scale);
             foreach (DynamicBlockReferenceProperty p in br.DynamicBlockReferencePropertyCollection)
             {
@@ -65,7 +67,16 @@ namespace Nvk.Cad
                 string n = p.PropertyName ?? "";
                 try
                 {
-                    if (n.IndexOf("-->>", StringComparison.Ordinal) >= 0)
+                    if (n.IndexOf("разреза", StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        turned = true;
+                        WriteAngle(p, ang);
+                    }
+                    else if (n.IndexOf("оворот", StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        WriteAngle(p, 0.0);
+                    }
+                    else if (n.IndexOf("-->>", StringComparison.Ordinal) >= 0)
                     {
                         p.Value = cutLen;
                         stretched = true;
@@ -78,7 +89,25 @@ namespace Nvk.Cad
                 }
                 catch (System.Exception) { }
             }
+            if (!turned)
+                NvkLog.Write("[НВК] блок разреза: нет свойства «Поворот разреза»");
             return stretched;
+        }
+
+        /// <summary>Угловое свойство блока ждёт радианы. Линейное — градусы.</summary>
+        static void WriteAngle(DynamicBlockReferenceProperty p, double radians)
+        {
+            bool angular = true;
+            try
+            {
+                angular = p.UnitsType == DynamicBlockReferencePropertyUnitsType.Angular;
+            }
+            catch (System.Exception) { }
+            double turn = angular ? Math.PI * 2.0 : 360.0;
+            double v = angular ? radians : radians * 180.0 / Math.PI;
+            v %= turn;
+            if (v < 0.0) v += turn;
+            p.Value = v;
         }
 
         static void PutNumbers(Transaction tr, BlockReference br, string number)

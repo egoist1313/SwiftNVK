@@ -270,8 +270,8 @@ namespace Nvk.Cad
                                 batch.Sand.Add(new List<WellPt>(sandPad));
                             DrawName(ms, tr, grp[i].W, grp[i].S != null ? grp[i].S : shape);
                             DrawAlbumMarks(ms, tr, grp[i]);
-                            DrawSection(ms, tr, grp[i], shape);
                         }
+                        DrawSections(ms, tr, grp, shape);
                         var berm = shape != null && shape.Berm != null && shape.Berm.Count >= 3
                             ? shape.Berm
                             : (shape != null ? shape.Outer : null);
@@ -1186,7 +1186,7 @@ namespace Nvk.Cad
             double gap = Math.Max(0.8, PlanText() * 2.0);
             double tx = w.X + px * (reach + gap);
             double ty = w.Y + py * (reach + gap);
-            PlainLeader(NvkLeader.Make(ms, tr, LayerTxt, w.X, w.Y, tx, ty, name));
+            NameLeader(NvkLeader.Make(ms, tr, LayerTxt, w.X, w.Y, tx, ty, name));
         }
 
         static List<List<WellItem>> ClusterItems(List<WellItem> items)
@@ -1938,7 +1938,34 @@ namespace Nvk.Cad
             return PlanView.PaperMmToModel(WellPlanNote.TextMm, n);
         }
 
-        /// <summary>Высота 2.5 мм на листе плана. Аннотативность стиля её раздувает.</summary>
+        /// <summary>
+        /// Номер колодца: 2.5 мм на листе и аннотативная.
+        /// Высота в метрах чертежа — мм/1000. Значение 2.5 при масштабе 1:N раздувает текст.
+        /// </summary>
+        static void NameLeader(MLeader ml)
+        {
+            if (ml == null) return;
+            double paper = WellPlanNote.TextMm / 1000.0;
+            try { ml.Annotative = AnnotativeStates.True; } catch (Exc) { }
+            ml.Color = Aci(7);
+            try
+            {
+                var mt = ml.MText;
+                if (mt != null)
+                {
+                    mt.TextHeight = paper;
+                    mt.Color = Aci(7);
+                    ml.MText = mt;
+                }
+            }
+            catch (Exc) { }
+            try { ml.TextHeight = paper; } catch (Exc) { }
+            try { ml.ArrowSize = paper; } catch (Exc) { }
+            try { ml.DoglegLength = Math.Max(0.001, paper * 0.8); } catch (Exc) { }
+            NvkAnno.EnsureVisible(ml);
+        }
+
+        /// <summary>Площади: 2.5 мм на листе плана, без аннотативности.</summary>
         static void PlainLeader(MLeader ml)
         {
             if (ml == null) return;
@@ -1962,12 +1989,72 @@ namespace Nvk.Cad
             try { ml.TextHeight = h; } catch (Exc) { }
         }
 
-        static void DrawSection(BlockTableRecord ms, Transaction tr, WellItem it, WellPitShape pit)
+        /// <summary>
+        /// На одном колодце — одно сечение поперёк его оси.
+        /// На двойном котловане — одно, если оси совпадают, иначе два:
+        /// второе строго на 90° к первому.
+        /// </summary>
+        static void DrawSections(BlockTableRecord ms, Transaction tr, List<WellItem> grp, WellPitShape pit)
+        {
+            if (grp == null || grp.Count == 0) return;
+            WellItem first = null;
+            for (int i = 0; i < grp.Count; i++)
+            {
+                if (grp[i] != null && grp[i].W != null) { first = grp[i]; break; }
+            }
+            if (first == null) return;
+            double px, py;
+            AcrossOf(first, pit, out px, out py);
+            DrawSection(ms, tr, first, pit, px, py);
+            if (grp.Count < 2) return;
+            WellItem other = null;
+            for (int i = 0; i < grp.Count; i++)
+            {
+                var it = grp[i];
+                if (it == null || it == first || it.W == null) continue;
+                double ox, oy;
+                AcrossOf(it, pit, out ox, out oy);
+                if (WellPlanNote.SectionParallel(px, py, ox, oy)) continue;
+                other = it;
+                break;
+            }
+            if (other == null)
+            {
+                NvkLog.Write("[НВК] котлован " + PitNames(grp) + ": сечение 1");
+                return;
+            }
+            double qx, qy;
+            WellPlanNote.Rotate90(px, py, out qx, out qy);
+            DrawSection(ms, tr, other, pit, qx, qy);
+            NvkLog.Write("[НВК] котлован " + PitNames(grp) + ": сечения 2, второе +90°");
+        }
+
+        static string PitNames(List<WellItem> grp)
+        {
+            var sb = new System.Text.StringBuilder();
+            for (int i = 0; i < grp.Count; i++)
+            {
+                var w = grp[i] != null ? grp[i].W : null;
+                string name = w != null && !string.IsNullOrWhiteSpace(w.Name) ? w.Name : "?";
+                if (sb.Length > 0) sb.Append(", ");
+                sb.Append(name);
+            }
+            return sb.ToString();
+        }
+
+        static void AcrossOf(WellItem it, WellPitShape pit, out double px, out double py)
+        {
+            var s = it != null ? (it.S ?? pit) : pit;
+            px = s != null ? s.Px : 0.0;
+            py = s != null ? s.Py : 1.0;
+            if (px * px + py * py < 1e-8) { px = 0.0; py = 1.0; }
+        }
+
+        static void DrawSection(BlockTableRecord ms, Transaction tr, WellItem it, WellPitShape pit,
+            double px, double py)
         {
             if (it == null || it.W == null) return;
             var s = it.S ?? pit;
-            double px = s != null ? s.Px : 0.0;
-            double py = s != null ? s.Py : 1.0;
             if (px * px + py * py < 1e-8) { px = 0.0; py = 1.0; }
             double half = s != null && s.BermAcross > 0.2 ? s.BermAcross : 1.5;
             IList<WellPt> ring = null;
@@ -1975,10 +2062,12 @@ namespace Nvk.Cad
             else if (s != null && s.Berm != null && s.Berm.Count >= 3) ring = s.Berm;
             double x1, y1, x2, y2;
             WellPlanNote.CutSpan(it.W.X, it.W.Y, px, py, half, ring, out x1, out y1, out x2, out y2);
+            double ax, ay, bx, by;
+            WellPlanNote.SectionMarkEnds(x1, y1, x2, y2, out ax, out ay, out bx, out by);
             string num = (it.No < 1 ? 1 : it.No).ToString(CultureInfo.InvariantCulture);
-            if (WellSectionBlock.Place(ms.Database, tr, ms, x1, y1, x2, y2, num, LayerSec))
+            if (WellSectionBlock.Place(ms.Database, tr, ms, ax, ay, bx, by, num, LayerSec))
                 return;
-            DrawSectionLines(ms, tr, x1, y1, x2, y2, num);
+            DrawSectionLines(ms, tr, ax, ay, bx, by, num);
         }
 
         static void DrawSectionLines(BlockTableRecord ms, Transaction tr,

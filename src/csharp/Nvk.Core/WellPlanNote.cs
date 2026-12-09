@@ -60,6 +60,9 @@ namespace Nvk.Core
         public const double SitSquare = 3.0;
         public const double TextMm = 2.5;
 
+        /// <summary>Знак разреза длиннее хорды бровки в этом месте. Минимум 2.5.</summary>
+        public const double SectionWidthFactor = 2.5;
+
         /// <summary>
         /// Слот «Д размеры» для стороны плана.
         /// Справа тот же слот, что у фактической ширины подошвы.
@@ -146,10 +149,59 @@ namespace Nvk.Core
         /// <summary>
         /// Ширина разреза — абсолютная длина по бровке и сидит по центру вставки.
         /// Масштаб блока меняет стрелки и текст, на ширину и на центр не влияет.
+        /// Знак длиннее хорды: SectionWidthFactor, лишнее поровну с обеих сторон.
         /// </summary>
         public static double SectionInsertShift(double cutLen, double paperScale)
         {
             return 0.0;
+        }
+
+        /// <summary>Концы знака: та же ось, длина хорды × SectionWidthFactor, центр на середине.</summary>
+        public static void SectionMarkEnds(double x1, double y1, double x2, double y2,
+            out double ax, out double ay, out double bx, out double by)
+        {
+            double mx = (x1 + x2) * 0.5;
+            double my = (y1 + y2) * 0.5;
+            double dx = x2 - x1;
+            double dy = y2 - y1;
+            double len = Math.Sqrt(dx * dx + dy * dy);
+            double factor = SectionWidthFactor < 1.0 ? 1.0 : SectionWidthFactor;
+            if (len < 1e-9)
+            {
+                ax = x1;
+                ay = y1;
+                bx = x2;
+                by = y2;
+                return;
+            }
+            double h = len * factor * 0.5;
+            double ux = dx / len;
+            double uy = dy / len;
+            ax = mx - ux * h;
+            ay = my - uy * h;
+            bx = mx + ux * h;
+            by = my + uy * h;
+        }
+
+        /// <summary>Второе сечение двойного котлована: первое, повёрнутое на +90°.</summary>
+        public static void Rotate90(double x, double y, out double rx, out double ry)
+        {
+            rx = -y;
+            ry = x;
+        }
+
+        /// <summary>
+        /// Оси почти совпадают, включая встречное направление.
+        /// Тогда на двойном котловане остаётся одно сечение.
+        /// </summary>
+        public static bool SectionParallel(double ax, double ay, double bx, double by)
+        {
+            double al = Math.Sqrt(ax * ax + ay * ay);
+            double bl = Math.Sqrt(bx * bx + by * by);
+            if (al < 1e-9 || bl < 1e-9) return true;
+            double d = Math.Abs((ax * bx + ay * by) / (al * bl));
+            if (d > 1.0) d = 1.0;
+            return d >= Math.Cos(20.0 * Math.PI / 180.0);
         }
 
         public static double SectionArrowModel(double paperScale)

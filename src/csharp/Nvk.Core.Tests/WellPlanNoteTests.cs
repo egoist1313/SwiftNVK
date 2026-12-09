@@ -95,6 +95,32 @@ namespace Nvk.Core.Tests
             Assert.Equal(0.0, WellPlanNote.SectionInsertShift(2.31, 0.5), 6);
         }
 
+        [Fact]
+        public void SectionMarkIsTwoAndAHalfTheLocalWidth()
+        {
+            double ax, ay, bx, by;
+            WellPlanNote.SectionMarkEnds(0, -3, 0, 3, out ax, out ay, out bx, out by);
+            Assert.Equal(2.5, WellPlanNote.SectionWidthFactor, 6);
+            Assert.Equal(0.0, ax, 6);
+            Assert.Equal(0.0, bx, 6);
+            Assert.Equal(-7.5, ay, 6);
+            Assert.Equal(7.5, by, 6);
+            Assert.Equal(0.0, (ay + by) * 0.5, 6);
+        }
+
+        [Fact]
+        public void DoublePitSecondCutIsNinetyDegrees()
+        {
+            double rx, ry;
+            WellPlanNote.Rotate90(0.6, 0.8, out rx, out ry);
+            Assert.Equal(-0.8, rx, 6);
+            Assert.Equal(0.6, ry, 6);
+            Assert.True(WellPlanNote.SectionParallel(1, 0, -1, 0.1));
+            Assert.True(WellPlanNote.SectionParallel(1, 0, 1, 0.3));
+            Assert.False(WellPlanNote.SectionParallel(1, 0, 0, 1));
+            Assert.False(WellPlanNote.SectionParallel(1, 0, 1, 1));
+        }
+
         static PitSideDim Find(List<PitSideDim> dims, string side)
         {
             for (int i = 0; i < dims.Count; i++)
