@@ -180,7 +180,7 @@ namespace Nvk.Core.Tests
             Assert.Contains("Объем песчаного основания", sand);
             string pit = WellAlbum.ExcavationFormula(
                 new[] { 6.0 }, new[] { 1.0 }, new[] { 2.0 }, new[] { 2.0 });
-            Assert.Contains("(6,00+2,00)/2×2,00", pit);
+            Assert.Contains("(6,00+2,00)/2*2,00", pit);
             Assert.Contains("8,00", pit);
             string lead = WellAlbum.LeaderRazr(6.46, 1.26, 4.0, 0.40, 1.85);
             Assert.Contains("Sбровка=6,46м2", lead);
@@ -224,7 +224,7 @@ namespace Nvk.Core.Tests
             Assert.Equal("0,00\\XД0,00", WellAlbum.ThickDim(-1.0, -0.05));
             Assert.DoesNotContain("−", sand);
             string back = WellAlbum.BackfillFormula(new[] { 5.0 }, new[] { 3.0 }, new[] { 1.0 });
-            Assert.Contains("(5,00+3,00)/2×1,00", back);
+            Assert.Contains("(5,00+3,00)/2*1,00", back);
             Assert.Contains("4,00", back);
             Assert.Contains("Объем обратной засыпки", back);
             Assert.Contains("∅1000", WellAlbum.PlasticLine(4, 1.0));

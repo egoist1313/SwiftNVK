@@ -35,7 +35,7 @@ namespace Nvk.Core
     /// Песок — поверхность песка и подошва минус колодец.
     /// Засыпка — бровка и поверхность песка минус траншея и минус часть
     /// колодца, которая шире траншеи.
-    /// Песок и засыпка: (S1+S2)/2×Hср. Разработка печатает (Sбр+Sпод)/2×Hср.
+    /// Песок и засыпка: (S1+S2)/2*Hср. Разработка печатает (Sбр+Sпод)/2*Hср.
     /// Штриховка песка на плане — прямоугольник подушки, его контур не режется.
     /// </summary>
     public static class WellAlbum
@@ -187,7 +187,7 @@ namespace Nvk.Core
 
         public static string SandFormula(IList<double> tops, IList<double> bots, IList<double> hs)
         {
-            return PrismText("Объем песчаного основания: (Sпов+Sпод)/2×Hср=", tops, bots, hs);
+            return PrismText("Объем песчаного основания: (Sпов+Sпод)/2*Hср=", tops, bots, hs);
         }
 
         public static string ExcavationFormula(
@@ -207,11 +207,11 @@ namespace Nvk.Core
                 double v = Math.Round((sb + sf) * 0.5 * z, 2);
                 sum += v;
                 if (parts.Length > 0) parts.Append("+");
-                parts.Append("(").Append(Num(sb)).Append("+").Append(Num(sf)).Append(")/2×").Append(Num(z));
+                parts.Append("(").Append(Num(sb)).Append("+").Append(Num(sf)).Append(")/2*").Append(Num(z));
             }
             sum = Math.Round(sum, 2);
             if (parts.Length == 0) parts.Append("0,00");
-            return "Объем разработки котлована: (Sбр+Sпод)/2×Hср=" + parts + "=" + Num(sum) + " м3";
+            return "Объем разработки котлована: (Sбр+Sпод)/2*Hср=" + parts + "=" + Num(sum) + " м3";
         }
 
         /// <summary>Sбровка и Sподошва — полные площади, без вычета траншеи.</summary>
@@ -334,10 +334,10 @@ namespace Nvk.Core
 
         public static string BackfillFormula(IList<double> tops, IList<double> bots, IList<double> hs)
         {
-            return PrismText("Объем обратной засыпки: (Sбр+Sпес)/2×Hср=", tops, bots, hs);
+            return PrismText("Объем обратной засыпки: (Sбр+Sпес)/2*Hср=", tops, bots, hs);
         }
 
-        /// <summary>(S1+S2)/2×H по уже округлённым до 0,01 операндам.</summary>
+        /// <summary>(S1+S2)/2*H по уже округлённым до 0,01 операндам.</summary>
         public static double RoundedPrism(double s1, double s2, double h)
         {
             double a = Math.Round(s1, 2);
@@ -366,7 +366,7 @@ namespace Nvk.Core
                 sum += v;
                 if (parts.Length > 0) parts.Append("+");
                 parts.Append("(").Append(Num(x)).Append("+").Append(Num(y))
-                    .Append(")/2×").Append(Num(z));
+                    .Append(")/2*").Append(Num(z));
             }
             sum = Math.Round(sum, 2);
             if (parts.Length == 0) parts.Append("0,00");
