@@ -160,7 +160,9 @@ namespace Nvk.Cad
             foreach (var it in items)
             {
                 if (it == null || it.Geom == null) continue;
-                double x = Math.Max(TrenchGeom.XTopLeft(it.Geom, it.Slope), TrenchGeom.XTopRight(it.Geom, it.Slope));
+                double mL0, mR0;
+                WellSlopes(it, out mL0, out mR0);
+                double x = Math.Max(TrenchGeom.XTopLeft(it.Geom, mL0), TrenchGeom.XTopRight(it.Geom, mR0));
                 if (it.Geom.Hit != null && NvkUiState.HalfWidth > x) x = NvkUiState.HalfWidth;
                 if (x > hw) hw = x;
             }
@@ -173,8 +175,10 @@ namespace Nvk.Cad
             foreach (var it in items)
             {
                 if (it == null || it.Geom == null) continue;
+                double mL0, mR0;
+                WellSlopes(it, out mL0, out mR0);
                 double osh = TrenchGeom.Osh(it.Geom.Elev);
-                double tblH = CsAnnot.TableHeight(it.Geom, ProfileKind.Razrabotka, hw, it.Slope, it.Slope, tbl, null);
+                double tblH = CsAnnot.TableHeight(it.Geom, ProfileKind.Razrabotka, hw, mL0, mR0, tbl, null);
                 double need = (it.Geom.Elev.Surface - osh + 0.3) * scale + tblH + 5.0 * th;
                 if (need > rowGap) rowGap = need;
             }
@@ -188,7 +192,8 @@ namespace Nvk.Cad
             {
                 var it = items[i];
                 if (it == null || it.Geom == null) continue;
-                double m = it.Slope;
+                double mL, mR;
+                WellSlopes(it, out mL, out mR);
                 for (int s = 1; s <= nSt; s++)
                 {
                     var ins = new Point3d(origin.X + (s - 1) * colGap, origin.Y - i * rowGap, 0.0);
@@ -198,7 +203,7 @@ namespace Nvk.Cad
                     var fill = NvkUiState.WellFillFor(it.Handle);
                     ObjectId btrId = RecreateBlock(tr, bt, bname, btr =>
                     {
-                        DrawWellStage(btr, tr, it, fill, stage, wellNo, cut, scale, m, hw, th, true);
+                        DrawWellStage(btr, tr, it, fill, stage, wellNo, cut, scale, mL, mR, hw, th, true);
                     });
                     var br = new BlockReference(ins, btrId);
                     br.Layer = LayerIns;
@@ -209,13 +214,13 @@ namespace Nvk.Cad
                     try
                     {
                         if (stage <= 1)
-                            DrawDims(ms, tr, it.Geom, WellCutStage.KindOf(stage), scale, m, m, ins.X, ins.Y, null);
+                            DrawDims(ms, tr, it.Geom, WellCutStage.KindOf(stage), scale, mL, mR, ins.X, ins.Y, null);
                         else
-                            DrawSandPadDims(ms, tr, it.Geom, it.SandHalf, scale, m, ins.X, ins.Y);
+                            DrawSandPadDims(ms, tr, it.Geom, it.SandHalf, scale, mL, mR, ins.X, ins.Y);
                     }
                     finally { _wellDim = false; }
                     double oshCs = TrenchGeom.Osh(it.Geom.Elev);
-                    double tblHcs = CsAnnot.TableHeight(it.Geom, WellCutStage.KindOf(stage), hw, m, m, tbl, null);
+                    double tblHcs = CsAnnot.TableHeight(it.Geom, WellCutStage.KindOf(stage), hw, mL, mR, tbl, null);
                     double x0 = ins.X - hw * scale - labW - 2.0 * th;
                     double x1 = ins.X + hw * scale + 5.0 * th;
                     double y0 = ins.Y - tblHcs - 2.0 * th;
@@ -231,13 +236,27 @@ namespace Nvk.Cad
                  + "  шагY=" + rowGap.ToString("0.0");
         }
 
+        static void WellSlopes(WellCsDraw it, out double mL, out double mR)
+        {
+            double fallback = it != null ? it.Slope : 0.0;
+            if (fallback < 0.0) fallback = 0.0;
+            if (it == null || it.Geom == null)
+            {
+                mL = fallback;
+                mR = fallback;
+                return;
+            }
+            mL = it.Geom.SlopeLeft(fallback);
+            mR = it.Geom.SlopeRight(fallback);
+        }
+
         static void DrawWellStage(BlockTableRecord btr, Transaction tr, WellCsDraw it,
-            WellFill fill, int stage, int wellNo, bool cut, double scale, double m, double hw, double th, bool withTable)
+            WellFill fill, int stage, int wellNo, bool cut, double scale, double mL, double mR, double hw, double th, bool withTable)
         {
             var kind = WellCutStage.KindOf(stage);
             string title = WellCutStage.Title(wellNo, cut);
             double sandH = it.SandHalf > 1e-6 ? it.SandHalf : 0.0;
-            DrawLevel(btr, tr, it.Geom, kind, scale, m, m, stage - 1, 0, 0, hw, false,
+            DrawLevel(btr, tr, it.Geom, kind, scale, mL, mR, stage - 1, 0, 0, hw, false,
                 title, withTable, false, sandH, false);
             DrawPitFloorLine(btr, tr, it.Geom, scale, 0, 0);
             double osh = TrenchGeom.Osh(it.Geom.Elev);
@@ -250,7 +269,7 @@ namespace Nvk.Cad
             for (int i = 0; i < parts.Count; i++)
                 if (parts[i].OuterR > wellR) wellR = parts[i].OuterR;
             if (stage >= 2)
-                DrawWellFill(btr, tr, it.Geom, wellR, scale, osh, 0, 0, m,
+                DrawWellFill(btr, tr, it.Geom, wellR, scale, osh, 0, 0, mL, mR,
                     WellCutStage.ShowsBackfill(stage), sandH);
             if (WellCutStage.ShowsWell(stage))
                 DrawWellBody(btr, tr, parts, zSeat, scale, osh, 0, 0, WellCutStage.ShowsPartCallout(stage));
@@ -343,7 +362,7 @@ namespace Nvk.Cad
         /// На засыпке песок штрихуется до поверхности земли, без подписей элементов.
         /// </summary>
         static void DrawWellFill(BlockTableRecord btr, Transaction tr, SectionGeom g,
-            double wellR, double sc, double osh, double ox, double oy, double m, bool soil, double sandHalf)
+            double wellR, double sc, double osh, double ox, double oy, double mL, double mR, bool soil, double sandHalf)
         {
             if (g == null) return;
             if (wellR < 0.1) wellR = 0.5;
@@ -351,7 +370,7 @@ namespace Nvk.Cad
             if (soil)
             {
                 double bed = g.Elev != null ? g.Elev.Bedding : 0.0;
-                var bands = TrenchGeom.WellFillBands(g, m, m, wellR, bed);
+                var bands = TrenchGeom.WellFillBands(g, mL, mR, wellR, bed);
                 if (bands.Sand != null && bands.Sand.Count >= 3)
                 {
                     DrawOneBand(btr, tr, bands.Sand, bands.SandHoles, sc, osh, ox, oy, Aci(2), SandBedding(g));
@@ -361,14 +380,14 @@ namespace Nvk.Cad
                 DrawOneBand(btr, tr, bands.SoilLeft, null, sc, osh, ox, oy, Aci(5), soilFill);
                 DrawOneBand(btr, tr, bands.SoilRight, null, sc, osh, ox, oy, Aci(5), soilFill);
             }
-            DrawSandPad(btr, tr, g, sandHalf, sc, osh, ox, oy, m, !poured);
+            DrawSandPad(btr, tr, g, sandHalf, sc, osh, ox, oy, mL, mR, !poured);
         }
 
         /// <summary>Прямоугольник подсыпки: те же полуширина и отметки, что у размера.</summary>
         static void DrawSandPad(BlockTableRecord btr, Transaction tr, SectionGeom g,
-            double sandHalf, double sc, double osh, double ox, double oy, double m, bool hatch)
+            double sandHalf, double sc, double osh, double ox, double oy, double mL, double mR, bool hatch)
         {
-            var pad = TrenchGeom.SandPadOf(g, sandHalf, m);
+            var pad = TrenchGeom.SandPadOf(g, sandHalf, mL, mR);
             if (!pad.Ok) return;
             var d = ToDraw(new[]
             {
@@ -380,9 +399,9 @@ namespace Nvk.Cad
 
         /// <summary>Размер толщины и ширины сидит на рёбрах нарисованной подушки.</summary>
         static void DrawSandPadDims(BlockTableRecord btr, Transaction tr, SectionGeom g,
-            double sandHalf, double sc, double m, double ox, double oy)
+            double sandHalf, double sc, double mL, double mR, double ox, double oy)
         {
-            var pad = TrenchGeom.SandPadOf(g, sandHalf, m);
+            var pad = TrenchGeom.SandPadOf(g, sandHalf, mL, mR);
             if (!pad.Ok || g == null || g.Elev == null) return;
             double osh = TrenchGeom.Osh(g.Elev);
             double th = NvkSession.Tbl().ForCs().TextH;

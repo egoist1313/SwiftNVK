@@ -163,6 +163,9 @@ namespace Nvk.Core
         public double TrenchW { get; set; }
         public double TrenchLeft { get; set; }
         public double TrenchRight { get; set; }
+        /// <summary>Откос сечения колодца слева и справа. NaN — общий откос чертежа.</summary>
+        public double SlopeL { get; set; } = double.NaN;
+        public double SlopeR { get; set; } = double.NaN;
         public JointType Joint { get; set; }
         public List<SurfPt> SurfPts { get; set; }
         /// <summary>Профиль второй TIN: потолок обратной засыпки. Пусто — засыпка до бровки.</summary>
@@ -206,6 +209,20 @@ namespace Nvk.Core
         public double Thickness(ProfileKind kind)
         {
             return LayerStack.Thickness(kind, Elev);
+        }
+
+        /// <summary>Откос слева. NaN берёт запасной общий откос.</summary>
+        public double SlopeLeft(double fallback)
+        {
+            double m = double.IsNaN(SlopeL) ? fallback : SlopeL;
+            return m < 0.0 ? 0.0 : m;
+        }
+
+        /// <summary>Откос справа. NaN берёт запасной общий откос.</summary>
+        public double SlopeRight(double fallback)
+        {
+            double m = double.IsNaN(SlopeR) ? fallback : SlopeR;
+            return m < 0.0 ? 0.0 : m;
         }
 
         /// <summary>

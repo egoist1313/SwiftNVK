@@ -87,33 +87,87 @@ namespace Nvk.Core
         }
 
         /// <summary>
-        /// Сечение поперёк котлована получает длины размеров плана.
-        /// factFloor — правый размер (подошва), factTop — левый (бровка).
-        /// Доли лево/право сохраняются. Откос ставится так, чтобы ширина по верху
-        /// равнялась бровке. Отметки не меняются.
+        /// Хорда одного кольца по лучу через точку. Плюс — правая сторона сечения.
+        /// Кольцо без двух пересечений хорды не даёт.
         /// </summary>
-        public static void FitAcross(ref double left, ref double right, ref double slope, double depth,
-            double factFloor, double factTop)
+        public static bool Chord(double x, double y, double dx, double dy, IList<WellPt> ring,
+            out double left, out double right)
+        {
+            left = double.NaN;
+            right = double.NaN;
+            double len = Math.Sqrt(dx * dx + dy * dy);
+            if (len < 1e-9)
+            {
+                dx = 0.0;
+                dy = 1.0;
+                len = 1.0;
+            }
+            dx /= len;
+            dy /= len;
+            double tNeg, tPos;
+            if (!NearestHits(x, y, dx, dy, ring, out tNeg, out tPos)) return false;
+            left = -tNeg;
+            right = tPos;
+            return left > 1e-4 && right > 1e-4;
+        }
+
+        /// <summary>
+        /// Хорда по линии разреза. Берётся кольцо, внутри которого точка.
+        /// Если точка в нескольких кольцах, остаётся большая хорда: это нижняя
+        /// граница объединения, а не габарит всего котлована.
+        /// </summary>
+        public static bool ChordThrough(double x, double y, double dx, double dy,
+            IList<IList<WellPt>> rings, out double left, out double right)
+        {
+            left = double.NaN;
+            right = double.NaN;
+            if (rings == null) return false;
+            bool any = false;
+            double best = -1.0;
+            for (int i = 0; i < rings.Count; i++)
+            {
+                var ring = rings[i];
+                if (ring == null || ring.Count < 3) continue;
+                if (!WellPitGeom.PointInPoly(ring, x, y)) continue;
+                double l, r;
+                if (!Chord(x, y, dx, dy, ring, out l, out r)) continue;
+                double span = l + r;
+                if (any && span <= best) continue;
+                any = true;
+                best = span;
+                left = l;
+                right = r;
+            }
+            return any;
+        }
+
+        /// <summary>
+        /// Подошва сечения — хорда дна по разрезу, бровка — хорда бровки.
+        /// Сторона без хорды остаётся проектной. depth — Surface + Pavement − подошва,
+        /// как у ширины по верху XTopRaw. Откос каждой стороны выходит на свою бровку.
+        /// </summary>
+        public static void ApplyCut(ref double left, ref double right, ref double slopeL, ref double slopeR,
+            double depth, double floorL, double floorR, double bermL, double bermR)
         {
             if (left < 0.0) left = 0.0;
             if (right < 0.0) right = 0.0;
-            if (slope < 0.0) slope = 0.0;
-            double designFloor = left + right;
-            double designTop = designFloor;
-            if (depth > 0.05) designTop = designFloor + 2.0 * slope * depth;
-            if (factFloor < 0.05 || double.IsNaN(factFloor) || double.IsInfinity(factFloor))
-                factFloor = designFloor;
-            if (factTop < 0.05 || double.IsNaN(factTop) || double.IsInfinity(factTop))
-                factTop = designTop;
-            double share = designFloor > 1e-6 ? left / designFloor : 0.5;
-            if (share < 0.0) share = 0.0;
-            if (share > 1.0) share = 1.0;
-            left = factFloor * share;
-            right = factFloor - left;
+            if (double.IsNaN(slopeL) || slopeL < 0.0) slopeL = 0.0;
+            if (double.IsNaN(slopeR) || slopeR < 0.0) slopeR = 0.0;
+            if (SideOk(floorL)) left = floorL;
+            if (SideOk(floorR)) right = floorR;
             if (depth <= 0.05) return;
-            double run = factTop - factFloor;
-            if (run < 0.0) run = 0.0;
-            slope = run / (2.0 * depth);
+            if (!SideOk(bermL) || !SideOk(bermR)) return;
+            double runL = bermL - left;
+            double runR = bermR - right;
+            if (runL < 0.0) runL = 0.0;
+            if (runR < 0.0) runR = 0.0;
+            slopeL = runL / depth;
+            slopeR = runR / depth;
+        }
+
+        static bool SideOk(double v)
+        {
+            return !double.IsNaN(v) && !double.IsInfinity(v) && v > 1e-4;
         }
 
         /// <summary>

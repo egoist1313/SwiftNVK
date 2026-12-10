@@ -214,37 +214,66 @@ namespace Nvk.Core.Tests
         }
 
         [Fact]
-        public void SectionAcrossUsesTheSameFactSidesAsThePlan()
+        public void SectionCutUsesTheChordAtTheWellNotTheOtherSide()
         {
-            var berm = Rect(-3, -2, 3, 2);
-            var floor = Rect(-1.5, -1, 1.5, 1);
-            var f = WellPlanNote.FactsOf(berm, floor, 1, 0, 0, 1, 0.15, 5);
-            double left = 1.0, right = 1.0, slope = 0.5, depth = 2.0;
-            WellPlanNote.FitAcross(ref left, ref right, ref slope, depth, f.FactRight, f.FactLeft);
-            Assert.Equal(f.FactRight, left + right, 6);
-            Assert.Equal(f.FactLeft, left + right + 2.0 * slope * depth, 6);
-            Assert.InRange(left + right, 2.0 - 0.15, 2.0 + 0.15);
-            Assert.InRange(left + right + 2.0 * slope * depth, 4.0 - 0.15, 4.0 + 0.15);
+            var own = Rect(-1.01, -1.01, 1.01, 1.01);
+            var other = Rect(4.0, -1.665, 8.0, 1.665);
+            var floors = new List<IList<WellPt>> { own, other };
+            double left, right;
+            Assert.True(WellPlanNote.ChordThrough(0, 0, 0, 1, floors, out left, out right));
+            Assert.Equal(2.02, left + right, 3);
+            Assert.True(left + right < 2.5);
+            double wideL, wideR;
+            Assert.True(WellPlanNote.ChordThrough(6, 0, 0, 1, floors, out wideL, out wideR));
+            Assert.Equal(3.33, wideL + wideR, 3);
+            var berm = new List<IList<WellPt>> { Rect(-1.56, -1.56, 1.56, 1.56) };
+            double bL, bR;
+            Assert.True(WellPlanNote.ChordThrough(0, 0, 0, 5, berm, out bL, out bR));
+            double fL = 0.80, fR = 0.30, sL = 0.2, sR = 0.2;
+            WellPlanNote.ApplyCut(ref fL, ref fR, ref sL, ref sR, 2.0, left, right, bL, bR);
+            Assert.Equal(2.02, fL + fR, 3);
+            Assert.Equal(3.12, fL + fR + (sL + sR) * 2.0, 3);
+            Assert.NotEqual(3.33, fL + fR);
         }
 
         [Fact]
-        public void SectionAcrossTakesThePlanLengthWhenItsOwnWidthDiffers()
+        public void SectionCutKeepsEachSideWhenTheChordIsMissing()
         {
-            double left = 0.80, right = 0.30, slope = 0.2, depth = 2.0;
-            WellPlanNote.FitAcross(ref left, ref right, ref slope, depth, 3.33, 4.31);
-            Assert.Equal(3.33 * 0.80 / 1.10, left, 6);
-            Assert.Equal(3.33 - left, right, 6);
-            Assert.Equal(4.31, left + right + 2.0 * slope * depth, 6);
+            double left = 1.01, right = 0.71, sL = 0.2, sR = 0.25;
+            WellPlanNote.ApplyCut(ref left, ref right, ref sL, ref sR, 2.0,
+                double.NaN, double.NaN, double.NaN, double.NaN);
+            Assert.Equal(1.01, left, 9);
+            Assert.Equal(0.71, right, 9);
+            Assert.Equal(0.2, sL, 9);
+            Assert.Equal(0.25, sR, 9);
+            Assert.False(WellPlanNote.ChordThrough(0, 0, 1, 0, new List<IList<WellPt>>
+            {
+                Rect(3, -1, 5, 1)
+            }, out left, out right));
         }
 
         [Fact]
-        public void SectionAcrossKeepsDesignWhenThePlanLengthIsTheSame()
+        public void SectionCutSlopesFollowAnAsymmetricChord()
         {
-            double left = 1.2, right = 1.3, slope = 0.2;
-            WellPlanNote.FitAcross(ref left, ref right, ref slope, 3.0, 2.5, 3.7);
-            Assert.Equal(1.2, left, 9);
-            Assert.Equal(1.3, right, 9);
-            Assert.Equal(0.2, slope, 9);
+            var floor = Rect(-0.40, -2, 1.60, 2);
+            var berm = Rect(-0.80, -3, 2.40, 3);
+            double fL, fR, bL, bR;
+            Assert.True(WellPlanNote.Chord(0, 0, 1, 0, floor, out fL, out fR));
+            Assert.True(WellPlanNote.Chord(0, 0, 1, 0, berm, out bL, out bR));
+            Assert.Equal(0.40, fL, 6);
+            Assert.Equal(1.60, fR, 6);
+            double left = 1, right = 1, sL = 0.5, sR = 0.5;
+            WellPlanNote.ApplyCut(ref left, ref right, ref sL, ref sR, 2.0, fL, fR, bL, bR);
+            Assert.Equal(0.40, left, 6);
+            Assert.Equal(1.60, right, 6);
+            Assert.Equal(0.20, sL, 6);
+            Assert.Equal(0.40, sR, 6);
+            double narrowL = 1, narrowR = 1, nL = 0.5, nR = 0.5;
+            WellPlanNote.ApplyCut(ref narrowL, ref narrowR, ref nL, ref nR, 2.0, 1.2, 1.2, 0.5, 0.5);
+            Assert.Equal(1.2, narrowL, 6);
+            Assert.Equal(1.2, narrowR, 6);
+            Assert.Equal(0.0, nL, 9);
+            Assert.Equal(0.0, nR, 9);
         }
 
         [Fact]

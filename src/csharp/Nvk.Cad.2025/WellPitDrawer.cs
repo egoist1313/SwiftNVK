@@ -277,7 +277,7 @@ namespace Nvk.Cad
                         var grp = groups[g];
                         var shape = ShapeOfGroup(grp, cfg, surfId, tr);
                         DrawPit(ms, tr, grp, shape);
-                        ApplyPlanSizeToSections(csItems, grp, shape);
+                        ApplyCutToSections(csItems, grp, shape);
                         DrawPitStats(ms, tr, grp, shape);
                         for (int i = 0; i < grp.Count; i++)
                         {
@@ -2058,18 +2058,18 @@ namespace Nvk.Cad
             double trenchX, trenchY;
             if (grp.Count >= 2 && TrySharedTrench(grp, out trenchX, out trenchY))
             {
-                double px, py;
-                WellPlanNote.Rotate90(trenchX, trenchY, out px, out py);
                 for (int i = 0; i < grp.Count; i++)
                 {
                     if (grp[i] == null || grp[i].W == null) continue;
+                    double px, py;
+                    CutDir(grp, grp[i], pit, out px, out py);
                     DrawSection(ms, tr, grp[i], pit, px, py);
                 }
                 NvkLog.Write("[НВК] котлован " + PitNames(grp) + ": сечения поперёк траншеи");
                 return;
             }
             double fx, fy;
-            AcrossOf(first, pit, out fx, out fy);
+            CutDir(grp, first, pit, out fx, out fy);
             DrawSection(ms, tr, first, pit, fx, fy);
             if (grp.Count < 2) return;
             WellItem other = null;
@@ -2089,7 +2089,7 @@ namespace Nvk.Cad
                 return;
             }
             double qx, qy;
-            WellPlanNote.Rotate90(fx, fy, out qx, out qy);
+            CutDir(grp, other, pit, out qx, out qy);
             DrawSection(ms, tr, other, pit, qx, qy);
             NvkLog.Write("[НВК] котлован " + PitNames(grp) + ": сечения 2, второе +90°");
         }
@@ -2211,44 +2211,173 @@ namespace Nvk.Cad
         }
 
         /// <summary>
-        /// Сечение поперёк получает длины размеров плана:
-        /// подошва — правый размер, бровка — левый. Контур плана не двигается.
+        /// Та же ось, что у знака разреза на плане.
+        /// Общая траншея — поперёк неё у каждого колодца.
+        /// Иначе первое сечение поперёк своего котлована, второе на +90°.
         /// </summary>
-        static void ApplyPlanSizeToSections(List<WellCsDraw> cs, List<WellItem> grp, WellPitShape shape)
+        static void CutDir(List<WellItem> grp, WellItem it, WellPitShape pit, out double px, out double py)
+        {
+            px = 0.0;
+            py = 1.0;
+            if (it == null) return;
+            double tx, ty;
+            if (grp != null && grp.Count >= 2 && TrySharedTrench(grp, out tx, out ty))
+            {
+                WellPlanNote.Rotate90(tx, ty, out px, out py);
+                return;
+            }
+            WellItem first = null;
+            if (grp != null)
+            {
+                for (int i = 0; i < grp.Count; i++)
+                {
+                    if (grp[i] != null && grp[i].W != null) { first = grp[i]; break; }
+                }
+            }
+            if (first == null) first = it;
+            double fx, fy;
+            AcrossOf(first, pit, out fx, out fy);
+            bool same = it == first;
+            if (!same)
+            {
+                double ox, oy;
+                AcrossOf(it, pit, out ox, out oy);
+                same = WellPlanNote.SectionParallel(fx, fy, ox, oy);
+            }
+            if (same)
+            {
+                px = fx;
+                py = fy;
+                return;
+            }
+            WellPlanNote.Rotate90(fx, fy, out px, out py);
+        }
+
+        /// <summary>
+        /// Наполнение сечения — срез по линии разреза через этот колодец.
+        /// Подошва и бровка — хорды своих колец, песок — хорда прямоугольника подсыпки.
+        /// Размер с другой стороны котлована сюда не подставляется.
+        /// </summary>
+        static void ApplyCutToSections(List<WellCsDraw> cs, List<WellItem> grp, WellPitShape shape)
         {
             if (cs == null || grp == null || shape == null) return;
-            List<WellPt> berm, floor;
-            DimRings(shape, out berm, out floor);
-            var facts = WellPlanNote.FactsOf(
-                berm, floor, shape.Ax, shape.Ay, shape.Px, shape.Py,
-                SizeAmp(), PlanSeed(HandlesOf(grp)));
+            var floors = PitRings(shape.Bottoms, shape.Outer);
+            var berms = PitRings(shape.Berms, shape.Berm);
             for (int i = 0; i < grp.Count; i++)
             {
-                var draw = FindCs(cs, grp[i]);
-                if (draw == null || draw.Geom == null) continue;
+                var it = grp[i];
+                var draw = FindCs(cs, it);
+                if (draw == null || draw.Geom == null || it == null || it.W == null) continue;
+                double px, py;
+                CutDir(grp, it, shape, out px, out py);
+                double floorL, floorR, bermL, bermR;
+                if (!WellPlanNote.ChordThrough(it.W.X, it.W.Y, px, py, floors, out floorL, out floorR))
+                {
+                    floorL = double.NaN;
+                    floorR = double.NaN;
+                }
+                if (!WellPlanNote.ChordThrough(it.W.X, it.W.Y, px, py, berms, out bermL, out bermR))
+                {
+                    bermL = double.NaN;
+                    bermR = double.NaN;
+                }
                 double depth = 0.0;
                 if (draw.Geom.Elev != null)
                     depth = draw.Geom.Elev.Surface + draw.Geom.Pavement - draw.Geom.Elev.TrenchBottom;
-                double left = draw.Geom.TrenchLeft;
-                double right = draw.Geom.TrenchRight;
-                double slope = draw.Slope;
-                double oldFloor = left + right;
-                WellPlanNote.FitAcross(ref left, ref right, ref slope, depth,
-                    facts.FactRight, facts.FactLeft);
+                double left = TrenchGeom.BottomLeft(draw.Geom);
+                double right = TrenchGeom.BottomRight(draw.Geom);
+                double slopeL = draw.Slope;
+                double slopeR = draw.Slope;
+                WellPlanNote.ApplyCut(ref left, ref right, ref slopeL, ref slopeR, depth,
+                    floorL, floorR, bermL, bermR);
                 draw.Geom.TrenchLeft = left;
                 draw.Geom.TrenchRight = right;
                 draw.Geom.TrenchW = left + right;
-                draw.Slope = slope;
-                if (draw.SandHalf > 1e-6 && oldFloor > 0.05)
-                    draw.SandHalf *= (left + right) / oldFloor;
+                draw.Geom.SlopeL = slopeL;
+                draw.Geom.SlopeR = slopeR;
+                draw.Slope = slopeL > slopeR ? slopeL : slopeR;
+                double sandL, sandR;
+                var sand = WellPitGeom.SandRect(it.W, it.Cfg);
+                if (WellPlanNote.Chord(it.W.X, it.W.Y, px, py, sand, out sandL, out sandR))
+                    draw.SandHalf = (sandL + sandR) * 0.5;
+                double reach = left > right ? left : right;
+                if (!double.IsNaN(bermL) && bermL > reach) reach = bermL;
+                if (!double.IsNaN(bermR) && bermR > reach) reach = bermR;
+                ResampleCut(draw.Geom, it, px, py, reach + 1.0);
                 double top = left + right;
-                if (depth > 0.05) top += 2.0 * slope * depth;
+                if (depth > 0.05) top += slopeL * depth + slopeR * depth;
                 NvkLog.Write("[НВК] сечение " + (draw.Name ?? "?")
-                    + "  подошва " + (left + right).ToString("0.00")
-                    + "  план " + facts.FactRight.ToString("0.00")
-                    + "  бровка " + top.ToString("0.00")
-                    + "  план " + facts.FactLeft.ToString("0.00"));
+                    + "  разрез  подошва " + (left + right).ToString("0.00")
+                    + "  бровка " + top.ToString("0.00"));
             }
+        }
+
+        /// <summary>Каждое кольцо отдельно. Склейка в один список даёт ложное ребро между кольцами.</summary>
+        static List<IList<WellPt>> PitRings(List<List<WellPt>> rings, List<WellPt> fallback)
+        {
+            var list = new List<IList<WellPt>>();
+            if (rings != null)
+            {
+                for (int i = 0; i < rings.Count; i++)
+                    if (rings[i] != null && rings[i].Count >= 3) list.Add(rings[i]);
+            }
+            if (list.Count == 0 && fallback != null && fallback.Count >= 3)
+                list.Add(fallback);
+            return list;
+        }
+
+        /// <summary>TIN по линии разреза. Пробы вдоль своей оси колодца на общем котловане смотрят не туда.</summary>
+        static void ResampleCut(SectionGeom g, WellItem it, double dx, double dy, double reach)
+        {
+            if (g == null || it == null || it.W == null) return;
+            double len = Math.Sqrt(dx * dx + dy * dy);
+            if (len < 1e-9)
+            {
+                dx = 0.0;
+                dy = 1.0;
+                len = 1.0;
+            }
+            dx /= len;
+            dy /= len;
+            if (g.Hit != null)
+            {
+                g.Hit.Nx = dx;
+                g.Hit.Ny = dy;
+            }
+            double hw = 3.0;
+            if (g.SurfPts != null && g.SurfPts.Count > 0)
+            {
+                double span = Math.Abs(g.SurfPts[0].T);
+                double last = Math.Abs(g.SurfPts[g.SurfPts.Count - 1].T);
+                if (last > span) span = last;
+                if (span > hw) hw = span;
+            }
+            if (reach > hw) hw = reach;
+            double fallback = g.Elev != null ? g.Elev.Surface : it.ZHint;
+            if (fallback < 1.0) fallback = it.W.Rim;
+            var tin = it.Tin;
+            var samples = new List<SurfPt>();
+            for (double t = -hw; t <= hw + 1e-9; t += 0.2)
+            {
+                double z = tin != null ? tin(it.W.X + dx * t, it.W.Y + dy * t) : fallback;
+                if (double.IsNaN(z) || z < 1.0) z = fallback;
+                samples.Add(new SurfPt(t, z));
+            }
+            g.SurfPts = samples;
+            var fill = it.FillTin;
+            if (fill == null)
+            {
+                g.FillPts = null;
+                return;
+            }
+            var fillPts = new List<SurfPt>();
+            for (double t = -hw; t <= hw + 1e-9; t += 0.2)
+            {
+                double z = fill(it.W.X + dx * t, it.W.Y + dy * t);
+                if (double.IsNaN(z) || z < 1.0) continue;
+                fillPts.Add(new SurfPt(t, z));
+            }
+            g.FillPts = fillPts.Count >= 2 ? fillPts : null;
         }
 
         static WellCsDraw FindCs(List<WellCsDraw> cs, WellItem it)

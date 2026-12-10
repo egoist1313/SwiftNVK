@@ -509,17 +509,24 @@ namespace Nvk.Core
         /// </summary>
         public static SandPad SandPadOf(SectionGeom g, double sandHalf, double m)
         {
+            return SandPadOf(g, sandHalf, m, m);
+        }
+
+        public static SandPad SandPadOf(SectionGeom g, double sandHalf, double mLeft, double mRight)
+        {
             var pad = new SandPad();
             if (g == null || g.Elev == null) return pad;
             double bed = g.Elev.Bedding;
             if (bed < 1e-4) return pad;
+            if (mLeft < 0.0) mLeft = 0.0;
+            if (mRight < 0.0) mRight = 0.0;
             double z0 = g.Elev.TrenchBottom;
             double z1 = z0 + bed;
             double bL = BottomLeft(g);
             double bR = BottomRight(g);
             double half = sandHalf > 1e-6 ? sandHalf : Math.Max(bL, bR);
-            double xL = XAtLeft(g, m, z1);
-            double xR = XAtRight(g, m, z1);
+            double xL = XAtLeft(g, mLeft, z1);
+            double xR = XAtRight(g, mRight, z1);
             if (bL > 1e-4 && half > bL) half = bL;
             if (bR > 1e-4 && half > bR) half = bR;
             if (xL > 1e-4 && half > xL) half = xL;
