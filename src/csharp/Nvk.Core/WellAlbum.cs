@@ -263,7 +263,11 @@ namespace Nvk.Core
         /// Графа наименования штампа, как на альбоме колодцев:
         /// «Исполнительный чертеж сети … . работа колодцев».
         /// </summary>
-        public static string StampLine(int sheet, string names, string net)
+        /// <summary>
+        /// Шапка листа: «Исполнительный чертеж сети канализации К2.»
+        /// Без названия работы — оно остаётся в графе штампа.
+        /// </summary>
+        public static string SheetHead(string net)
         {
             string type = SheetCodes.TypeName(net);
             string who = "";
@@ -276,9 +280,14 @@ namespace Nvk.Core
                 else if (who.Length == 0)
                     who = n;
             }
+            if (who.Length == 0) return "Исполнительный чертеж.";
+            return "Исполнительный чертеж сети " + who + ".";
+        }
+
+        public static string StampLine(int sheet, string names, string net)
+        {
             string work = TitleOf(sheet, names, "");
-            if (who.Length == 0) return "Исполнительный чертеж. " + work;
-            return "Исполнительный чертеж сети " + who + ". " + work;
+            return SheetHead(net) + " " + work;
         }
 
         /// <summary>Условные обозначения листа. Д — факт, без Д — проект.</summary>

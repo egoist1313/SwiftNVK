@@ -35,6 +35,17 @@ namespace Nvk.Core.Tests
             Assert.Equal(175.0, w, 6);
             Assert.Equal(2.5, h, 6);
             Assert.True(x + w < 230.0);
+            WellSheetLayout.TitleOnFrame(20.0, 415.0, 292.0, out x, out y, out w, out h);
+            Assert.Equal(217.5, x, 6);
+            Assert.Equal(290.0, y, 6);
+            Assert.Equal(200.0, w, 6);
+            Assert.Equal(2.5, h, 6);
+            Assert.True(y < 292.0);
+            Assert.True(x - w * 0.5 > 20.0);
+            Assert.Equal(278.3, WellSheetLayout.PlanCaptionY(283.7, 290.0, 2.5), 6);
+            Assert.Equal(200.0, WellSheetLayout.PlanCaptionY(200.0, 290.0, 2.5), 6);
+            Assert.Equal("Исполнительный чертеж сети канализации К2.", WellAlbum.SheetHead("К2"));
+            Assert.StartsWith("Исполнительный чертеж сети канализации К2. ", WellAlbum.StampLine(0, "43", "К2"));
             var wide = WellSheetLayout.Band(0, 420, 297);
             Assert.True(wide.Cx - wide.W * 0.5 >= 4.0);
             Assert.True(wide.Cx + wide.W * 0.5 <= 416.0);

@@ -88,6 +88,32 @@ namespace Nvk.Core
             height = 2.5;
         }
 
+        /// <summary>
+        /// Шапка сверху по центру внутренней рамки. Точка — верх текста,
+        /// 2 мм ниже верхней линии рамки. Высота 2.5, как у графы штампа.
+        /// </summary>
+        public static void TitleOnFrame(double left, double right, double top,
+            out double x, out double y, out double width, out double height)
+        {
+            x = (left + right) * 0.5;
+            y = top - 2.0;
+            width = 200.0;
+            if (right - left < 220.0) width = Math.Max(40.0, (right - left) - 20.0);
+            height = 2.5;
+        }
+
+        /// <summary>
+        /// Подпись «План М1:N» садится под шапку: 6 мм зазора и полвысоты
+        /// двух строк. Если шапка ниже подписи, подпись не поднимается.
+        /// </summary>
+        public static double PlanCaptionY(double spawnedY, double titleY, double titleH)
+        {
+            if (titleH < 0.5) titleH = 2.5;
+            double bottom = titleY - titleH;
+            double want = bottom - 6.0 - 3.2;
+            return want < spawnedY ? want : spawnedY;
+        }
+
         /// <summary>Каталог точек слева, выше примечания штампа.</summary>
         public static WellPaper Catalog()
         {

@@ -426,11 +426,8 @@ namespace Nvk.Cad
             pMhSet.Controls.Add(Btn("Рамка ситуации…", PickSitFrame, 240));
             _mhDSize = Num(pMhSet, "Д размеры, ± м", "0.15");
             _mhDZ = Num(pMhSet, "Д отметки, ± м", "0.05");
-            pMhSet.Controls.Add(Head("Поверхности"));
-            _mhSurf = SurfCombo(pMhSet, "TIN бровки и откосов (пусто = L0)");
-            _mhBf = SurfCombo(pMhSet, "TIN засыпки (песок и объём)");
-            pMhSet.Controls.Add(Btn("Обновить список TIN", RefreshSurfaces, 240));
-            pMh.Controls.Add(Head("Примечание"));
+            pMhSet.Controls.Add(Btn("Пересчитать рандом", FreshWells, 240));
+            pMhSet.Controls.Add(Head("Примечание"));
             _mhNote = new ComboBox
             {
                 DropDownStyle = ComboBoxStyle.DropDownList,
@@ -444,14 +441,17 @@ namespace Nvk.Cad
             };
             _mhNote.DrawItem += DrawComboItem;
             _mhNote.SelectedIndexChanged += NotePicked;
-            pMh.Controls.Add(_mhNote);
-            pMh.Controls.Add(Btn("Править примечание", EditNote, 240));
-            pMh.Controls.Add(Btn("Новый вариант", AddNote, 240));
+            pMhSet.Controls.Add(_mhNote);
+            pMhSet.Controls.Add(Btn("Править примечание", EditNote, 240));
+            pMhSet.Controls.Add(Btn("Новый вариант", AddNote, 240));
+            pMhSet.Controls.Add(Head("Поверхности"));
+            _mhSurf = SurfCombo(pMhSet, "TIN бровки и откосов (пусто = L0)");
+            _mhBf = SurfCombo(pMhSet, "TIN засыпки (песок и объём)");
+            pMhSet.Controls.Add(Btn("Обновить список TIN", RefreshSurfaces, 240));
             pMh.Controls.Add(Head("Действия"));
-            var mhBtns = new FlowLayoutPanel { Width = 244, Height = 110, WrapContents = true, BackColor = Color.Transparent };
+            var mhBtns = new FlowLayoutPanel { Width = 244, Height = 76, WrapContents = true, BackColor = Color.Transparent };
             mhBtns.Controls.Add(Btn("Построить", BuildWells, 118, true));
             mhBtns.Controls.Add(Btn("Обновить", UpdateWells, 118));
-            mhBtns.Controls.Add(Btn("Пересчитать рандом", FreshWells, 240));
             mhBtns.Controls.Add(Btn("Очистить", () => { SaveToState(); Send("НВК-КОЛОДЦЫ-ОЧИСТИТЬ "); }, 118));
             pMh.Controls.Add(mhBtns);
 
