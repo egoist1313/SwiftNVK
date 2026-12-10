@@ -4,24 +4,27 @@ using System.Collections.Generic;
 namespace Nvk.Core
 {
     /// <summary>
-    /// Ось котлована на плане. Линия идёт по центрам подошвы
-    /// и выходит на метр за бровку с обеих сторон.
+    /// Ось колодца на плане. Линия проходит через центр колодца
+    /// и середину его подошвы и выходит на метр за бровку.
+    /// В общем котловане одна линия через центры колодцев.
     /// </summary>
     public static class WellPlanAxis
     {
         public const double PastBerm = 1.0;
 
         public static bool Ends(
-            IList<IList<WellPt>> floors,
+            IList<WellPt> wells,
+            IList<WellPt> footings,
             IList<IList<WellPt>> berms,
             double ax, double ay,
             out WellPt a, out WellPt b)
         {
-            return Ends(floors, berms, ax, ay, PastBerm, out a, out b);
+            return Ends(wells, footings, berms, ax, ay, PastBerm, out a, out b);
         }
 
         public static bool Ends(
-            IList<IList<WellPt>> floors,
+            IList<WellPt> wells,
+            IList<WellPt> footings,
             IList<IList<WellPt>> berms,
             double ax, double ay,
             double extra,
@@ -31,14 +34,7 @@ namespace Nvk.Core
             b = new WellPt();
             if (extra < 0.0) extra = 0.0;
             var centers = new List<WellPt>();
-            if (floors != null)
-            {
-                for (int i = 0; i < floors.Count; i++)
-                {
-                    if (floors[i] == null || floors[i].Count < 3) continue;
-                    centers.Add(Interior(floors[i]));
-                }
-            }
+            Collect(wells, footings, centers);
             if (centers.Count == 0) return false;
 
             double ox, oy, oz, ux, uy;
@@ -66,6 +62,23 @@ namespace Nvk.Core
             a = new WellPt(ox + ux * (t0 - extra), oy + uy * (t0 - extra), oz);
             b = new WellPt(ox + ux * (t1 + extra), oy + uy * (t1 + extra), oz);
             return true;
+        }
+
+        /// <summary>
+        /// Один колодец: центр и середина подошвы. Если они совпали,
+        /// направление берётся из оси подошвы. Несколько колодцев:
+        /// линия через их центры, контур котлована на неё не влияет.
+        /// </summary>
+        static void Collect(IList<WellPt> wells, IList<WellPt> footings, List<WellPt> centers)
+        {
+            int n = wells != null ? wells.Count : 0;
+            for (int i = 0; i < n; i++)
+                centers.Add(wells[i]);
+            if (n != 1 || footings == null || footings.Count == 0) return;
+            double dx = footings[0].X - wells[0].X;
+            double dy = footings[0].Y - wells[0].Y;
+            if (dx * dx + dy * dy > 0.0004)
+                centers.Add(footings[0]);
         }
 
         static bool Direction(List<WellPt> centers, double ax, double ay,
@@ -116,89 +129,6 @@ namespace Nvk.Core
             return true;
         }
 
-        static double MeanZ(IList<WellPt> ring)
-        {
-            if (ring == null || ring.Count == 0) return 0.0;
-            double z = 0.0;
-            int n = 0;
-            for (int i = 0; i < ring.Count; i++)
-            {
-                z += ring[i].Z;
-                n++;
-            }
-            return n > 0 ? z / n : 0.0;
-        }
-
-        /// <summary>
-        /// Центр подошвы. Площадной центр считается от первой вершины:
-        /// на координатах съёмки абсолютная формула у самопересечения
-        /// уезжает за контур. Если центр вне рамки вершин — среднее вершин.
-        /// </summary>
-        static WellPt Interior(IList<WellPt> ring)
-        {
-            double z = MeanZ(ring);
-            double x, y;
-            if (!LocalCentroid(ring, out x, out y) || !InBox(ring, x, y))
-                Average(ring, out x, out y);
-            return new WellPt(x, y, z);
-        }
-
-        static bool LocalCentroid(IList<WellPt> p, out double x, out double y)
-        {
-            x = 0.0;
-            y = 0.0;
-            if (p == null || p.Count < 3) return false;
-            int n = EdgeCount(p);
-            if (n < 3) return false;
-            double x0 = p[0].X, y0 = p[0].Y;
-            double sum = 0.0, cx = 0.0, cy = 0.0;
-            for (int i = 0; i < n; i++)
-            {
-                double ax = p[i].X - x0, ay = p[i].Y - y0;
-                var b = p[(i + 1) % n];
-                double bx = b.X - x0, by = b.Y - y0;
-                double cross = ax * by - bx * ay;
-                sum += cross;
-                cx += (ax + bx) * cross;
-                cy += (ay + by) * cross;
-            }
-            if (Math.Abs(sum) < 1e-8) return false;
-            x = x0 + cx / (3.0 * sum);
-            y = y0 + cy / (3.0 * sum);
-            return true;
-        }
-
-        static bool InBox(IList<WellPt> p, double x, double y)
-        {
-            int n = EdgeCount(p);
-            if (n < 1) return false;
-            double minx = p[0].X, maxx = p[0].X, miny = p[0].Y, maxy = p[0].Y;
-            for (int i = 1; i < n; i++)
-            {
-                if (p[i].X < minx) minx = p[i].X;
-                if (p[i].X > maxx) maxx = p[i].X;
-                if (p[i].Y < miny) miny = p[i].Y;
-                if (p[i].Y > maxy) maxy = p[i].Y;
-            }
-            const double pad = 0.05;
-            return x >= minx - pad && x <= maxx + pad && y >= miny - pad && y <= maxy + pad;
-        }
-
-        static void Average(IList<WellPt> p, out double x, out double y)
-        {
-            x = 0.0;
-            y = 0.0;
-            int n = EdgeCount(p);
-            if (n < 1) return;
-            for (int i = 0; i < n; i++)
-            {
-                x += p[i].X;
-                y += p[i].Y;
-            }
-            x /= n;
-            y /= n;
-        }
-
         /// <summary>
         /// Масштаб типа линии, чтобы длинный штрих CENTER2 читался.
         /// На листе это миллиметры бумаги, в модели — метры.
@@ -212,18 +142,6 @@ namespace Nvk.Core
             if (s < 0.05) s = 0.05;
             if (s > 40.0) s = 40.0;
             return s;
-        }
-
-        static int EdgeCount(IList<WellPt> p)
-        {
-            int n = p.Count;
-            if (n >= 4)
-            {
-                double dx = p[0].X - p[n - 1].X;
-                double dy = p[0].Y - p[n - 1].Y;
-                if (dx * dx + dy * dy < 1e-8) n--;
-            }
-            return n;
         }
 
         static bool Project(IList<IList<WellPt>> rings, double ox, double oy, double ux, double uy,

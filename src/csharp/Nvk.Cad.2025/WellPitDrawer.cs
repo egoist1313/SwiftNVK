@@ -1085,29 +1085,39 @@ namespace Nvk.Cad
             }
             DrawSandBerm(ms, tr, grp, s);
             DrawPitDims(ms, tr, grp, s);
-            DrawPlanAxis(ms, tr, s);
+            DrawPlanAxis(ms, tr, grp, s);
         }
 
         /// <summary>
-        /// Ось CENTER2 по центрам подошвы, на 1 м за бровку.
+        /// Ось CENTER2 через центр колодца и середину его подошвы, на 1 м за бровку.
         /// Слой NVK-MH-ОСЬ снимается вместе с остальным планом.
         /// </summary>
-        static void DrawPlanAxis(BlockTableRecord ms, Transaction tr, WellPitShape s)
+        static void DrawPlanAxis(BlockTableRecord ms, Transaction tr, List<WellItem> grp, WellPitShape s)
         {
-            if (s == null) return;
-            var floors = new List<IList<WellPt>>();
-            if (s.Bottoms != null)
+            var wells = new List<WellPt>();
+            var feet = new List<WellPt>();
+            double ax = s != null ? s.Ax : 1.0;
+            double ay = s != null ? s.Ay : 0.0;
+            if (grp != null)
             {
-                for (int i = 0; i < s.Bottoms.Count; i++)
+                for (int i = 0; i < grp.Count; i++)
                 {
-                    if (s.Bottoms[i] != null && s.Bottoms[i].Count >= 3)
-                        floors.Add(s.Bottoms[i]);
+                    var it = grp[i];
+                    if (it == null || it.W == null) continue;
+                    double mx, my, mz;
+                    bool mid = FootMiddle(it.S, out mx, out my, out mz);
+                    double z = mid ? mz : 0.0;
+                    wells.Add(new WellPt(it.W.X, it.W.Y, z));
+                    feet.Add(mid ? new WellPt(mx, my, z) : new WellPt(it.W.X, it.W.Y, z));
+                    if (wells.Count == 1 && it.S != null)
+                    {
+                        ax = it.S.Ax;
+                        ay = it.S.Ay;
+                    }
                 }
             }
-            if (floors.Count == 0 && s.Outer != null && s.Outer.Count >= 3)
-                floors.Add(s.Outer);
             var berms = new List<IList<WellPt>>();
-            if (s.Berms != null)
+            if (s != null && s.Berms != null)
             {
                 for (int i = 0; i < s.Berms.Count; i++)
                 {
@@ -1115,10 +1125,11 @@ namespace Nvk.Cad
                         berms.Add(s.Berms[i]);
                 }
             }
-            if (berms.Count == 0 && s.Berm != null && s.Berm.Count >= 3)
+            if (berms.Count == 0 && s != null && s.Berm != null && s.Berm.Count >= 3)
                 berms.Add(s.Berm);
             WellPt a, b;
-            if (!WellPlanAxis.Ends(floors, berms, s.Ax, s.Ay, out a, out b)) return;
+            if (!WellPlanAxis.Ends(wells, feet, berms, ax, ay, out a, out b)) return;
+            NvkLog.Write("[НВК] ось плана  колодцев " + wells.Count);
             Ensure(ms.Database, tr, WellAlbum.LayerAxis, 1, "Ось колодца", true);
             EnsureLineType(ms.Database, tr, "CENTER2");
             var ln = new Line(new Point3d(a.X, a.Y, a.Z), new Point3d(b.X, b.Y, b.Z));
@@ -1135,6 +1146,47 @@ namespace Nvk.Cad
             ms.AppendEntity(ln);
             tr.AddNewlyCreatedDBObject(ln, true);
             NvkTag.Stamp(tr, ln);
+        }
+
+        /// <summary>Середина подошвы этого колодца: среднее его вершин, не контур общего котлована.</summary>
+        static bool FootMiddle(WellPitShape s, out double x, out double y, out double z)
+        {
+            x = 0.0;
+            y = 0.0;
+            z = 0.0;
+            IList<WellPt> ring = null;
+            if (s != null && s.Bottoms != null)
+            {
+                for (int i = 0; i < s.Bottoms.Count; i++)
+                {
+                    if (s.Bottoms[i] != null && s.Bottoms[i].Count >= 3)
+                    {
+                        ring = s.Bottoms[i];
+                        break;
+                    }
+                }
+            }
+            if (ring == null && s != null && s.Outer != null && s.Outer.Count >= 3)
+                ring = s.Outer;
+            if (ring == null) return false;
+            int n = ring.Count;
+            if (n >= 4)
+            {
+                double dx = ring[0].X - ring[n - 1].X;
+                double dy = ring[0].Y - ring[n - 1].Y;
+                if (dx * dx + dy * dy < 1e-8) n--;
+            }
+            if (n < 1) return false;
+            for (int i = 0; i < n; i++)
+            {
+                x += ring[i].X;
+                y += ring[i].Y;
+                z += ring[i].Z;
+            }
+            x /= n;
+            y /= n;
+            z /= n;
+            return true;
         }
 
         static void EnsureLineType(Database db, Transaction tr, string name)
