@@ -255,7 +255,7 @@ namespace Nvk.Cad
                     var vp = tr.GetObject(planId, OpenMode.ForWrite) as Viewport;
                     if (vp != null && !vp.IsErased)
                     {
-                        Aim(vp, plan, nPlan, "WELL:PLAN", twistDeg);
+                        Aim(vp, plan, nPlan, "WELL:PLAN", twistDeg, fw, fh);
                         FreezePlan(tr, vp, sheet, kind);
                     }
                 }
@@ -265,7 +265,7 @@ namespace Nvk.Cad
                     var vp = tr.GetObject(sitId, OpenMode.ForWrite) as Viewport;
                     if (vp != null && !vp.IsErased)
                     {
-                        Aim(vp, sit, nSit, "WELL:SIT", 0.0);
+                        Aim(vp, sit, nSit, "WELL:SIT", 0.0, fw, fh);
                         FreezeSit(tr, vp);
                     }
                 }
@@ -275,7 +275,7 @@ namespace Nvk.Cad
                     var vp = tr.GetObject(coordId, OpenMode.ForWrite) as Viewport;
                     if (vp != null && !vp.IsErased)
                     {
-                        Aim(vp, charWin, WellAlbum.TableScale, "WELL:COORD", 0.0);
+                        Aim(vp, charWin, WellAlbum.TableScale, "WELL:COORD", 0.0, fw, fh);
                         FreezeOnly(tr, vp, "COORD", LayerChar);
                     }
                 }
@@ -285,7 +285,7 @@ namespace Nvk.Cad
                     var vp = tr.GetObject(sampId, OpenMode.ForWrite) as Viewport;
                     if (vp != null && !vp.IsErased)
                     {
-                        Aim(vp, sampWin, WellAlbum.TableScale, "WELL:SAMP", 0.0);
+                        Aim(vp, sampWin, WellAlbum.TableScale, "WELL:SAMP", 0.0, fw, fh);
                         FreezeOnly(tr, vp, "SAMP", LayerProbe);
                     }
                 }
@@ -298,7 +298,7 @@ namespace Nvk.Cad
                     if (!keep.TryGetValue(key, out id) || id.IsNull) continue;
                     var vp = tr.GetObject(id, OpenMode.ForWrite) as Viewport;
                     if (vp == null || vp.IsErased) continue;
-                    Aim(vp, csWins[i], nCs, key, 0.0);
+                    Aim(vp, csWins[i], nCs, key, 0.0, fw, fh);
                 }
                 if (plan.Valid && keep.TryGetValue("WELL:PLAN", out planId) && !planId.IsNull)
                 {
@@ -562,13 +562,20 @@ namespace Nvk.Cad
 
         static void Aim(Viewport vp, SheetWin win, int scaleN, string key, double twistDeg)
         {
+            Aim(vp, win, scaleN, key, twistDeg, 0.0, 0.0);
+        }
+
+        static void Aim(Viewport vp, SheetWin win, int scaleN, string key, double twistDeg,
+            double sheetW, double sheetH)
+        {
             if (vp == null || win == null || !win.Valid) return;
             double cx = (win.MinX + win.MaxX) * 0.5;
             double cy = (win.MinY + win.MaxY) * 0.5;
             double twist = PlanView.TwistRad(twistDeg);
-            double viewH = SheetSnap.ViewHeightAtScale(vp.Height, scaleN);
             var target = new Point3d(cx, cy, 0.0);
             try { vp.Locked = false; } catch (Exc) { }
+            NvkSheets.GrowContentFrame(vp, key, win.Width, win.Height, scaleN, 0.0, 0.0, sheetW, sheetH);
+            double viewH = SheetSnap.ViewHeightAtScale(vp.Height, scaleN);
             try { vp.On = true; } catch (Exc) { }
             try { vp.PerspectiveOn = false; } catch (Exc) { }
             try { vp.ViewDirection = new Vector3d(0.0, 0.0, 1.0); } catch (Exc) { }

@@ -832,7 +832,7 @@ namespace Nvk.Cad
                     if (s.Win != null && s.Win.Valid)
                     {
                         double twist = SheetSnap.IsSitKey(s.Key) ? 0.0 : s.TwistDeg;
-                        AimVp(vp, s.Win, s.ScaleN, s.Key, twist);
+                        AimVp(vp, s.Win, s.ScaleN, s.Key, twist, px0, py0, px1, py1);
                     }
                     else if (s.HasView && !SheetSnap.IsSitKey(s.Key))
                         AimStored(vp, s);
@@ -1531,14 +1531,59 @@ namespace Nvk.Cad
             try { vp.On = true; } catch (Exc) { }
         }
 
-        static void AimVp(Viewport vp, SheetWin win, int scaleN, string key, double twistDeg)
+        internal static void GrowContentFrame(Viewport vp, string key, double modelW, double modelH, int scaleN,
+            double sheetX0, double sheetY0, double sheetX1, double sheetY1)
+        {
+            if (vp == null || vp.IsErased) return;
+            if (!SheetSnap.FrameFollowsContent(key)) return;
+            double needW, needH;
+            SheetSnap.PaperAtScale(modelW, modelH, scaleN, out needW, out needH);
+            double w, h, cx, cy;
+            try
+            {
+                w = vp.Width;
+                h = vp.Height;
+                cx = vp.CenterPoint.X;
+                cy = vp.CenterPoint.Y;
+            }
+            catch (Exc) { return; }
+            if (w + 0.05 >= needW && h + 0.05 >= needH) return;
+            if (w + 0.05 < needW) w = needW;
+            if (h + 0.05 < needH) h = needH;
+            double x0 = sheetX0 + 4.0, y0 = sheetY0 + 4.0, x1 = sheetX1 - 4.0, y1 = sheetY1 - 4.0;
+            if (x1 > x0 + 8.0 && y1 > y0 + 8.0)
+            {
+                double left = cx - w * 0.5, right = cx + w * 0.5;
+                double bot = cy - h * 0.5, top = cy + h * 0.5;
+                if (w <= x1 - x0 + 1e-6)
+                {
+                    if (left < x0) cx += x0 - left;
+                    else if (right > x1) cx -= right - x1;
+                }
+                if (h <= y1 - y0 + 1e-6)
+                {
+                    if (bot < y0) cy += y0 - bot;
+                    else if (top > y1) cy -= top - y1;
+                }
+            }
+            try { vp.Width = w; } catch (Exc) { }
+            try { vp.Height = h; } catch (Exc) { }
+            try { vp.CenterPoint = new Point3d(cx, cy, 0.0); } catch (Exc) { }
+            NvkLog.Write("[НВК] VP рамка " + key
+                + "  бумага " + w.ToString("0.0") + "x" + h.ToString("0.0")
+                + "  под 1:" + scaleN.ToString());
+        }
+
+        static void AimVp(Viewport vp, SheetWin win, int scaleN, string key, double twistDeg,
+            double sheetX0, double sheetY0, double sheetX1, double sheetY1)
         {
             if (vp == null || win == null || !win.Valid) return;
             double cx = (win.MinX + win.MaxX) * 0.5;
             double cy = (win.MinY + win.MaxY) * 0.5;
             double twist = PlanView.TwistRad(twistDeg);
-            double viewH = SheetSnap.ViewHeightAtScale(vp.Height, scaleN);
             try { vp.Locked = false; } catch { }
+            GrowContentFrame(vp, key, win.Width, win.Height, scaleN, sheetX0, sheetY0, sheetX1, sheetY1);
+            double viewH = SheetSnap.ViewHeightAtScale(vp.Height, scaleN);
             try { vp.On = true; } catch { }
             try { vp.PerspectiveOn = false; } catch { }
             try { vp.ViewDirection = new Vector3d(0.0, 0.0, 1.0); } catch { }
@@ -1980,14 +2025,7 @@ namespace Nvk.Cad
                 modelW = win.Width;
                 modelH = win.Height;
             }
-            modelW *= 1.08;
-            modelH *= 1.08;
-            if (modelW < 1e-6) modelW = 1.0;
-            if (modelH < 1e-6) modelH = 1.0;
-            w = modelW * mmPerM;
-            h = modelH * mmPerM;
-            if (w < 20.0) w = 20.0;
-            if (h < 20.0) h = 20.0;
+            SheetSnap.PaperMm(modelW, modelH, mmPerM, out w, out h);
         }
 
     }

@@ -223,6 +223,38 @@ namespace Nvk.Core.Tests
         }
 
         [Fact]
+        public void SectionFrameGrowsToTheScaleInsteadOfClippingTheTable()
+        {
+            double w, h;
+            SheetSnap.PaperAtScale(23.15, 16.88, 200, out w, out h);
+            Assert.Equal(23.15 * 1.08 * 5.0, w, 6);
+            Assert.Equal(16.88 * 1.08 * 5.0, h, 6);
+            Assert.True(h > 80.6);
+            Assert.True(h > 54.4);
+            SheetSnap.PaperAtScale(0.01, 0.01, 1000, out w, out h);
+            Assert.Equal(20.0, w, 6);
+            Assert.Equal(20.0, h, 6);
+        }
+
+        [Fact]
+        public void ContentFramesAreSectionsCutsAndTables()
+        {
+            Assert.True(SheetSnap.FrameFollowsContent("CS:1:0"));
+            Assert.True(SheetSnap.FrameFollowsContent("EP:2"));
+            Assert.True(SheetSnap.FrameFollowsContent("VOL:5"));
+            Assert.True(SheetSnap.FrameFollowsContent("COORD"));
+            Assert.True(SheetSnap.FrameFollowsContent("SAMP"));
+            Assert.True(SheetSnap.FrameFollowsContent("WELL:CS:0"));
+            Assert.True(SheetSnap.FrameFollowsContent("WELL:COORD"));
+            Assert.True(SheetSnap.FrameFollowsContent("WELL:SAMP"));
+            Assert.False(SheetSnap.FrameFollowsContent("PLAN:1"));
+            Assert.False(SheetSnap.FrameFollowsContent("WELL:PLAN"));
+            Assert.False(SheetSnap.FrameFollowsContent("SIT:1"));
+            Assert.False(SheetSnap.FrameFollowsContent("WELL:SIT"));
+            Assert.False(SheetSnap.FrameFollowsContent(null));
+        }
+
+        [Fact]
         public void ExtraWellSectionCopiesCsFrameDown()
         {
             int kind, index;

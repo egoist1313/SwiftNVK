@@ -396,6 +396,46 @@ namespace Nvk.Core
             return any && near;
         }
 
+        /// <summary>Запас рамки, чтобы подпись и таблица не сели на границу видового.</summary>
+        public const double FrameMargin = 1.08;
+
+        /// <summary>
+        /// Сечения, разрезы и таблицы. Рамка растёт под 1:N.
+        /// План и ситуация остаются в своей рамке.
+        /// </summary>
+        public static bool FrameFollowsContent(string key)
+        {
+            if (string.IsNullOrEmpty(key)) return false;
+            if (key.StartsWith("CS:", StringComparison.OrdinalIgnoreCase)) return true;
+            if (key.StartsWith("EP:", StringComparison.OrdinalIgnoreCase)) return true;
+            if (key.StartsWith("VOL:", StringComparison.OrdinalIgnoreCase)) return true;
+            if (key.StartsWith("WELL:CS:", StringComparison.OrdinalIgnoreCase)) return true;
+            if (string.Equals(key, "COORD", StringComparison.OrdinalIgnoreCase)) return true;
+            if (string.Equals(key, "SAMP", StringComparison.OrdinalIgnoreCase)) return true;
+            if (string.Equals(key, "WELL:COORD", StringComparison.OrdinalIgnoreCase)) return true;
+            if (string.Equals(key, "WELL:SAMP", StringComparison.OrdinalIgnoreCase)) return true;
+            return false;
+        }
+
+        /// <summary>Бумага (мм) под ящик модели (м) при мм/м. Не меньше 20 мм, с запасом FrameMargin.</summary>
+        public static void PaperMm(double modelW, double modelH, double mmPerM, out double paperW, out double paperH)
+        {
+            if (mmPerM < 1e-9) mmPerM = 1.0;
+            if (modelW < 1e-6) modelW = 1.0;
+            if (modelH < 1e-6) modelH = 1.0;
+            paperW = modelW * FrameMargin * mmPerM;
+            paperH = modelH * FrameMargin * mmPerM;
+            if (paperW < 20.0) paperW = 20.0;
+            if (paperH < 20.0) paperH = 20.0;
+        }
+
+        /// <summary>Бумага (мм) под ящик модели (м) при масштабе 1:N.</summary>
+        public static void PaperAtScale(double modelW, double modelH, int scaleN, out double paperW, out double paperH)
+        {
+            int n = scaleN < 1 ? 1 : scaleN;
+            PaperMm(modelW, modelH, 1000.0 / n, out paperW, out paperH);
+        }
+
         /// <summary>Высота вида модели при масштабе 1:N. Бумага в мм, модель в м.</summary>
         public static double ViewHeightAtScale(double paperH, int scaleN)
         {
