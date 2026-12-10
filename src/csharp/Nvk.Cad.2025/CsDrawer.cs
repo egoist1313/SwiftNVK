@@ -1232,7 +1232,7 @@ namespace Nvk.Cad
                 ln.SetDatabaseDefaults();
                 ln.Layer = LayerIns;
                 ln.Color = Aci(1);
-                ln.LinetypeScale = 1.0;
+                ln.LinetypeScale = AxisInk.Scale(btr.Database, tr);
                 var lt = (LinetypeTable)tr.GetObject(btr.Database.LinetypeTableId, OpenMode.ForRead);
                 if (lt.Has("CENTER2")) ln.Linetype = "CENTER2";
                 btr.AppendEntity(ln);

@@ -1949,5 +1949,36 @@ namespace Nvk.Core.Tests
             Assert.Equal(-4.0, Math.Min(a.Y, b.Y), 6);
             Assert.Equal(6.0, Math.Max(a.Y, b.Y), 6);
         }
+
+        [Fact]
+        public void PlanAxisUsesTheVertexCenterWhenTheAreaCenterLeavesTheRing()
+        {
+            var floors = new List<IList<WellPt>>
+            {
+                new List<WellPt>
+                {
+                    new WellPt(0, 0, 4),
+                    new WellPt(6, 0, 4),
+                    new WellPt(0, 2, 4),
+                    new WellPt(5, 2, 4),
+                    new WellPt(1, 1, 4),
+                    new WellPt(6, 4, 4)
+                }
+            };
+            var berms = new List<IList<WellPt>> { Rect(-1, -1, 8, 6, 4) };
+            WellPt a, b;
+            Assert.True(WellPlanAxis.Ends(floors, berms, 1, 0, out a, out b));
+            Assert.Equal(1.5, a.Y, 6);
+            Assert.Equal(1.5, b.Y, 6);
+            Assert.Equal(-2.0, Math.Min(a.X, b.X), 6);
+            Assert.Equal(9.0, Math.Max(a.X, b.X), 6);
+        }
+
+        [Fact]
+        public void DashScaleKeepsTheCenterDashReadable()
+        {
+            Assert.Equal(8.0 / 3.75, WellPlanAxis.DashScale(0.75, 5.0, true), 6);
+            Assert.Equal(1.2 / 3.75, WellPlanAxis.DashScale(0.75, 5.0, false), 6);
+        }
     }
 }

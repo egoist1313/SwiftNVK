@@ -35,9 +35,8 @@ namespace Nvk.Core
             {
                 for (int i = 0; i < floors.Count; i++)
                 {
-                    double cx, cy;
-                    if (!WellPitGeom.PolyCentroid(floors[i], out cx, out cy)) continue;
-                    centers.Add(new WellPt(cx, cy, MeanZ(floors[i])));
+                    if (floors[i] == null || floors[i].Count < 3) continue;
+                    centers.Add(Interior(floors[i]));
                 }
             }
             if (centers.Count == 0) return false;
@@ -47,14 +46,16 @@ namespace Nvk.Core
                 return false;
 
             double t0, t1;
-            int hits = CrossSpan(berms, ox, oy, ux, uy, out t0, out t1);
-            if (hits < 2 || t1 - t0 < 0.05)
+            if (!Project(berms, ox, oy, ux, uy, out t0, out t1))
             {
-                double p0, p1;
-                if (!Project(berms, ox, oy, ux, uy, out p0, out p1))
-                    ProjectCenters(centers, ox, oy, ux, uy, out p0, out p1);
-                t0 = p0;
-                t1 = p1;
+                t0 = 0.0;
+                t1 = 0.0;
+            }
+            for (int i = 0; i < centers.Count; i++)
+            {
+                double t = (centers[i].X - ox) * ux + (centers[i].Y - oy) * uy;
+                if (t < t0) t0 = t;
+                if (t > t1) t1 = t;
             }
             if (t1 < t0)
             {
@@ -128,37 +129,89 @@ namespace Nvk.Core
             return n > 0 ? z / n : 0.0;
         }
 
-        static int CrossSpan(IList<IList<WellPt>> rings, double ox, double oy, double ux, double uy,
-            out double t0, out double t1)
+        /// <summary>
+        /// Центр подошвы. Площадной центр считается от первой вершины:
+        /// на координатах съёмки абсолютная формула у самопересечения
+        /// уезжает за контур. Если центр вне рамки вершин — среднее вершин.
+        /// </summary>
+        static WellPt Interior(IList<WellPt> ring)
         {
-            t0 = 0.0;
-            t1 = 0.0;
-            int n = 0;
-            if (rings == null) return 0;
-            for (int r = 0; r < rings.Count; r++)
+            double z = MeanZ(ring);
+            double x, y;
+            if (!LocalCentroid(ring, out x, out y) || !InBox(ring, x, y))
+                Average(ring, out x, out y);
+            return new WellPt(x, y, z);
+        }
+
+        static bool LocalCentroid(IList<WellPt> p, out double x, out double y)
+        {
+            x = 0.0;
+            y = 0.0;
+            if (p == null || p.Count < 3) return false;
+            int n = EdgeCount(p);
+            if (n < 3) return false;
+            double x0 = p[0].X, y0 = p[0].Y;
+            double sum = 0.0, cx = 0.0, cy = 0.0;
+            for (int i = 0; i < n; i++)
             {
-                var p = rings[r];
-                if (p == null) continue;
-                int m = EdgeCount(p);
-                if (m < 2) continue;
-                for (int i = 0; i < m; i++)
-                {
-                    double t;
-                    if (!Cross(ox, oy, ux, uy, p[i], p[(i + 1) % m], out t)) continue;
-                    if (n == 0)
-                    {
-                        t0 = t;
-                        t1 = t;
-                    }
-                    else
-                    {
-                        if (t < t0) t0 = t;
-                        if (t > t1) t1 = t;
-                    }
-                    n++;
-                }
+                double ax = p[i].X - x0, ay = p[i].Y - y0;
+                var b = p[(i + 1) % n];
+                double bx = b.X - x0, by = b.Y - y0;
+                double cross = ax * by - bx * ay;
+                sum += cross;
+                cx += (ax + bx) * cross;
+                cy += (ay + by) * cross;
             }
-            return n;
+            if (Math.Abs(sum) < 1e-8) return false;
+            x = x0 + cx / (3.0 * sum);
+            y = y0 + cy / (3.0 * sum);
+            return true;
+        }
+
+        static bool InBox(IList<WellPt> p, double x, double y)
+        {
+            int n = EdgeCount(p);
+            if (n < 1) return false;
+            double minx = p[0].X, maxx = p[0].X, miny = p[0].Y, maxy = p[0].Y;
+            for (int i = 1; i < n; i++)
+            {
+                if (p[i].X < minx) minx = p[i].X;
+                if (p[i].X > maxx) maxx = p[i].X;
+                if (p[i].Y < miny) miny = p[i].Y;
+                if (p[i].Y > maxy) maxy = p[i].Y;
+            }
+            const double pad = 0.05;
+            return x >= minx - pad && x <= maxx + pad && y >= miny - pad && y <= maxy + pad;
+        }
+
+        static void Average(IList<WellPt> p, out double x, out double y)
+        {
+            x = 0.0;
+            y = 0.0;
+            int n = EdgeCount(p);
+            if (n < 1) return;
+            for (int i = 0; i < n; i++)
+            {
+                x += p[i].X;
+                y += p[i].Y;
+            }
+            x /= n;
+            y /= n;
+        }
+
+        /// <summary>
+        /// Масштаб типа линии, чтобы длинный штрих CENTER2 читался.
+        /// На листе это миллиметры бумаги, в модели — метры.
+        /// </summary>
+        public static double DashScale(double dash, double ltScale, bool paper)
+        {
+            if (dash < 1e-6) dash = 0.75;
+            if (ltScale < 1e-6) ltScale = 1.0;
+            double want = paper ? 8.0 : 1.2;
+            double s = want / (dash * ltScale);
+            if (s < 0.05) s = 0.05;
+            if (s > 40.0) s = 40.0;
+            return s;
         }
 
         static int EdgeCount(IList<WellPt> p)
@@ -171,21 +224,6 @@ namespace Nvk.Core
                 if (dx * dx + dy * dy < 1e-8) n--;
             }
             return n;
-        }
-
-        /// <summary>Параметр t пересечения луча O+tU с отрезком. s на отрезке.</summary>
-        static bool Cross(double ox, double oy, double ux, double uy, WellPt a, WellPt b, out double t)
-        {
-            t = 0.0;
-            double ex = b.X - a.X;
-            double ey = b.Y - a.Y;
-            double c = ux * ey - uy * ex;
-            if (Math.Abs(c) < 1e-12) return false;
-            double dx = a.X - ox;
-            double dy = a.Y - oy;
-            t = (dx * ey - ex * dy) / c;
-            double s = -(ux * dy - uy * dx) / c;
-            return s >= -1e-8 && s <= 1.0 + 1e-8;
         }
 
         static bool Project(IList<IList<WellPt>> rings, double ox, double oy, double ux, double uy,
@@ -215,23 +253,6 @@ namespace Nvk.Core
                 }
             }
             return any;
-        }
-
-        static void ProjectCenters(List<WellPt> centers, double ox, double oy, double ux, double uy,
-            out double t0, out double t1)
-        {
-            t0 = 0.0;
-            t1 = 0.0;
-            for (int i = 0; i < centers.Count; i++)
-            {
-                double t = (centers[i].X - ox) * ux + (centers[i].Y - oy) * uy;
-                if (i == 0) t0 = t1 = t;
-                else
-                {
-                    if (t < t0) t0 = t;
-                    if (t > t1) t1 = t;
-                }
-            }
         }
     }
 }

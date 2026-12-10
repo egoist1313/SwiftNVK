@@ -1121,26 +1121,20 @@ namespace Nvk.Cad
             if (!WellPlanAxis.Ends(floors, berms, s.Ax, s.Ay, out a, out b)) return;
             Ensure(ms.Database, tr, WellAlbum.LayerAxis, 1, "Ось колодца", true);
             EnsureLineType(ms.Database, tr, "CENTER2");
-            var pl = new Polyline3d();
-            pl.SetDatabaseDefaults();
-            pl.Layer = WellAlbum.LayerAxis;
-            pl.Color = Aci(1);
-            pl.LinetypeScale = 1.0;
+            var ln = new Line(new Point3d(a.X, a.Y, a.Z), new Point3d(b.X, b.Y, b.Z));
+            ln.SetDatabaseDefaults();
+            ln.Layer = WellAlbum.LayerAxis;
+            ln.Color = Aci(1);
+            ln.LinetypeScale = AxisInk.Scale(ms.Database, tr);
             try
             {
                 var lt = (LinetypeTable)tr.GetObject(ms.Database.LinetypeTableId, OpenMode.ForRead);
-                if (lt.Has("CENTER2")) pl.Linetype = "CENTER2";
+                if (lt.Has("CENTER2")) ln.Linetype = "CENTER2";
             }
             catch (Exc) { }
-            ms.AppendEntity(pl);
-            tr.AddNewlyCreatedDBObject(pl, true);
-            var va = new PolylineVertex3d(new Point3d(a.X, a.Y, a.Z));
-            var vb = new PolylineVertex3d(new Point3d(b.X, b.Y, b.Z));
-            pl.AppendVertex(va);
-            tr.AddNewlyCreatedDBObject(va, true);
-            pl.AppendVertex(vb);
-            tr.AddNewlyCreatedDBObject(vb, true);
-            NvkTag.Stamp(tr, pl);
+            ms.AppendEntity(ln);
+            tr.AddNewlyCreatedDBObject(ln, true);
+            NvkTag.Stamp(tr, ln);
         }
 
         static void EnsureLineType(Database db, Transaction tr, string name)
@@ -2688,6 +2682,40 @@ namespace Nvk.Cad
         static AcadColor Aci(short i)
         {
             return AcadColor.FromColorIndex(ColorMethod.ByAci, i);
+        }
+    }
+
+    /// <summary>Масштаб CENTER2: на листе штрих около 8 мм, не сетка.</summary>
+    static class AxisInk
+    {
+        public static double Scale(Database db, Transaction tr)
+        {
+            double dash = 0.75;
+            double lt = 1.0;
+            bool paper = true;
+            try
+            {
+                if (db != null)
+                {
+                    lt = db.Ltscale;
+                    paper = db.Psltscale;
+                    if (tr != null)
+                    {
+                        var table = (LinetypeTable)tr.GetObject(db.LinetypeTableId, OpenMode.ForRead);
+                        if (table.Has("CENTER2"))
+                        {
+                            var rec = (LinetypeTableRecord)tr.GetObject(table["CENTER2"], OpenMode.ForRead);
+                            for (int i = 0; i < rec.NumDashes; i++)
+                            {
+                                double d = rec.DashLengthAt(i);
+                                if (d > dash) dash = d;
+                            }
+                        }
+                    }
+                }
+            }
+            catch (Exc) { }
+            return WellPlanAxis.DashScale(dash, lt, paper);
         }
     }
 }
