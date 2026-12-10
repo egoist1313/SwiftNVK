@@ -11,7 +11,8 @@ namespace Nvk.Cad
     /// Знак разреза — динамический блок !Разрез из шаблона.
     /// Масштаб вставки равен масштабу плана и не меняет ширину.
     /// Ширина — длина знака в метрах, по центру вставки.
-    /// Поворот только у свойства «Поворот разреза». Вставка и «Поворот текста» — 0.
+    /// «Поворот разреза» — направление разреза. «Поворот текста» — ось плана.
+    /// Вставка блока остаётся с поворотом 0.
     /// </summary>
     static class WellSectionBlock
     {
@@ -71,6 +72,10 @@ namespace Nvk.Cad
                     {
                         turned = true;
                         WriteAngle(p, ang);
+                    }
+                    else if (n.IndexOf("текста", StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        WriteAngle(p, WellPitDrawer.PlanTextRot());
                     }
                     else if (n.IndexOf("оворот", StringComparison.OrdinalIgnoreCase) >= 0)
                     {

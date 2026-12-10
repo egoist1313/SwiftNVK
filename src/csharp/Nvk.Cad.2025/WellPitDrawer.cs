@@ -1203,7 +1203,7 @@ namespace Nvk.Cad
             double gap = Math.Max(0.8, PlanText() * 2.0);
             double tx = w.X + px * (reach + gap);
             double ty = w.Y + py * (reach + gap);
-            NameLeader(NvkLeader.Make(ms, tr, LayerTxt, w.X, w.Y, tx, ty, name));
+            NameLeader(NvkLeader.Make(ms, tr, LayerTxt, w.X, w.Y, tx, ty, name, PlanTextRot()));
         }
 
         static List<List<WellItem>> ClusterItems(List<WellItem> items)
@@ -1753,15 +1753,16 @@ namespace Nvk.Cad
             if (px * px + py * py < 1e-6) { px = 1.0; py = 0.0; }
             double ax = it.W.X + px * reach;
             double ay = it.W.Y + py * reach;
+            double rot = PlanTextRot();
             PlainLeader(NvkLeader.Make(ms, tr, LayerLeadRazr, ax, ay, ax + px * 3.5, ay + py * 2.2,
-                WellAlbum.LeaderRazr(m.SBermGross, m.STrenchBerm, m.SFloorGross, m.STrenchFloor, m.HExc)));
+                WellAlbum.LeaderRazr(m.SBermGross, m.STrenchBerm, m.SFloorGross, m.STrenchFloor, m.HExc), rot));
             if (m.SCapGross > 0.05)
             {
                 double sandFloor = sandDesign >= 0.05 ? sandDesign : m.SCapGross;
                 double sx = it.W.X - px * reach;
                 double sy = it.W.Y - py * reach;
                 PlainLeader(NvkLeader.Make(ms, tr, LayerLeadSand, sx, sy, sx - px * 3.5, sy - py * 2.2,
-                    WellAlbum.LeaderSand(m.SCapGross, sandFloor, m.HSand)));
+                    WellAlbum.LeaderSand(m.SCapGross, sandFloor, m.HSand), rot));
             }
             NvkText.Make(ms, tr, LayerAlbumZ, it.W.X, it.W.Y + 0.45,
                 it.W.Sump.ToString("0.000", ru), 0.25,
@@ -1955,6 +1956,13 @@ namespace Nvk.Cad
             return PlanView.PaperMmToModel(WellPlanNote.TextMm, n);
         }
 
+        /// <summary>Текст и полка вдоль оси X видового плана, радианы.</summary>
+        internal static double PlanTextRot()
+        {
+            if (!NvkSession.WellPlanDegHas) return 0.0;
+            return PlanView.LeaderRotRad(NvkSession.WellPlanDeg);
+        }
+
         /// <summary>
         /// Номер колодца: 2.5 мм на листе и аннотативная.
         /// Высота в метрах чертежа — мм/1000. Значение 2.5 при масштабе 1:N раздувает текст.
@@ -1979,6 +1987,7 @@ namespace Nvk.Cad
             try { ml.TextHeight = paper; } catch (Exc) { }
             try { ml.ArrowSize = paper; } catch (Exc) { }
             try { ml.DoglegLength = Math.Max(0.001, paper * 0.8); } catch (Exc) { }
+            KeepTextRot(ml, PlanTextRot());
             NvkAnno.EnsureVisible(ml);
         }
 
@@ -2004,6 +2013,20 @@ namespace Nvk.Cad
             }
             catch (Exc) { }
             try { ml.TextHeight = h; } catch (Exc) { }
+            KeepTextRot(ml, PlanTextRot());
+        }
+
+        static void KeepTextRot(MLeader ml, double rot)
+        {
+            if (ml == null) return;
+            try
+            {
+                var mt = ml.MText;
+                if (mt == null) return;
+                mt.Rotation = rot;
+                ml.MText = mt;
+            }
+            catch (Exc) { }
         }
 
         /// <summary>
