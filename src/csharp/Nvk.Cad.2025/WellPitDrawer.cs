@@ -277,6 +277,7 @@ namespace Nvk.Cad
                         var grp = groups[g];
                         var shape = ShapeOfGroup(grp, cfg, surfId, tr);
                         DrawPit(ms, tr, grp, shape);
+                        ApplyPlanSizeToSections(csItems, grp, shape);
                         DrawPitStats(ms, tr, grp, shape);
                         for (int i = 0; i < grp.Count; i++)
                         {
@@ -2206,6 +2207,63 @@ namespace Nvk.Cad
             try { mt.Annotative = AnnotativeStates.False; } catch (Exc) { }
             mt.TextHeight = h;
             mt.Color = Aci(7);
+        }
+
+        /// <summary>
+        /// Сечение поперёк берёт фактические ширины тех же размеров, что на плане:
+        /// подошва — правый размер, бровка — левый. Контур плана не двигается.
+        /// </summary>
+        static void ApplyPlanSizeToSections(List<WellCsDraw> cs, List<WellItem> grp, WellPitShape shape)
+        {
+            if (cs == null || grp == null || shape == null) return;
+            double amp = SizeAmp();
+            if (amp <= 1e-12) return;
+            List<WellPt> berm, floor;
+            DimRings(shape, out berm, out floor);
+            var facts = WellPlanNote.FactsOf(
+                berm, floor, shape.Ax, shape.Ay, shape.Px, shape.Py,
+                amp, PlanSeed(HandlesOf(grp)));
+            double kF = PitPlanFacts.SideScale(facts.FactRight, facts.Right);
+            double kB = PitPlanFacts.SideScale(facts.FactLeft, facts.Left);
+            if (Math.Abs(kF - 1.0) < 1e-9 && Math.Abs(kB - 1.0) < 1e-9) return;
+            for (int i = 0; i < grp.Count; i++)
+            {
+                var draw = FindCs(cs, grp[i]);
+                if (draw == null || draw.Geom == null) continue;
+                double depth = 0.0;
+                if (draw.Geom.Elev != null)
+                    depth = draw.Geom.Elev.Surface + draw.Geom.Pavement - draw.Geom.Elev.TrenchBottom;
+                double left = draw.Geom.TrenchLeft;
+                double right = draw.Geom.TrenchRight;
+                double slope = draw.Slope;
+                WellPlanNote.FitAcross(ref left, ref right, ref slope, depth, kF, kB);
+                draw.Geom.TrenchLeft = left;
+                draw.Geom.TrenchRight = right;
+                draw.Geom.TrenchW = left + right;
+                draw.Slope = slope;
+                if (draw.SandHalf > 1e-6) draw.SandHalf *= kF;
+                double top = left + right;
+                if (depth > 0.05) top += 2.0 * slope * depth;
+                NvkLog.Write("[НВК] сечение " + (draw.Name ?? "?")
+                    + "  подошва " + (left + right).ToString("0.00")
+                    + "  план " + facts.FactRight.ToString("0.00")
+                    + "  бровка " + top.ToString("0.00")
+                    + "  план " + facts.FactLeft.ToString("0.00"));
+            }
+        }
+
+        static WellCsDraw FindCs(List<WellCsDraw> cs, WellItem it)
+        {
+            if (cs == null || it == null) return null;
+            string h = ItemHandle(it);
+            if (string.IsNullOrEmpty(h)) return null;
+            for (int i = 0; i < cs.Count; i++)
+            {
+                var d = cs[i];
+                if (d != null && string.Equals(d.Handle, h, StringComparison.OrdinalIgnoreCase))
+                    return d;
+            }
+            return null;
         }
 
         static void DrawPitDims(BlockTableRecord ms, Transaction tr, List<WellItem> grp, WellPitShape s)
