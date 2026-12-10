@@ -45,7 +45,7 @@ namespace Nvk.Cad
         readonly TextBox _mhGap, _mhSand, _mhSlope, _mhBed, _mhTrL, _mhTrR, _mhVpPlan, _mhVpCs, _mhSitW, _mhSitH, _mhDSize, _mhDZ;
         readonly ComboBox _mhSurf, _mhBf, _mhCorners, _mhScale, _mhJoint;
         readonly CheckBox _mhJoin, _mhSheets;
-        readonly Label _mhFenceLbl;
+        readonly Label _mhFenceLbl, _mhPlanRotLbl;
         readonly ComboBox _mhCsMode, _mhBody, _mhNeckSide, _mhBase, _mhShaft, _mhNeck, _mhSeries;
         readonly CheckBox _mhAuto, _mhAutoPlas, _mhCover, _mhHatch;
         readonly DataGridView _mhParts, _mhPlasParts;
@@ -406,6 +406,18 @@ namespace Nvk.Cad
             pMhSet.Controls.Add(Head("Листы"));
             _mhSheets = Chk(pMhSet, "Листы + видовые экраны", true);
             _mhVpPlan = Num(pMhSet, "Лист план 1:", "200");
+            _mhPlanRotLbl = new Label
+            {
+                AutoSize = true,
+                MaximumSize = new Size(240, 0),
+                ForeColor = C_TEXT,
+                BackColor = Color.Transparent,
+                Margin = new Padding(0, 6, 0, 4),
+                Text = "Поворот плана: по котловану"
+            };
+            pMhSet.Controls.Add(_mhPlanRotLbl);
+            pMhSet.Controls.Add(Btn("Задать поворот точками…", PickWellPlanRot, 240));
+            pMhSet.Controls.Add(Btn("По котловану", ClearWellPlanRot, 240));
             _mhVpCs = Num(pMhSet, "Лист сечения 1:", "200");
             _mhSitW = Num(pMhSet, "Ситуация ширина, мм", "108");
             _mhSitH = Num(pMhSet, "Ситуация высота, мм", "104");
@@ -497,6 +509,7 @@ namespace Nvk.Cad
             Pick(_mhJoint, string.IsNullOrEmpty(NvkUiState.WellJoint) ? "SOCKET" : NvkUiState.WellJoint);
             if (_mhSheets != null) _mhSheets.Checked = NvkUiState.WellDoSheets;
             if (_mhVpPlan != null) _mhVpPlan.Text = NvkUiState.WellVpPlan.ToString("0");
+            SetMhPlanRotLbl();
             if (_mhDSize != null) _mhDSize.Text = NvkUiState.WellDSize.ToString("0.###");
             if (_mhDZ != null) _mhDZ.Text = NvkUiState.WellDZ.ToString("0.###");
             if (_mhVpCs != null) _mhVpCs.Text = NvkUiState.WellVpCs.ToString("0");
@@ -1235,6 +1248,29 @@ namespace Nvk.Cad
                 list.Add(p);
             }
             return WellCatalog.FormatParts(list);
+        }
+
+        void SetMhPlanRotLbl()
+        {
+            if (_mhPlanRotLbl == null) return;
+            _mhPlanRotLbl.Text = NvkUiState.WellPlanRotOn
+                ? "Поворот плана: " + NvkUiState.WellPlanRotDeg.ToString("0.###") + "°"
+                : "Поворот плана: по котловану";
+        }
+
+        void PickWellPlanRot()
+        {
+            SaveToState();
+            _status.Text = "Колодцы: две точки — ось X плана.";
+            Send("НВК-ПОВОРОТ-КОЛОДЦЕВ ");
+        }
+
+        void ClearWellPlanRot()
+        {
+            SaveToState();
+            NvkPalette.SetWellPlanRot(NvkUiState.WellPlanRotDeg, false);
+            try { NvkPipeline.SaveNod(); } catch (Exception) { }
+            _status.Text = "План колодцев снова по котловану.";
         }
 
         void SetMhFenceLbl()

@@ -251,12 +251,22 @@ namespace Nvk.Cad
                         ed.WriteMessage("\n" + axisMsg);
                         nOk++;
                     }
-                    var floor = PlanView.FloorPlan(floorVotes);
-                    if (floor.Kind != PlanView.FloorPlanKind.None)
+                    if (NvkUiState.WellPlanRotOn)
                     {
-                        NvkSession.WellPlanDeg = floor.Deg;
+                        NvkSession.WellPlanDeg = NvkUiState.WellPlanRotDeg;
                         NvkSession.WellPlanDegHas = true;
-                        NvkLog.Write("[НВК] план " + FloorPlanLog(floor));
+                        NvkLog.Write("[НВК] план по точкам  "
+                            + NvkUiState.WellPlanRotDeg.ToString("0.0") + "°");
+                    }
+                    else
+                    {
+                        var floor = PlanView.FloorPlan(floorVotes);
+                        if (floor.Kind != PlanView.FloorPlanKind.None)
+                        {
+                            NvkSession.WellPlanDeg = floor.Deg;
+                            NvkSession.WellPlanDegHas = true;
+                            NvkLog.Write("[НВК] план " + FloorPlanLog(floor));
+                        }
                     }
                     WellAlbumSheets.EnsureFactSalt();
                     var groups = ClusterItems(items);

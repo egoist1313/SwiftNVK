@@ -109,6 +109,19 @@ namespace Nvk.Cad
             }
         }
 
+        public static void SetWellPlanRot(double deg, bool on)
+        {
+            NvkUiState.WellPlanRotDeg = deg;
+            NvkUiState.WellPlanRotOn = on;
+            var doc = AcadApp.DocumentManager.MdiActiveDocument;
+            if (doc != null)
+                NvkUiState.MarkCurrent(NvkUiState.MakeDocKey(doc.Database, doc.Name));
+            if (_panel != null)
+            {
+                try { _panel.LoadFromState(); } catch { }
+            }
+        }
+
         public static void SyncFromDoc(Autodesk.AutoCAD.ApplicationServices.Document doc, bool force)
         {
             if (doc == null) return;
