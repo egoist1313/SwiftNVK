@@ -67,6 +67,19 @@ namespace Nvk.Cad
         [CommandMethod("НВК-КОЛОДЦЫ-ОБНОВИТЬ")]
         public void UpdateRu() { Run(true); }
 
+        /// <summary>Новый набор Д. Само «Обновить» его не берёт, пока кнопку не нажали.</summary>
+        [CommandMethod("НВК-КОЛОДЦЫ-РАНДОМ")]
+        public void FreshRu()
+        {
+            NvkSession.WellFactFresh = true;
+            var doc = AcadApp.DocumentManager.MdiActiveDocument;
+            if (doc != null)
+                doc.Editor.WriteMessage("\n[НВК] новый набор Д колодцев — на следующем «Обновить».");
+        }
+
+        [CommandMethod("NVKWELLSRAND")]
+        public void FreshEn() { FreshRu(); }
+
         [CommandMethod("NVKWELLSUPD")]
         public void UpdateEn() { Run(true); }
 
@@ -977,6 +990,8 @@ namespace Nvk.Cad
             public string Handle;
             public double KFloorA = 1.0;
             public double KFloorC = 1.0;
+            public double KFloorNeg = 1.0;
+            public double KFloorPos = 1.0;
             public double KBermA = 1.0;
             public double KBermC = 1.0;
         }
@@ -2665,16 +2680,25 @@ namespace Nvk.Cad
             {
                 var it = grp[i];
                 if (it == null || it.S == null || it.W == null) continue;
-                double fa, fc, ba, bc;
+                double fa, fc, ba, bc, fn, fp;
                 WellPlanNote.ApplyAsBuilt(it.S, it.W.X, it.W.Y, amp, PlanSeed(ItemHandle(it)), it.Cfg,
-                    out fa, out fc, out ba, out bc);
+                    out fa, out fc, out ba, out bc, out fn, out fp);
                 it.KFloorA = fa;
                 it.KFloorC = fc;
+                it.KFloorNeg = fn;
+                it.KFloorPos = fp;
                 it.KBermA = ba;
                 it.KBermC = bc;
+                string sides = "";
+                List<WellPt> ringB, ringF;
+                DimRings(it.S, out ringB, out ringF);
+                double left, right;
+                if (WellPlanNote.Chord(it.W.X, it.W.Y, it.S.Px, it.S.Py, ringF, out left, out right))
+                    sides = "  от оси " + left.ToString("0.00") + " / " + right.ToString("0.00");
                 NvkLog.Write("[НВК] колодец " + (it.W.Name ?? "?")
                     + "  геометрия  подошва " + (it.S.AcrossHalf * 2.0).ToString("0.00")
-                    + "  бровка " + (it.S.BermAcross * 2.0).ToString("0.00"));
+                    + "  бровка " + (it.S.BermAcross * 2.0).ToString("0.00")
+                    + sides);
             }
         }
 
@@ -2685,7 +2709,7 @@ namespace Nvk.Cad
             var pts = WellPitGeom.SandRect(it.W, it.Cfg);
             if (pts == null || pts.Count < 3 || it.S == null) return pts;
             WellPlanNote.Stretch(pts, it.W.X, it.W.Y, it.S.Ax, it.S.Ay, it.S.Px, it.S.Py,
-                it.KFloorA, it.KFloorC);
+                it.KFloorA, it.KFloorNeg, it.KFloorPos);
             return pts;
         }
 

@@ -29,6 +29,12 @@ namespace Nvk.Core.Tests
             Assert.Equal(62.6, y, 6);
             Assert.Equal(177.6, w, 6);
             Assert.Equal(2.5, h, 6);
+            WellSheetLayout.NoteOnSheet(out x, out y, out w, out h);
+            Assert.Equal(22.0, x, 6);
+            Assert.Equal(74.3, y, 6);
+            Assert.Equal(175.0, w, 6);
+            Assert.Equal(2.5, h, 6);
+            Assert.True(x + w < 230.0);
             var wide = WellSheetLayout.Band(0, 420, 297);
             Assert.True(wide.Cx - wide.W * 0.5 >= 4.0);
             Assert.True(wide.Cx + wide.W * 0.5 <= 416.0);

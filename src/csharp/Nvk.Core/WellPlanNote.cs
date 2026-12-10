@@ -87,6 +87,89 @@ namespace Nvk.Core
         }
 
         /// <summary>
+        /// Полная ширина остаётся fact (проект ± amp).
+        /// Две стороны от оси получают разный коэффициент и не совпадают.
+        /// </summary>
+        public static void SplitScale(double neg, double pos, double fact, double amp, int seed, int slot,
+            out double kNeg, out double kPos)
+        {
+            if (neg < 0.05) neg = 0.05;
+            if (pos < 0.05) pos = 0.05;
+            double design = neg + pos;
+            if (fact < 0.05 || double.IsNaN(fact) || double.IsInfinity(fact)) fact = design;
+            double left = fact * (neg / design);
+            double right = fact - left;
+            if (amp > 1e-12)
+            {
+                double bias = WellAlbum.Fact(0.0, amp, seed, slot + 40);
+                double minAbs = amp * 0.25;
+                if (minAbs < 0.02) minAbs = 0.02;
+                if (Math.Abs(bias) < minAbs)
+                    bias = (bias < 0.0 ? -1.0 : 1.0) * minAbs;
+                left += bias;
+                right -= bias;
+                if (Math.Abs(left - right) < minAbs)
+                {
+                    double push = (minAbs - Math.Abs(left - right)) * 0.5;
+                    if (left >= right)
+                    {
+                        left += push;
+                        right -= push;
+                    }
+                    else
+                    {
+                        left -= push;
+                        right += push;
+                    }
+                }
+            }
+            const double floor = 0.05;
+            if (left < floor)
+            {
+                right -= floor - left;
+                left = floor;
+            }
+            if (right < floor)
+            {
+                left -= floor - right;
+                right = floor;
+            }
+            if (left < floor) left = floor;
+            if (right < floor) right = floor;
+            kNeg = left / neg;
+            kPos = right / pos;
+        }
+
+        /// <summary>Расстояния кольца от точки поперёк оси: отрицательная и положительная стороны.</summary>
+        public static bool AcrossReach(IList<WellPt> ring, double ox, double oy,
+            double px, double py, out double neg, out double pos)
+        {
+            neg = 0.0;
+            pos = 0.0;
+            if (ring == null || ring.Count == 0) return false;
+            double pl = Math.Sqrt(px * px + py * py);
+            if (pl < 1e-12)
+            {
+                px = 0.0;
+                py = 1.0;
+                pl = 1.0;
+            }
+            px /= pl;
+            py /= pl;
+            double minC = 1e99;
+            double maxC = -1e99;
+            for (int i = 0; i < ring.Count; i++)
+            {
+                double c = (ring[i].X - ox) * px + (ring[i].Y - oy) * py;
+                if (c < minC) minC = c;
+                if (c > maxC) maxC = c;
+            }
+            neg = minC < 0.0 ? -minC : 0.0;
+            pos = maxC > 0.0 ? maxC : 0.0;
+            return neg > 0.05 && pos > 0.05;
+        }
+
+        /// <summary>
         /// Хорда одного кольца по лучу через точку. Плюс — правая сторона сечения.
         /// Кольцо без двух пересечений хорды не даёт.
         /// </summary>
@@ -180,15 +263,20 @@ namespace Nvk.Core
         /// <summary>
         /// «Д размеры» двигает котлован: бровка и подошва растягиваются
         /// до тех четырёх длин, которые раньше писались только в тексте размера.
+        /// Поперёк оси левая и правая стороны сдвигаются по-разному.
         /// Ось колодца остаётся на месте. Z не меняется.
+        /// kFloorNeg и kFloorPos — коэффициенты подошвы от оси, ими тянется песок.
         /// </summary>
         public static void ApplyAsBuilt(WellPitShape shape, double ox, double oy, double amp, int seed,
-            WellPitCfg cfg, out double kFloorA, out double kFloorC, out double kBermA, out double kBermC)
+            WellPitCfg cfg, out double kFloorA, out double kFloorC, out double kBermA, out double kBermC,
+            out double kFloorNeg, out double kFloorPos)
         {
             kFloorA = 1.0;
             kFloorC = 1.0;
             kBermA = 1.0;
             kBermC = 1.0;
+            kFloorNeg = 1.0;
+            kFloorPos = 1.0;
             if (shape == null) return;
             IList<WellPt> berm = shape.Berm;
             IList<WellPt> floor = shape.Outer;
@@ -203,6 +291,7 @@ namespace Nvk.Core
                     }
                 }
             }
+            double bermNeg = 1.0, bermPos = 1.0, floorNeg = 1.0, floorPos = 1.0;
             if (amp > 1e-12)
             {
                 var facts = FactsOf(berm, floor, shape.Ax, shape.Ay, shape.Px, shape.Py, amp, seed);
@@ -210,25 +299,36 @@ namespace Nvk.Core
                 kBermC = Ratio(facts.FactLeft, facts.Left);
                 kFloorA = Ratio(facts.FactBottom, facts.Bottom);
                 kFloorC = Ratio(facts.FactRight, facts.Right);
+                bermNeg = kBermC;
+                bermPos = kBermC;
+                floorNeg = kFloorC;
+                floorPos = kFloorC;
+                double n, p;
+                if (facts.FactLeft > 0.05 && AcrossReach(berm, ox, oy, shape.Px, shape.Py, out n, out p))
+                    SplitScale(n, p, facts.FactLeft, amp, seed, SlotOf("left"), out bermNeg, out bermPos);
+                if (facts.FactRight > 0.05 && AcrossReach(floor, ox, oy, shape.Px, shape.Py, out n, out p))
+                    SplitScale(n, p, facts.FactRight, amp, seed, SlotOf("right"), out floorNeg, out floorPos);
             }
+            kFloorNeg = floorNeg;
+            kFloorPos = floorPos;
             var seen = new HashSet<object>();
-            StretchOne(seen, shape.Berm, ox, oy, shape.Ax, shape.Ay, shape.Px, shape.Py, kBermA, kBermC);
+            StretchOne(seen, shape.Berm, ox, oy, shape.Ax, shape.Ay, shape.Px, shape.Py, kBermA, bermNeg, bermPos);
             if (shape.Berms != null)
             {
                 for (int i = 0; i < shape.Berms.Count; i++)
-                    StretchOne(seen, shape.Berms[i], ox, oy, shape.Ax, shape.Ay, shape.Px, shape.Py, kBermA, kBermC);
+                    StretchOne(seen, shape.Berms[i], ox, oy, shape.Ax, shape.Ay, shape.Px, shape.Py, kBermA, bermNeg, bermPos);
             }
-            StretchOne(seen, shape.Outer, ox, oy, shape.Ax, shape.Ay, shape.Px, shape.Py, kFloorA, kFloorC);
-            StretchOne(seen, shape.Inner, ox, oy, shape.Ax, shape.Ay, shape.Px, shape.Py, kFloorA, kFloorC);
+            StretchOne(seen, shape.Outer, ox, oy, shape.Ax, shape.Ay, shape.Px, shape.Py, kFloorA, floorNeg, floorPos);
+            StretchOne(seen, shape.Inner, ox, oy, shape.Ax, shape.Ay, shape.Px, shape.Py, kFloorA, floorNeg, floorPos);
             if (shape.Bottoms != null)
             {
                 for (int i = 0; i < shape.Bottoms.Count; i++)
-                    StretchOne(seen, shape.Bottoms[i], ox, oy, shape.Ax, shape.Ay, shape.Px, shape.Py, kFloorA, kFloorC);
+                    StretchOne(seen, shape.Bottoms[i], ox, oy, shape.Ax, shape.Ay, shape.Px, shape.Py, kFloorA, floorNeg, floorPos);
             }
             if (shape.Steps != null)
             {
                 for (int i = 0; i < shape.Steps.Count; i++)
-                    StretchOne(seen, shape.Steps[i], ox, oy, shape.Ax, shape.Ay, shape.Px, shape.Py, kFloorA, kFloorC);
+                    StretchOne(seen, shape.Steps[i], ox, oy, shape.Ax, shape.Ay, shape.Px, shape.Py, kFloorA, floorNeg, floorPos);
             }
             if (shape.SlopeRays != null)
             {
@@ -236,8 +336,8 @@ namespace Nvk.Core
                 {
                     var ray = shape.SlopeRays[i];
                     if (ray == null || ray.Length == 0) continue;
-                    Stretch(ray, ox, oy, shape.Ax, shape.Ay, shape.Px, shape.Py, kFloorA, kFloorC, 0, 1);
-                    Stretch(ray, ox, oy, shape.Ax, shape.Ay, shape.Px, shape.Py, kBermA, kBermC, 1, ray.Length);
+                    Stretch(ray, ox, oy, shape.Ax, shape.Ay, shape.Px, shape.Py, kFloorA, floorNeg, floorPos, 0, 1);
+                    Stretch(ray, ox, oy, shape.Ax, shape.Ay, shape.Px, shape.Py, kBermA, bermNeg, bermPos, 1, ray.Length);
                 }
             }
             shape.AlongHalf *= kFloorA;
@@ -249,28 +349,36 @@ namespace Nvk.Core
         }
 
         static void StretchOne(HashSet<object> seen, IList<WellPt> ring, double ox, double oy,
-            double ax, double ay, double px, double py, double kAlong, double kAcross)
+            double ax, double ay, double px, double py, double kAlong, double kNeg, double kPos)
         {
             if (ring == null || ring.Count == 0) return;
             if (seen != null && !seen.Add(ring)) return;
-            Stretch(ring, ox, oy, ax, ay, px, py, kAlong, kAcross, 0, ring.Count);
+            Stretch(ring, ox, oy, ax, ay, px, py, kAlong, kNeg, kPos, 0, ring.Count);
         }
 
-        /// <summary>Растяжение в осях котлована. along — по оси, across — поперёк. Z сохраняется.</summary>
+        /// <summary>Растяжение в осях котлована. along — по оси, across — поперёк, одинаково в обе стороны.</summary>
         public static void Stretch(IList<WellPt> ring, double ox, double oy,
             double ax, double ay, double px, double py, double kAlong, double kAcross)
         {
-            Stretch(ring, ox, oy, ax, ay, px, py, kAlong, kAcross, 0, ring != null ? ring.Count : 0);
+            Stretch(ring, ox, oy, ax, ay, px, py, kAlong, kAcross, kAcross, 0, ring != null ? ring.Count : 0);
+        }
+
+        /// <summary>Поперёк оси минус и плюс тянутся разными коэффициентами. Z сохраняется.</summary>
+        public static void Stretch(IList<WellPt> ring, double ox, double oy,
+            double ax, double ay, double px, double py, double kAlong, double kNeg, double kPos)
+        {
+            Stretch(ring, ox, oy, ax, ay, px, py, kAlong, kNeg, kPos, 0, ring != null ? ring.Count : 0);
         }
 
         static void Stretch(IList<WellPt> ring, double ox, double oy,
-            double ax, double ay, double px, double py, double kAlong, double kAcross, int from, int to)
+            double ax, double ay, double px, double py, double kAlong, double kNeg, double kPos, int from, int to)
         {
             if (ring == null || ring.Count == 0) return;
             if (from < 0) from = 0;
             if (to > ring.Count) to = ring.Count;
             if (to <= from) return;
-            if (Math.Abs(kAlong - 1.0) < 1e-12 && Math.Abs(kAcross - 1.0) < 1e-12) return;
+            if (Math.Abs(kAlong - 1.0) < 1e-12 && Math.Abs(kNeg - 1.0) < 1e-12 && Math.Abs(kPos - 1.0) < 1e-12)
+                return;
             double al = Math.Sqrt(ax * ax + ay * ay);
             if (al < 1e-12) { ax = 1.0; ay = 0.0; al = 1.0; }
             ax /= al;
@@ -286,8 +394,9 @@ namespace Nvk.Core
                 double dy = p.Y - oy;
                 double a = dx * ax + dy * ay;
                 double c = dx * px + dy * py;
-                p.X = ox + ax * (a * kAlong) + px * (c * kAcross);
-                p.Y = oy + ay * (a * kAlong) + py * (c * kAcross);
+                double kC = c >= 0.0 ? kPos : kNeg;
+                p.X = ox + ax * (a * kAlong) + px * (c * kC);
+                p.Y = oy + ay * (a * kAlong) + py * (c * kC);
                 ring[i] = p;
             }
         }

@@ -76,6 +76,18 @@ namespace Nvk.Core
             height = 2.5;
         }
 
+        /// <summary>
+        /// Примечание как на листе 111.pdf: низ-лево, левый край 22 мм,
+        /// верх блока 74.3 мм. Высота 2.5, чтобы 16 строк сели над рамкой.
+        /// </summary>
+        public static void NoteOnSheet(out double x, out double y, out double width, out double height)
+        {
+            x = 22.0;
+            y = 74.3;
+            width = 175.0;
+            height = 2.5;
+        }
+
         /// <summary>Каталог точек слева, выше примечания штампа.</summary>
         public static WellPaper Catalog()
         {

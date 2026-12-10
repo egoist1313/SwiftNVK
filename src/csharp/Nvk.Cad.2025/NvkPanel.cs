@@ -47,6 +47,8 @@ namespace Nvk.Cad
         readonly CheckBox _mhJoin, _mhSheets;
         readonly Label _mhFenceLbl, _mhPlanRotLbl;
         readonly ComboBox _mhCsMode, _mhBody, _mhNeckSide, _mhBase, _mhShaft, _mhNeck, _mhSeries;
+        readonly ComboBox _mhNote;
+        bool _noteLock;
         readonly CheckBox _mhAuto, _mhAutoPlas, _mhCover, _mhHatch;
         readonly DataGridView _mhParts, _mhPlasParts;
         readonly FlowLayoutPanel _mhConc, _mhPlas;
@@ -428,14 +430,33 @@ namespace Nvk.Cad
             _mhSurf = SurfCombo(pMhSet, "TIN бровки и откосов (пусто = L0)");
             _mhBf = SurfCombo(pMhSet, "TIN засыпки (песок и объём)");
             pMhSet.Controls.Add(Btn("Обновить список TIN", RefreshSurfaces, 240));
+            pMh.Controls.Add(Head("Примечание"));
+            _mhNote = new ComboBox
+            {
+                DropDownStyle = ComboBoxStyle.DropDownList,
+                Width = 240,
+                BackColor = C_INPUT,
+                ForeColor = C_TEXT,
+                Font = new Font("Segoe UI", 9f),
+                Margin = new Padding(0, 0, 0, 2),
+                DrawMode = DrawMode.OwnerDrawFixed,
+                ItemHeight = 22
+            };
+            _mhNote.DrawItem += DrawComboItem;
+            _mhNote.SelectedIndexChanged += NotePicked;
+            pMh.Controls.Add(_mhNote);
+            pMh.Controls.Add(Btn("Править примечание", EditNote, 240));
+            pMh.Controls.Add(Btn("Новый вариант", AddNote, 240));
             pMh.Controls.Add(Head("Действия"));
-            var mhBtns = new FlowLayoutPanel { Width = 244, Height = 80, WrapContents = true, BackColor = Color.Transparent };
+            var mhBtns = new FlowLayoutPanel { Width = 244, Height = 110, WrapContents = true, BackColor = Color.Transparent };
             mhBtns.Controls.Add(Btn("Построить", BuildWells, 118, true));
             mhBtns.Controls.Add(Btn("Обновить", UpdateWells, 118));
+            mhBtns.Controls.Add(Btn("Пересчитать рандом", FreshWells, 240));
             mhBtns.Controls.Add(Btn("Очистить", () => { SaveToState(); Send("НВК-КОЛОДЦЫ-ОЧИСТИТЬ "); }, 118));
             pMh.Controls.Add(mhBtns);
 
             LoadFromState();
+            FillNotes();
         }
 
         public void LoadFromState()
@@ -990,6 +1011,72 @@ namespace Nvk.Cad
         {
             SaveToState();
             Send("НВК-КОЛОДЦЫ-ОБНОВИТЬ ");
+        }
+
+        void FreshWells()
+        {
+            SaveToState();
+            Send("НВК-КОЛОДЦЫ-РАНДОМ ");
+            ShowStatus("Новый набор Д — на следующем «Обновить».");
+        }
+
+        void FillNotes()
+        {
+            if (_mhNote == null) return;
+            _noteLock = true;
+            try
+            {
+                WellNotes.Ensure(WellNoteStore.Dir);
+                var names = WellNotes.Names(WellNoteStore.Dir);
+                string active = WellNotes.ActiveName(WellNoteStore.Dir);
+                _mhNote.Items.Clear();
+                int sel = 0;
+                for (int i = 0; i < names.Count; i++)
+                {
+                    _mhNote.Items.Add(names[i]);
+                    if (string.Equals(names[i], active, System.StringComparison.OrdinalIgnoreCase))
+                        sel = i;
+                }
+                if (_mhNote.Items.Count > 0)
+                    _mhNote.SelectedIndex = sel;
+            }
+            finally
+            {
+                _noteLock = false;
+            }
+        }
+
+        void NotePicked(object sender, System.EventArgs e)
+        {
+            if (_noteLock || _mhNote == null || _mhNote.SelectedItem == null) return;
+            WellNotes.SetActive(WellNoteStore.Dir, _mhNote.SelectedItem.ToString());
+        }
+
+        void EditNote()
+        {
+            try
+            {
+                WellNoteStore.OpenActive();
+                ShowStatus("Примечание открыто. Сохраните файл и нажмите «Обновить».");
+            }
+            catch (System.Exception ex)
+            {
+                ShowStatus("Примечание: " + ex.Message);
+            }
+        }
+
+        void AddNote()
+        {
+            try
+            {
+                string name = WellNotes.AddCopy(WellNoteStore.Dir);
+                FillNotes();
+                ShowStatus("Вариант «" + name + "». Он выбран.");
+            }
+            catch (System.Exception ex)
+            {
+                ShowStatus("Примечание: " + ex.Message);
+            }
         }
 
         static void Send(string lisp)

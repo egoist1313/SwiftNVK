@@ -197,6 +197,23 @@ namespace Nvk.Core.Tests
         }
 
         [Fact]
+        public void SplitScaleKeepsTheFullWidthAndSeparatesTheSides()
+        {
+            double kNeg, kPos;
+            WellPlanNote.SplitScale(1.0, 1.0, 2.0, 0.0, 5, 3, out kNeg, out kPos);
+            Assert.Equal(1.0, kNeg, 9);
+            Assert.Equal(1.0, kPos, 9);
+            WellPlanNote.SplitScale(1.0, 1.0, 2.10, 0.15, 5, 3, out kNeg, out kPos);
+            double againN, againP;
+            WellPlanNote.SplitScale(1.0, 1.0, 2.10, 0.15, 5, 3, out againN, out againP);
+            Assert.Equal(kNeg, againN, 9);
+            Assert.Equal(kPos, againP, 9);
+            Assert.NotEqual(kNeg, kPos);
+            Assert.Equal(2.10, 1.0 * kNeg + 1.0 * kPos, 6);
+            Assert.True(Math.Abs(kNeg - kPos) >= 0.03);
+        }
+
+        [Fact]
         public void FactLengthStaysInsideTheSizeTolerance()
         {
             Assert.Equal(6.0, WellPlanNote.FactLength(6.0, 0.0, 5, 21), 6);
@@ -341,8 +358,15 @@ namespace Nvk.Core.Tests
                 Px = 0,
                 Py = 1
             };
-            double fa, fc, ba, bc;
-            WellPlanNote.ApplyAsBuilt(shape, 0, 0, 0.15, 5, null, out fa, out fc, out ba, out bc);
+            double bermNeg, bermPos, floorNeg, floorPos;
+            WellPlanNote.SplitScale(2, 2, before.FactLeft, 0.15, 5, WellPlanNote.SlotOf("left"), out bermNeg, out bermPos);
+            WellPlanNote.SplitScale(1, 1, before.FactRight, 0.15, 5, WellPlanNote.SlotOf("right"), out floorNeg, out floorPos);
+            Assert.NotEqual(bermNeg, bermPos);
+            Assert.NotEqual(floorNeg, floorPos);
+            double fa, fc, ba, bc, fn, fp;
+            WellPlanNote.ApplyAsBuilt(shape, 0, 0, 0.15, 5, null, out fa, out fc, out ba, out bc, out fn, out fp);
+            Assert.Equal(floorNeg, fn, 9);
+            Assert.Equal(floorPos, fp, 9);
             Assert.Equal(before.FactTop / before.Top, ba, 9);
             Assert.Equal(before.FactLeft / before.Left, bc, 9);
             Assert.Equal(before.FactBottom / before.Bottom, fa, 9);
@@ -353,15 +377,16 @@ namespace Nvk.Core.Tests
             Assert.Equal(before.FactBottom, after.Bottom, 6);
             Assert.Equal(before.FactRight, after.Right, 6);
             Assert.Equal(3.0 * ba, berm[2].X, 6);
-            Assert.Equal(2.0 * bc, berm[2].Y, 6);
+            Assert.Equal(2.0 * bermPos, berm[2].Y, 6);
+            Assert.Equal(-2.0 * bermNeg, berm[0].Y, 6);
             Assert.Equal(-1.5 * fa, floor[0].X, 6);
-            Assert.Equal(-1.0 * fc, floor[0].Y, 6);
+            Assert.Equal(-1.0 * floorNeg, floor[0].Y, 6);
             Assert.Equal(12.5, floor[0].Z, 9);
             Assert.Equal(floor[0].X, bottom[0].X, 6);
             Assert.Equal(floor[0].Y, bottom[0].Y, 6);
             Assert.Equal(12.5, bottom[0].Z, 9);
             Assert.Equal(-0.5 * fa, shape.Inner[0].X, 6);
-            Assert.Equal(-0.4 * fc, shape.Inner[0].Y, 6);
+            Assert.Equal(-0.4 * floorNeg, shape.Inner[0].Y, 6);
             Assert.Equal(floor[0].X, shape.SlopeRays[0][0].X, 6);
             Assert.Equal(floor[0].Y, shape.SlopeRays[0][0].Y, 6);
             Assert.Equal(12.5, shape.SlopeRays[0][0].Z, 9);
@@ -379,7 +404,8 @@ namespace Nvk.Core.Tests
             Assert.Equal(2.0 * bc, shape.BermAcross, 9);
             double chordL, chordR;
             Assert.True(WellPlanNote.Chord(0, 0, 0, 1, floor, out chordL, out chordR));
-            Assert.Equal(2.0 * fc, chordL + chordR, 6);
+            Assert.Equal(before.FactRight, chordL + chordR, 6);
+            Assert.True(Math.Abs(chordL - chordR) > 0.02);
             Assert.True(Math.Abs(chordL + chordR - 3.33) > 0.5);
             var rolledAgain = WellPlanNote.FactsOf(berm, floor, 1, 0, 0, 1, 0.15, 5);
             Assert.Equal(after.Top, rolledAgain.Top, 6);
@@ -408,8 +434,10 @@ namespace Nvk.Core.Tests
                 Px = 0,
                 Py = 1
             };
-            double fa, fc, ba, bc;
-            WellPlanNote.ApplyAsBuilt(shape, 13, 22, 0, 5, null, out fa, out fc, out ba, out bc);
+            double fa, fc, ba, bc, fn, fp;
+            WellPlanNote.ApplyAsBuilt(shape, 13, 22, 0, 5, null, out fa, out fc, out ba, out bc, out fn, out fp);
+            Assert.Equal(1, fn, 9);
+            Assert.Equal(1, fp, 9);
             Assert.Equal(1, fa, 9);
             Assert.Equal(1, fc, 9);
             Assert.Equal(1, ba, 9);

@@ -237,6 +237,7 @@ namespace Nvk.Cad
                 PutTitle(tr, ps, sheet, kind, dx, dy, fw, fh);
                 SheetSnapStore.Spawn(db, tr, ps, kind);
                 WriteVolume(ps, tr, VolumeText(sheet, facts));
+                WriteNote(ps, tr);
                 bool stampTol, stampLeg;
                 FillStamp(tr, ps, sheet, out stampTol, out stampLeg);
                 if (!stampTol || !stampLeg)
@@ -323,14 +324,14 @@ namespace Nvk.Cad
         public static int EnsureFactSalt()
         {
             int salt = NvkUiState.WellFactSalt;
-            if (NvkSession.WellFactFresh || NvkSession.FreshRandom)
+            if (NvkSession.WellFactFresh)
             {
                 salt = Environment.TickCount;
                 if (salt == 0) salt = 1;
                 NvkSession.WellFactFresh = false;
-                NvkSession.FreshRandom = false;
-                NvkSession.FreshRandomKind = 0;
                 NvkUiState.WellFactSalt = salt;
+                NvkProfile.Save();
+                NvkLog.Write("[НВК] Д размеры новый набор, соль " + salt.ToString());
             }
             if (salt == 0) salt = 1;
             WellAlbumSession.Salt = salt;
@@ -856,6 +857,17 @@ namespace Nvk.Cad
             double x, y, w, h;
             WellSheetLayout.VolumeOnStamp(left, right, top, out x, out y, out w, out h);
             Paper(ps, tr, x, y, text, h, w, AttachmentPoint.BottomRight);
+        }
+
+        /// <summary>Примечание низ-лево, как на листе 111.pdf. Текст из выбранного варианта.</summary>
+        static void WriteNote(BlockTableRecord ps, Transaction tr)
+        {
+            string body = WellNoteStore.ActiveBody();
+            string text = WellNotes.ToMText(body);
+            if (string.IsNullOrWhiteSpace(text)) return;
+            double x, y, w, h;
+            WellSheetLayout.NoteOnSheet(out x, out y, out w, out h);
+            Paper(ps, tr, x, y, text, h, w, AttachmentPoint.TopLeft);
         }
 
         /// <summary>Внешний контур основного штампа: 185×55 мм.</summary>
