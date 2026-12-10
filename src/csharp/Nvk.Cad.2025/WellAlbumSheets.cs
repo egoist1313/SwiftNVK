@@ -198,7 +198,6 @@ namespace Nvk.Cad
             var planBox = WellSheetLayout.Plan(sheet, fw, fh);
             var sitBox = WellSheetLayout.Sit(fw, fh);
             var band = WellSheetLayout.Band(sheet, fw, fh);
-            var volBox = WellSheetLayout.Volume();
             var catBox = WellSheetLayout.Catalog();
             var sampBox = WellSheetLayout.Samples();
             int nSit = sit.Valid
@@ -235,9 +234,9 @@ namespace Nvk.Cad
                 if (sampWin != null && sampWin.Valid)
                     PutVp(tr, ps, have, "WELL:SAMP", sampBox.Cx, sampBox.Cy, sampBox.W, sampBox.H);
                 PlaceCutVps(tr, ps, have, csWins, band);
-                WriteBox(ps, tr, volBox.Cx, volBox.Cy, volBox.W, volBox.H, VolumeText(sheet, facts), 1.8);
                 PutTitle(tr, ps, sheet, kind, dx, dy, fw, fh);
                 SheetSnapStore.Spawn(db, tr, ps, kind);
+                WriteVolume(ps, tr, VolumeText(sheet, facts));
                 bool stampTol, stampLeg;
                 FillStamp(tr, ps, sheet, out stampTol, out stampLeg);
                 if (!stampTol || !stampLeg)
@@ -840,16 +839,59 @@ namespace Nvk.Cad
         }
 
         /// <summary>
-        /// Формула объёма в том же прямоугольнике, что расчёт на листе разработки.
-        /// Точка вставки — низ право, высота текста приходит снаружи (1.8).
+        /// Формула объёма над штампом, низ-право, высота 2.5.
+        /// Точка снята с листа разработки: 2 мм левее правого края штампа и 2.6 мм выше него.
         /// </summary>
-        static void WriteBox(BlockTableRecord ps, Transaction tr,
-            double cx, double cy, double w, double h, string text, double th)
+        static void WriteVolume(BlockTableRecord ps, Transaction tr, string text)
         {
-            if (string.IsNullOrEmpty(text) || w < 8.0 || h < 6.0) return;
-            double x = cx + w * 0.5 - 1.2;
-            double y = cy - h * 0.5 + 1.0;
-            Paper(ps, tr, x, y, text, th, Math.Max(12.0, w - 2.4), AttachmentPoint.BottomRight);
+            if (string.IsNullOrEmpty(text)) return;
+            double left, right, top;
+            if (!TryStamp(ps, tr, out left, out right, out top))
+            {
+                left = 230.0;
+                right = 415.0;
+                top = 60.0;
+                NvkLog.Write("[НВК] альбом объём: штамп 185x55 не найден");
+            }
+            double x, y, w, h;
+            WellSheetLayout.VolumeOnStamp(left, right, top, out x, out y, out w, out h);
+            Paper(ps, tr, x, y, text, h, w, AttachmentPoint.BottomRight);
+        }
+
+        /// <summary>Внешний контур основного штампа: 185×55 мм.</summary>
+        static bool TryStamp(BlockTableRecord ps, Transaction tr,
+            out double left, out double right, out double top)
+        {
+            left = 0.0;
+            right = 0.0;
+            top = 0.0;
+            bool found = false;
+            foreach (ObjectId id in ps)
+            {
+                var pl = tr.GetObject(id, OpenMode.ForRead) as Polyline;
+                if (pl == null || pl.IsErased || pl.NumberOfVertices < 4) continue;
+                double minX = double.MaxValue;
+                double minY = double.MaxValue;
+                double maxX = double.MinValue;
+                double maxY = double.MinValue;
+                int n = pl.NumberOfVertices;
+                for (int i = 0; i < n; i++)
+                {
+                    var p = pl.GetPoint2dAt(i);
+                    if (p.X < minX) minX = p.X;
+                    if (p.Y < minY) minY = p.Y;
+                    if (p.X > maxX) maxX = p.X;
+                    if (p.Y > maxY) maxY = p.Y;
+                }
+                double w = maxX - minX;
+                double h = maxY - minY;
+                if (Math.Abs(w - 185.0) > 2.0 || Math.Abs(h - 55.0) > 2.0) continue;
+                left = minX;
+                right = maxX;
+                top = maxY;
+                found = true;
+            }
+            return found;
         }
 
         static void FillStamp(Transaction tr, BlockTableRecord ps, int sheet,

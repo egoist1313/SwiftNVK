@@ -1,3 +1,5 @@
+using System;
+
 namespace Nvk.Core
 {
     /// <summary>Прямоугольник на листе, мм. Центр и размеры.</summary>
@@ -55,10 +57,23 @@ namespace Nvk.Core
             }
         }
 
-        /// <summary>Объём над штампом, справа, под полосой схем.</summary>
+        /// <summary>Запасное поле объёма. Живой текст садится методом VolumeOnStamp.</summary>
         public static WellPaper Volume()
         {
             return new WellPaper(320.0, 92.0, 180.0, 28.0);
+        }
+
+        /// <summary>
+        /// Формула над штампом 185×55. Низ-право: 2 мм левее правого края
+        /// и 2.6 мм выше верхней линии. Высота текста 2.5.
+        /// </summary>
+        public static void VolumeOnStamp(double left, double right, double top,
+            out double x, out double y, out double width, out double height)
+        {
+            x = right - 2.0;
+            y = top + 2.6;
+            width = Math.Max(12.0, (right - left) - 7.4);
+            height = 2.5;
         }
 
         /// <summary>Каталог точек слева, выше примечания штампа.</summary>
