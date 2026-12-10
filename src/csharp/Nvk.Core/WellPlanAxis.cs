@@ -4,13 +4,49 @@ using System.Collections.Generic;
 namespace Nvk.Core
 {
     /// <summary>
-    /// Ось колодца на плане. Линия проходит через центр колодца
-    /// и середину его подошвы и выходит на метр за бровку.
-    /// В общем котловане одна линия через центры колодцев.
+    /// Ось колодца на плане. У каждого колодца своя линия: через его центр
+    /// и середину его подошвы, на метр за общую бровку. Два колодца
+    /// крест-накрест дают две пересекающиеся оси, а не одну общую.
     /// </summary>
     public static class WellPlanAxis
     {
+        public struct Seg
+        {
+            public WellPt A;
+            public WellPt B;
+        }
+
         public const double PastBerm = 1.0;
+
+        /// <summary>По одной оси на колодец. Направление — ось этого колодца.</summary>
+        public static List<Seg> Each(
+            IList<WellPt> wells,
+            IList<WellPt> footings,
+            IList<double> ax,
+            IList<double> ay,
+            IList<IList<WellPt>> berms)
+        {
+            var list = new List<Seg>();
+            int n = wells != null ? wells.Count : 0;
+            for (int i = 0; i < n; i++)
+            {
+                var one = new List<WellPt> { wells[i] };
+                var foot = new List<WellPt>();
+                if (footings != null && i < footings.Count)
+                    foot.Add(footings[i]);
+                double ux = 1.0;
+                double uy = 0.0;
+                if (ax != null && ay != null && i < ax.Count && i < ay.Count)
+                {
+                    ux = ax[i];
+                    uy = ay[i];
+                }
+                WellPt a, b;
+                if (!Ends(one, foot, berms, ux, uy, out a, out b)) continue;
+                list.Add(new Seg { A = a, B = b });
+            }
+            return list;
+        }
 
         public static bool Ends(
             IList<WellPt> wells,
@@ -65,9 +101,9 @@ namespace Nvk.Core
         }
 
         /// <summary>
-        /// Один колодец: центр и середина подошвы. Если они совпали,
-        /// направление берётся из оси подошвы. Несколько колодцев:
-        /// линия через их центры, контур котлована на неё не влияет.
+        /// Центр колодца и, если середина его подошвы дальше 2 см,
+        /// эта середина. Направление тогда идёт через обе точки.
+        /// Совпали — направление берётся из оси этого колодца.
         /// </summary>
         static void Collect(IList<WellPt> wells, IList<WellPt> footings, List<WellPt> centers)
         {

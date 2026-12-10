@@ -839,13 +839,17 @@ namespace Nvk.Cad
             return Volume(sheet, facts);
         }
 
+        /// <summary>
+        /// Формула объёма в том же прямоугольнике, что расчёт на листе разработки.
+        /// Точка вставки — низ право, высота текста приходит снаружи (1.8).
+        /// </summary>
         static void WriteBox(BlockTableRecord ps, Transaction tr,
             double cx, double cy, double w, double h, string text, double th)
         {
             if (string.IsNullOrEmpty(text) || w < 8.0 || h < 6.0) return;
-            double x = cx - w * 0.5 + 1.2;
-            double y = cy + h * 0.5 - 1.0;
-            Paper(ps, tr, x, y, text, th, Math.Max(12.0, w - 2.4), AttachmentPoint.TopLeft);
+            double x = cx + w * 0.5 - 1.2;
+            double y = cy - h * 0.5 + 1.0;
+            Paper(ps, tr, x, y, text, th, Math.Max(12.0, w - 2.4), AttachmentPoint.BottomRight);
         }
 
         static void FillStamp(Transaction tr, BlockTableRecord ps, int sheet,

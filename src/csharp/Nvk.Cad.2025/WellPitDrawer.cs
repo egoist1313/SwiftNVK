@@ -1089,15 +1089,16 @@ namespace Nvk.Cad
         }
 
         /// <summary>
-        /// Ось CENTER2 через центр колодца и середину его подошвы, на 1 м за бровку.
-        /// Слой NVK-MH-ОСЬ снимается вместе с остальным планом.
+        /// Своя ось CENTER2 у каждого колодца: через его центр и середину
+        /// его подошвы, на 1 м за общую бровку. Колодцы крест-накрест
+        /// дают две пересекающиеся линии. Слой NVK-MH-ОСЬ снимается с планом.
         /// </summary>
         static void DrawPlanAxis(BlockTableRecord ms, Transaction tr, List<WellItem> grp, WellPitShape s)
         {
             var wells = new List<WellPt>();
             var feet = new List<WellPt>();
-            double ax = s != null ? s.Ax : 1.0;
-            double ay = s != null ? s.Ay : 0.0;
+            var ax = new List<double>();
+            var ay = new List<double>();
             if (grp != null)
             {
                 for (int i = 0; i < grp.Count; i++)
@@ -1109,11 +1110,15 @@ namespace Nvk.Cad
                     double z = mid ? mz : 0.0;
                     wells.Add(new WellPt(it.W.X, it.W.Y, z));
                     feet.Add(mid ? new WellPt(mx, my, z) : new WellPt(it.W.X, it.W.Y, z));
-                    if (wells.Count == 1 && it.S != null)
+                    double ux = 1.0;
+                    double uy = 0.0;
+                    if (it.S != null)
                     {
-                        ax = it.S.Ax;
-                        ay = it.S.Ay;
+                        ux = it.S.Ax;
+                        uy = it.S.Ay;
                     }
+                    ax.Add(ux);
+                    ay.Add(uy);
                 }
             }
             var berms = new List<IList<WellPt>>();
@@ -1127,25 +1132,34 @@ namespace Nvk.Cad
             }
             if (berms.Count == 0 && s != null && s.Berm != null && s.Berm.Count >= 3)
                 berms.Add(s.Berm);
-            WellPt a, b;
-            if (!WellPlanAxis.Ends(wells, feet, berms, ax, ay, out a, out b)) return;
-            NvkLog.Write("[НВК] ось плана  колодцев " + wells.Count);
+            var segs = WellPlanAxis.Each(wells, feet, ax, ay, berms);
+            if (segs.Count == 0) return;
+            NvkLog.Write("[НВК] ось плана  колодцев " + wells.Count + "  линий " + segs.Count);
             Ensure(ms.Database, tr, WellAlbum.LayerAxis, 1, "Ось колодца", true);
             EnsureLineType(ms.Database, tr, "CENTER2");
-            var ln = new Line(new Point3d(a.X, a.Y, a.Z), new Point3d(b.X, b.Y, b.Z));
-            ln.SetDatabaseDefaults();
-            ln.Layer = WellAlbum.LayerAxis;
-            ln.Color = Aci(1);
-            ln.LinetypeScale = AxisInk.Scale(ms.Database, tr);
+            double scale = AxisInk.Scale(ms.Database, tr);
+            bool center2 = false;
             try
             {
                 var lt = (LinetypeTable)tr.GetObject(ms.Database.LinetypeTableId, OpenMode.ForRead);
-                if (lt.Has("CENTER2")) ln.Linetype = "CENTER2";
+                center2 = lt.Has("CENTER2");
             }
             catch (Exc) { }
-            ms.AppendEntity(ln);
-            tr.AddNewlyCreatedDBObject(ln, true);
-            NvkTag.Stamp(tr, ln);
+            for (int i = 0; i < segs.Count; i++)
+            {
+                var seg = segs[i];
+                var ln = new Line(
+                    new Point3d(seg.A.X, seg.A.Y, seg.A.Z),
+                    new Point3d(seg.B.X, seg.B.Y, seg.B.Z));
+                ln.SetDatabaseDefaults();
+                ln.Layer = WellAlbum.LayerAxis;
+                ln.Color = Aci(1);
+                ln.LinetypeScale = scale;
+                if (center2) ln.Linetype = "CENTER2";
+                ms.AppendEntity(ln);
+                tr.AddNewlyCreatedDBObject(ln, true);
+                NvkTag.Stamp(tr, ln);
+            }
         }
 
         /// <summary>Середина подошвы этого колодца: среднее его вершин, не контур общего котлована.</summary>

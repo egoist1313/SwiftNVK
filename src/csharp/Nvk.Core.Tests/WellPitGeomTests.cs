@@ -1921,21 +1921,33 @@ namespace Nvk.Core.Tests
         }
 
         [Fact]
-        public void PlanAxisJoinsTwoWellCenters()
+        public void PlanAxesCrossWhenWellsSitCrosswise()
         {
             var wells = new List<WellPt>
             {
                 new WellPt(0, 0, 5),
-                new WellPt(10, 0, 7)
+                new WellPt(4, 1, 7)
             };
-            var berms = new List<IList<WellPt>> { Rect(-1, -2, 11, 2, 6) };
-            WellPt a, b;
-            Assert.True(WellPlanAxis.Ends(wells, null, berms, 0, 1, out a, out b));
-            Assert.Equal(-2.0, Math.Min(a.X, b.X), 6);
-            Assert.Equal(12.0, Math.Max(a.X, b.X), 6);
-            Assert.Equal(0.0, a.Y, 6);
-            Assert.Equal(0.0, b.Y, 6);
-            Assert.Equal(6.0, a.Z, 6);
+            var feet = new List<WellPt>
+            {
+                new WellPt(0, 0, 5),
+                new WellPt(4, 1, 7)
+            };
+            var ax = new List<double> { 1.0, 0.0 };
+            var ay = new List<double> { 0.0, 1.0 };
+            var berms = new List<IList<WellPt>> { Rect(-2, -2, 6, 3, 6) };
+            var segs = WellPlanAxis.Each(wells, feet, ax, ay, berms);
+            Assert.Equal(2, segs.Count);
+            Assert.Equal(0.0, segs[0].A.Y, 6);
+            Assert.Equal(0.0, segs[0].B.Y, 6);
+            Assert.Equal(-3.0, Math.Min(segs[0].A.X, segs[0].B.X), 6);
+            Assert.Equal(7.0, Math.Max(segs[0].A.X, segs[0].B.X), 6);
+            Assert.Equal(5.0, segs[0].A.Z, 6);
+            Assert.Equal(4.0, segs[1].A.X, 6);
+            Assert.Equal(4.0, segs[1].B.X, 6);
+            Assert.Equal(-3.0, Math.Min(segs[1].A.Y, segs[1].B.Y), 6);
+            Assert.Equal(4.0, Math.Max(segs[1].A.Y, segs[1].B.Y), 6);
+            Assert.Equal(7.0, segs[1].A.Z, 6);
         }
 
         [Fact]
@@ -1967,7 +1979,7 @@ namespace Nvk.Core.Tests
         }
 
         [Fact]
-        public void PlanAxisOfTwoWellsStaysOnTheirCenters()
+        public void PlanAxisOfEachWellFollowsItsOwnFooting()
         {
             var wells = new List<WellPt>
             {
@@ -1976,16 +1988,22 @@ namespace Nvk.Core.Tests
             };
             var feet = new List<WellPt>
             {
-                new WellPt(0, 4, 5),
-                new WellPt(10, -4, 7)
+                new WellPt(0, 0, 5),
+                new WellPt(10, 3, 7)
             };
-            var berms = new List<IList<WellPt>> { Rect(-1, -2, 11, 2, 6) };
-            WellPt a, b;
-            Assert.True(WellPlanAxis.Ends(wells, feet, berms, 0, 1, out a, out b));
-            Assert.Equal(0.0, a.Y, 6);
-            Assert.Equal(0.0, b.Y, 6);
-            Assert.Equal(-2.0, Math.Min(a.X, b.X), 6);
-            Assert.Equal(12.0, Math.Max(a.X, b.X), 6);
+            var ax = new List<double> { 1.0, 1.0 };
+            var ay = new List<double> { 0.0, 0.0 };
+            var berms = new List<IList<WellPt>> { Rect(-1, -2, 12, 5, 6) };
+            var segs = WellPlanAxis.Each(wells, feet, ax, ay, berms);
+            Assert.Equal(2, segs.Count);
+            Assert.Equal(0.0, segs[0].A.Y, 6);
+            Assert.Equal(0.0, segs[0].B.Y, 6);
+            Assert.Equal(-2.0, Math.Min(segs[0].A.X, segs[0].B.X), 6);
+            Assert.Equal(13.0, Math.Max(segs[0].A.X, segs[0].B.X), 6);
+            Assert.Equal(10.0, segs[1].A.X, 6);
+            Assert.Equal(10.0, segs[1].B.X, 6);
+            Assert.Equal(-3.0, Math.Min(segs[1].A.Y, segs[1].B.Y), 6);
+            Assert.Equal(6.0, Math.Max(segs[1].A.Y, segs[1].B.Y), 6);
         }
 
         [Fact]
