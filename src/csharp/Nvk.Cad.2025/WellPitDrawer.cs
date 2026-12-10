@@ -27,6 +27,10 @@ namespace Nvk.Cad
         public double ShaftR;
         public double Slope;
         public double SandHalf;
+        public bool CutFromMark;
+        public double CutDx;
+        public double CutDy;
+        public string CutNo;
     }
 
     public sealed class WellPitDrawer
@@ -144,7 +148,11 @@ namespace Nvk.Cad
                             return;
                         }
                     }
-                    ErasePlan(doc.Database, tr);
+                    List<WellPlanNote.SeenCut> marks = null;
+                    if (keepRot)
+                        marks = WellSectionBlock.Read(doc.Database, tr);
+                    bool keepCuts = marks != null && marks.Count > 0;
+                    ErasePlan(doc.Database, tr, keepCuts);
                     ObjectId surfId = SurfaceId(doc.Database, tr);
                     ObjectId bfId = BackfillSurfaceId(doc.Database, tr);
                     Func<double, double, double> fillTin = null;
@@ -269,6 +277,11 @@ namespace Nvk.Cad
                         }
                     }
                     WellAlbumSheets.EnsureFactSalt();
+                    if (keepCuts)
+                    {
+                        StampMarkAngles(csItems, marks);
+                        NvkLog.Write("[НВК] обновить: разрезов " + marks.Count + ", сечение по их углу");
+                    }
                     var groups = ClusterItems(items);
                     var batch = new PipeBatch();
                     var berms = new List<List<WellPt>>();
@@ -289,7 +302,8 @@ namespace Nvk.Cad
                             DrawName(ms, tr, grp[i].W, grp[i].S != null ? grp[i].S : shape);
                             DrawAlbumMarks(ms, tr, grp[i]);
                         }
-                        DrawSections(ms, tr, grp, shape);
+                        if (!keepCuts)
+                            DrawSections(ms, tr, grp, shape);
                         var berm = shape != null && shape.Berm != null && shape.Berm.Count >= 3
                             ? shape.Berm
                             : (shape != null ? shape.Outer : null);
@@ -2404,7 +2418,13 @@ namespace Nvk.Cad
                 var draw = FindCs(cs, it);
                 if (draw == null || draw.Geom == null || it == null || it.W == null) continue;
                 double px, py;
-                CutDir(grp, it, shape, out px, out py);
+                if (draw.CutFromMark)
+                {
+                    px = draw.CutDx;
+                    py = draw.CutDy;
+                }
+                else
+                    CutDir(grp, it, shape, out px, out py);
                 double floorL, floorR, bermL, bermR;
                 if (!WellPlanNote.ChordThrough(it.W.X, it.W.Y, px, py, floors, out floorL, out floorR))
                 {
@@ -2441,8 +2461,17 @@ namespace Nvk.Cad
                 ResampleCut(draw.Geom, it, px, py, reach + 1.0);
                 double top = left + right;
                 if (depth > 0.05) top += slopeL * depth + slopeR * depth;
+                string how = "";
+                if (draw.CutFromMark)
+                {
+                    double deg = Math.Atan2(py, px) * 180.0 / Math.PI;
+                    if (deg < 0.0) deg += 360.0;
+                    string no = string.IsNullOrEmpty(draw.CutNo) ? "?" : draw.CutNo;
+                    how = "  разрез " + no + "-" + no + "  " + deg.ToString("0.0") + "°";
+                }
                 NvkLog.Write("[НВК] сечение " + (draw.Name ?? "?")
-                    + "  разрез  подошва " + (left + right).ToString("0.00")
+                    + how
+                    + "  подошва " + (left + right).ToString("0.00")
                     + "  бровка " + top.ToString("0.00"));
             }
         }
@@ -2726,7 +2755,38 @@ namespace Nvk.Cad
             tr.AddNewlyCreatedDBObject(ltr, true);
         }
 
+        static void StampMarkAngles(List<WellCsDraw> cs, List<WellPlanNote.SeenCut> marks)
+        {
+            if (cs == null || marks == null) return;
+            int n = cs.Count;
+            var xs = new double[n];
+            var ys = new double[n];
+            for (int i = 0; i < n; i++)
+            {
+                var w = cs[i] != null ? cs[i].Well : null;
+                xs[i] = w != null ? w.X : 0.0;
+                ys[i] = w != null ? w.Y : 0.0;
+            }
+            var dx = new double[n];
+            var dy = new double[n];
+            var num = new string[n];
+            WellPlanNote.AssignCuts(xs, ys, marks, dx, dy, num);
+            for (int i = 0; i < n; i++)
+            {
+                if (cs[i] == null || num[i] == null) continue;
+                cs[i].CutFromMark = true;
+                cs[i].CutDx = dx[i];
+                cs[i].CutDy = dy[i];
+                cs[i].CutNo = num[i];
+            }
+        }
+
         static int ErasePlan(Database db, Transaction tr)
+        {
+            return ErasePlan(db, tr, false);
+        }
+
+        static int ErasePlan(Database db, Transaction tr, bool keepCuts)
         {
             var bt = (BlockTable)tr.GetObject(db.BlockTableId, OpenMode.ForRead);
             var ms = (BlockTableRecord)tr.GetObject(bt[BlockTableRecord.ModelSpace], OpenMode.ForWrite);
@@ -2736,6 +2796,8 @@ namespace Nvk.Cad
                 var ent = tr.GetObject(id, OpenMode.ForRead) as Entity;
                 if (ent == null) continue;
                 string layer = ent.Layer ?? "";
+                if (keepCuts && string.Equals(layer, LayerSec, StringComparison.OrdinalIgnoreCase))
+                    continue;
                 if (layer.StartsWith("NVK-MH-", StringComparison.OrdinalIgnoreCase)
                     && !layer.StartsWith("NVK-MH-CS", StringComparison.OrdinalIgnoreCase))
                     erase.Add(id);

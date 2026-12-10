@@ -396,6 +396,78 @@ namespace Nvk.Core
             ry = x;
         }
 
+        /// <summary>Знак разреза на плане: точка, угол в радианах, номер.</summary>
+        public struct SeenCut
+        {
+            public double X;
+            public double Y;
+            public double Ang;
+            public string Number;
+        }
+
+        /// <summary>Дальше этого колодец и чужой разрез не пара.</summary>
+        public const double CutMatchM = 15.0;
+
+        /// <summary>
+        /// Каждому колодцу ближайший знак разреза. Один знак — одному колодцу.
+        /// dx, dy — направление разреза. number остаётся null, если знака нет.
+        /// </summary>
+        public static int AssignCuts(IList<double> xs, IList<double> ys, IList<SeenCut> cuts,
+            double[] dx, double[] dy, string[] number)
+        {
+            int n = xs != null ? xs.Count : 0;
+            if (ys != null && ys.Count < n) n = ys.Count;
+            if (dx != null && dx.Length < n) n = dx.Length;
+            if (dy != null && dy.Length < n) n = dy.Length;
+            if (number != null && number.Length < n) n = number.Length;
+            if (dx != null)
+                for (int i = 0; i < dx.Length; i++) dx[i] = 0.0;
+            if (dy != null)
+                for (int i = 0; i < dy.Length; i++) dy[i] = 0.0;
+            if (number != null)
+                for (int i = 0; i < number.Length; i++) number[i] = null;
+            if (n == 0 || cuts == null || cuts.Count == 0 || xs == null || ys == null) return 0;
+            var dist = new List<double>();
+            var wi = new List<int>();
+            var ci = new List<int>();
+            for (int w = 0; w < n; w++)
+            {
+                for (int c = 0; c < cuts.Count; c++)
+                {
+                    double ddx = cuts[c].X - xs[w];
+                    double ddy = cuts[c].Y - ys[w];
+                    double d = Math.Sqrt(ddx * ddx + ddy * ddy);
+                    if (d > CutMatchM) continue;
+                    dist.Add(d);
+                    wi.Add(w);
+                    ci.Add(c);
+                }
+            }
+            var order = new int[dist.Count];
+            for (int i = 0; i < order.Length; i++) order[i] = i;
+            Array.Sort(order, (a, b) => dist[a].CompareTo(dist[b]));
+            var usedW = new bool[n];
+            var usedC = new bool[cuts.Count];
+            int hit = 0;
+            for (int k = 0; k < order.Length; k++)
+            {
+                int p = order[k];
+                int w = wi[p];
+                int c = ci[p];
+                if (usedW[w] || usedC[c]) continue;
+                double ux = Math.Cos(cuts[c].Ang);
+                double uy = Math.Sin(cuts[c].Ang);
+                if (ux * ux + uy * uy < 1e-8) continue;
+                usedW[w] = true;
+                usedC[c] = true;
+                dx[w] = ux;
+                dy[w] = uy;
+                number[w] = cuts[c].Number ?? "";
+                hit++;
+            }
+            return hit;
+        }
+
         /// <summary>
         /// Оси почти совпадают, включая встречное направление.
         /// Тогда на двойном котловане остаётся одно сечение.

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
 using Autodesk.AutoCAD.DatabaseServices;
@@ -17,6 +18,94 @@ namespace Nvk.Cad
     static class WellSectionBlock
     {
         public const string Name = "!Разрез";
+
+        /// <summary>Уже стоящие знаки разреза: точка, «Поворот разреза», номер.</summary>
+        public static List<WellPlanNote.SeenCut> Read(Database db, Transaction tr)
+        {
+            var list = new List<WellPlanNote.SeenCut>();
+            if (db == null || tr == null) return list;
+            var bt = (BlockTable)tr.GetObject(db.BlockTableId, OpenMode.ForRead);
+            var ms = (BlockTableRecord)tr.GetObject(bt[BlockTableRecord.ModelSpace], OpenMode.ForRead);
+            foreach (ObjectId id in ms)
+            {
+                var br = tr.GetObject(id, OpenMode.ForRead) as BlockReference;
+                if (br == null || br.IsErased) continue;
+                if (!string.Equals(BlockName(tr, br), Name, StringComparison.OrdinalIgnoreCase))
+                    continue;
+                double ang;
+                if (!TryAngle(br, out ang)) continue;
+                list.Add(new WellPlanNote.SeenCut
+                {
+                    X = br.Position.X,
+                    Y = br.Position.Y,
+                    Ang = ang,
+                    Number = FirstNumber(tr, br)
+                });
+            }
+            return list;
+        }
+
+        static string BlockName(Transaction tr, BlockReference br)
+        {
+            try
+            {
+                if (br.IsDynamicBlock)
+                {
+                    var btr = tr.GetObject(br.DynamicBlockTableRecord, OpenMode.ForRead) as BlockTableRecord;
+                    if (btr != null && !string.IsNullOrEmpty(btr.Name)) return btr.Name;
+                }
+            }
+            catch (System.Exception) { }
+            try { return br.Name ?? ""; }
+            catch (System.Exception) { return ""; }
+        }
+
+        static bool TryAngle(BlockReference br, out double ang)
+        {
+            ang = 0.0;
+            if (br != null && br.IsDynamicBlock)
+            {
+                foreach (DynamicBlockReferenceProperty p in br.DynamicBlockReferencePropertyCollection)
+                {
+                    if (p == null) continue;
+                    string n = p.PropertyName ?? "";
+                    if (n.IndexOf("разреза", StringComparison.OrdinalIgnoreCase) < 0) continue;
+                    ang = ReadAngle(p);
+                    return true;
+                }
+            }
+            if (br != null && !br.IsDynamicBlock)
+            {
+                ang = br.Rotation;
+                return true;
+            }
+            return false;
+        }
+
+        static double ReadAngle(DynamicBlockReferenceProperty p)
+        {
+            double v = 0.0;
+            try { v = Convert.ToDouble(p.Value); }
+            catch (System.Exception) { return 0.0; }
+            bool angular = true;
+            try { angular = p.UnitsType == DynamicBlockReferencePropertyUnitsType.Angular; }
+            catch (System.Exception) { }
+            if (!angular) v = v * Math.PI / 180.0;
+            return v;
+        }
+
+        static string FirstNumber(Transaction tr, BlockReference br)
+        {
+            if (br == null) return "";
+            foreach (ObjectId id in br.AttributeCollection)
+            {
+                var ar = tr.GetObject(id, OpenMode.ForRead) as AttributeReference;
+                if (ar == null) continue;
+                string t = (ar.TextString ?? "").Trim();
+                if (t.Length > 0) return t;
+            }
+            return "";
+        }
 
         public static bool Place(Database db, Transaction tr, BlockTableRecord ms,
             double x1, double y1, double x2, double y2, string number, string layer)

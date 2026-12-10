@@ -143,6 +143,29 @@ namespace Nvk.Core.Tests
         }
 
         [Fact]
+        public void UpdateTakesEachCutsOwnAngle()
+        {
+            var cuts = new List<WellPlanNote.SeenCut>
+            {
+                new WellPlanNote.SeenCut { X = 0, Y = 0, Ang = Math.PI * 0.5, Number = "1" },
+                new WellPlanNote.SeenCut { X = 10, Y = 0, Ang = 0.0, Number = "2" },
+                new WellPlanNote.SeenCut { X = 100, Y = 100, Ang = 1.0, Number = "9" }
+            };
+            var dx = new double[2];
+            var dy = new double[2];
+            var num = new string[2];
+            int hit = WellPlanNote.AssignCuts(
+                new double[] { 0.2, 10.4 }, new double[] { -0.1, 0.3 }, cuts, dx, dy, num);
+            Assert.Equal(2, hit);
+            Assert.Equal("1", num[0]);
+            Assert.Equal(0.0, dx[0], 6);
+            Assert.Equal(1.0, dy[0], 6);
+            Assert.Equal("2", num[1]);
+            Assert.Equal(1.0, dx[1], 6);
+            Assert.Equal(0.0, dy[1], 6);
+        }
+
+        [Fact]
         public void DoublePitSecondCutIsNinetyDegrees()
         {
             double rx, ry;
