@@ -2211,22 +2211,17 @@ namespace Nvk.Cad
         }
 
         /// <summary>
-        /// Сечение поперёк берёт фактические ширины тех же размеров, что на плане:
+        /// Сечение поперёк получает длины размеров плана:
         /// подошва — правый размер, бровка — левый. Контур плана не двигается.
         /// </summary>
         static void ApplyPlanSizeToSections(List<WellCsDraw> cs, List<WellItem> grp, WellPitShape shape)
         {
             if (cs == null || grp == null || shape == null) return;
-            double amp = SizeAmp();
-            if (amp <= 1e-12) return;
             List<WellPt> berm, floor;
             DimRings(shape, out berm, out floor);
             var facts = WellPlanNote.FactsOf(
                 berm, floor, shape.Ax, shape.Ay, shape.Px, shape.Py,
-                amp, PlanSeed(HandlesOf(grp)));
-            double kF = PitPlanFacts.SideScale(facts.FactRight, facts.Right);
-            double kB = PitPlanFacts.SideScale(facts.FactLeft, facts.Left);
-            if (Math.Abs(kF - 1.0) < 1e-9 && Math.Abs(kB - 1.0) < 1e-9) return;
+                SizeAmp(), PlanSeed(HandlesOf(grp)));
             for (int i = 0; i < grp.Count; i++)
             {
                 var draw = FindCs(cs, grp[i]);
@@ -2237,12 +2232,15 @@ namespace Nvk.Cad
                 double left = draw.Geom.TrenchLeft;
                 double right = draw.Geom.TrenchRight;
                 double slope = draw.Slope;
-                WellPlanNote.FitAcross(ref left, ref right, ref slope, depth, kF, kB);
+                double oldFloor = left + right;
+                WellPlanNote.FitAcross(ref left, ref right, ref slope, depth,
+                    facts.FactRight, facts.FactLeft);
                 draw.Geom.TrenchLeft = left;
                 draw.Geom.TrenchRight = right;
                 draw.Geom.TrenchW = left + right;
                 draw.Slope = slope;
-                if (draw.SandHalf > 1e-6) draw.SandHalf *= kF;
+                if (draw.SandHalf > 1e-6 && oldFloor > 0.05)
+                    draw.SandHalf *= (left + right) / oldFloor;
                 double top = left + right;
                 if (depth > 0.05) top += 2.0 * slope * depth;
                 NvkLog.Write("[НВК] сечение " + (draw.Name ?? "?")

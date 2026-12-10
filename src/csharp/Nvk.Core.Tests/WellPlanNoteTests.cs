@@ -220,9 +220,7 @@ namespace Nvk.Core.Tests
             var floor = Rect(-1.5, -1, 1.5, 1);
             var f = WellPlanNote.FactsOf(berm, floor, 1, 0, 0, 1, 0.15, 5);
             double left = 1.0, right = 1.0, slope = 0.5, depth = 2.0;
-            WellPlanNote.FitAcross(ref left, ref right, ref slope, depth,
-                PitPlanFacts.SideScale(f.FactRight, f.Right),
-                PitPlanFacts.SideScale(f.FactLeft, f.Left));
+            WellPlanNote.FitAcross(ref left, ref right, ref slope, depth, f.FactRight, f.FactLeft);
             Assert.Equal(f.FactRight, left + right, 6);
             Assert.Equal(f.FactLeft, left + right + 2.0 * slope * depth, 6);
             Assert.InRange(left + right, 2.0 - 0.15, 2.0 + 0.15);
@@ -230,19 +228,20 @@ namespace Nvk.Core.Tests
         }
 
         [Fact]
-        public void SectionAcrossScalesItsOwnWidthByThePlanFactor()
+        public void SectionAcrossTakesThePlanLengthWhenItsOwnWidthDiffers()
         {
-            double left = 1.25, right = 1.25, slope = 0.2, depth = 2.0;
-            WellPlanNote.FitAcross(ref left, ref right, ref slope, depth, 2.10 / 2.0, 4.20 / 4.0);
-            Assert.Equal(2.625, left + right, 6);
-            Assert.Equal(3.465, left + right + 2.0 * slope * depth, 6);
+            double left = 0.80, right = 0.30, slope = 0.2, depth = 2.0;
+            WellPlanNote.FitAcross(ref left, ref right, ref slope, depth, 3.33, 4.31);
+            Assert.Equal(3.33 * 0.80 / 1.10, left, 6);
+            Assert.Equal(3.33 - left, right, 6);
+            Assert.Equal(4.31, left + right + 2.0 * slope * depth, 6);
         }
 
         [Fact]
-        public void SectionAcrossKeepsDesignWhenTheFactorIsOne()
+        public void SectionAcrossKeepsDesignWhenThePlanLengthIsTheSame()
         {
             double left = 1.2, right = 1.3, slope = 0.2;
-            WellPlanNote.FitAcross(ref left, ref right, ref slope, 3.0, 1.0, 1.0);
+            WellPlanNote.FitAcross(ref left, ref right, ref slope, 3.0, 2.5, 3.7);
             Assert.Equal(1.2, left, 9);
             Assert.Equal(1.3, right, 9);
             Assert.Equal(0.2, slope, 9);

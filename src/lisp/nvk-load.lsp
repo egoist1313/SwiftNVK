@@ -1,6 +1,6 @@
 ;;; nvk-load.lsp — SWLOAD одной Nvk.Cad.dll. NETLOAD не вызывается.
 ;;; Команды, конвейер, NOD, панель — в DLL.
-;;; Тот же bin\v329 прописан в Swift_lps\Dll\SwiftLoad\out\swiftload.txt.
+;;; Тот же bin\v330 прописан в Swift_lps\Dll\SwiftLoad\out\swiftload.txt.
 ;;; (load "E:/Новая папка/Lich15/Поперечник НВК/src/lisp/nvk-load.lsp")
 
 (vl-load-com)
@@ -38,10 +38,11 @@
 (while (member (substr *nvk-dir* (strlen *nvk-dir*) 1) '("\\" "/"))
   (setq *nvk-dir* (substr *nvk-dir* 1 (1- (strlen *nvk-dir*)))))
 
-;;; v329 — та же папка, что в swiftload.txt. Новая сборка: оба места.
+;;; v330 — та же папка, что в swiftload.txt. Новая сборка: оба места.
 (defun nvk-dll-put ( / kandidaty p k)
   (setq kandidaty
     (list
+      (strcat *nvk-dir* "\\bin\\v330\\Nvk.Cad.dll")
       (strcat *nvk-dir* "\\bin\\v329\\Nvk.Cad.dll")
       (strcat *nvk-dir* "\\bin\\v328\\Nvk.Cad.dll")
       (strcat *nvk-dir* "\\bin\\v327\\Nvk.Cad.dll")
@@ -248,12 +249,12 @@
         (t (vl-princ-to-string r))))))
 
 (defun nvk-dll-svezhaya-p (s)
-  (and s (= (type s) 'STR) (vl-string-search "0.329" s)))
+  (and s (= (type s) 'STR) (vl-string-search "0.330" s)))
 
 (defun nvk-dll-staraa-preduprezhdenie (s)
   (princ (strcat "\n[НВК] в памяти: " (if (and s (> (strlen s) 0)) s "старая DLL")))
   (princ "\n[НВК] ================================================")
-  (princ "\n[НВК]  НУЖНА 0.329. Закрой Civil 3D ПОЛНОСТЬЮ")
+  (princ "\n[НВК]  НУЖНА 0.330. Закрой Civil 3D ПОЛНОСТЬЮ")
   (princ "\n[НВК]  (Файл → Выход), открой чертёж снова.")
   (princ "\n[НВК]  Если панель уже у SwiftLoad — SWRELOAD этой DLL.")
   (princ "\n[НВК] ================================================")

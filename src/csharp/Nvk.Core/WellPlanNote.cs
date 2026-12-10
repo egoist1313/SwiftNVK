@@ -87,26 +87,31 @@ namespace Nvk.Core
         }
 
         /// <summary>
-        /// Сечение поперёк котлована получает те же коэффициенты, что размеры плана.
-        /// kFloor — правая сторона (подошва), kBerm — левая (бровка).
-        /// Дно умножается на kFloor. Откос пересчитывается так, чтобы ширина по верху
-        /// (дно + 2·m·глубина) умножилась на kBerm. Отметки не меняются.
+        /// Сечение поперёк котлована получает длины размеров плана.
+        /// factFloor — правый размер (подошва), factTop — левый (бровка).
+        /// Доли лево/право сохраняются. Откос ставится так, чтобы ширина по верху
+        /// равнялась бровке. Отметки не меняются.
         /// </summary>
         public static void FitAcross(ref double left, ref double right, ref double slope, double depth,
-            double kFloor, double kBerm)
+            double factFloor, double factTop)
         {
-            if (kFloor < 1e-6 || double.IsNaN(kFloor) || double.IsInfinity(kFloor)) kFloor = 1.0;
-            if (kBerm < 1e-6 || double.IsNaN(kBerm) || double.IsInfinity(kBerm)) kBerm = 1.0;
             if (left < 0.0) left = 0.0;
             if (right < 0.0) right = 0.0;
             if (slope < 0.0) slope = 0.0;
             double designFloor = left + right;
             double designTop = designFloor;
             if (depth > 0.05) designTop = designFloor + 2.0 * slope * depth;
-            left *= kFloor;
-            right *= kFloor;
+            if (factFloor < 0.05 || double.IsNaN(factFloor) || double.IsInfinity(factFloor))
+                factFloor = designFloor;
+            if (factTop < 0.05 || double.IsNaN(factTop) || double.IsInfinity(factTop))
+                factTop = designTop;
+            double share = designFloor > 1e-6 ? left / designFloor : 0.5;
+            if (share < 0.0) share = 0.0;
+            if (share > 1.0) share = 1.0;
+            left = factFloor * share;
+            right = factFloor - left;
             if (depth <= 0.05) return;
-            double run = designTop * kBerm - (left + right);
+            double run = factTop - factFloor;
             if (run < 0.0) run = 0.0;
             slope = run / (2.0 * depth);
         }
