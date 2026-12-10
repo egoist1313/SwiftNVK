@@ -91,13 +91,106 @@ namespace Nvk.Core
             return -xAxisDeg * Math.PI / 180.0;
         }
 
+        /// <summary>Оси квадратов ближе этого угла (и разворот на 180°) — одно направление.</summary>
+        public const double FloorParallelDeg = 20.0;
+
+        public enum FloorPlanKind
+        {
+            None = 0,
+            Square = 1,
+            Majority = 2,
+            Centers = 3
+        }
+
+        /// <summary>Ось одного квадрата подошвы и центр колодца.</summary>
+        public struct FloorVote
+        {
+            public double Deg;
+            public double X;
+            public double Y;
+
+            public FloorVote(double deg, double x, double y)
+            {
+                Deg = deg;
+                X = x;
+                Y = y;
+            }
+        }
+
+        /// <summary>Выбранная ось плана колодцев.</summary>
+        public struct FloorPlanAxis
+        {
+            public double Deg;
+            public FloorPlanKind Kind;
+            public int Votes;
+            public int Total;
+        }
+
         /// <summary>
-        /// Поворот видового плана колодцев. Заданный ПСК важнее.
-        /// Иначе ось котлована, створ ложится горизонтально на листе.
+        /// Ось видового плана колодцев. Один колодец — его квадрат подошвы.
+        /// Несколько — направление, которое есть у большинства квадратов.
+        /// Без большинства — линия через центры первого и последнего.
+        /// </summary>
+        public static FloorPlanAxis FloorPlan(IList<FloorVote> wells)
+        {
+            var axis = new FloorPlanAxis();
+            if (wells == null || wells.Count == 0) return axis;
+            axis.Total = wells.Count;
+            int bestI = 0;
+            int bestC = 0;
+            bool tie = false;
+            for (int i = 0; i < wells.Count; i++)
+            {
+                int c = 0;
+                for (int j = 0; j < wells.Count; j++)
+                    if (SameSquare(wells[i].Deg, wells[j].Deg)) c++;
+                if (c > bestC)
+                {
+                    bestC = c;
+                    bestI = i;
+                    tie = false;
+                }
+                else if (c == bestC && !SameSquare(wells[i].Deg, wells[bestI].Deg))
+                    tie = true;
+            }
+            if (!tie && bestC * 2 > wells.Count)
+            {
+                axis.Deg = wells[bestI].Deg;
+                axis.Kind = bestC == wells.Count ? FloorPlanKind.Square : FloorPlanKind.Majority;
+                axis.Votes = bestC;
+                return axis;
+            }
+            double x0 = wells[0].X, y0 = wells[0].Y;
+            double x1 = wells[wells.Count - 1].X, y1 = wells[wells.Count - 1].Y;
+            double dx = x1 - x0, dy = y1 - y0;
+            if (dx * dx + dy * dy < 1e-12)
+            {
+                axis.Deg = wells[bestI].Deg;
+                axis.Kind = FloorPlanKind.Square;
+                axis.Votes = bestC;
+                return axis;
+            }
+            axis.Deg = AngleDeg(x0, y0, x1, y1);
+            axis.Kind = FloorPlanKind.Centers;
+            axis.Votes = 2;
+            return axis;
+        }
+
+        /// <summary>Квадрат не имеет направления: 110° и 290° — одна сторона.</summary>
+        public static bool SameSquare(double aDeg, double bDeg)
+        {
+            double d = Math.Abs(aDeg - bDeg) % 360.0;
+            if (d > 180.0) d = 360.0 - d;
+            if (d > 90.0) d = 180.0 - d;
+            return d <= FloorParallelDeg + 1e-9;
+        }
+
+        /// <summary>
+        /// Поворот видового плана колодцев. Ось подошвы ложится горизонтально.
+        /// Поворот ПСК трубных листов этот видовой не крутит.
         /// </summary>
         public static double WellSheetTwistDeg(double planRotDeg, bool hasAxis, double axisDeg)
         {
-            if (Math.Abs(planRotDeg) > 0.05) return planRotDeg;
             if (hasAxis) return axisDeg;
             return planRotDeg;
         }

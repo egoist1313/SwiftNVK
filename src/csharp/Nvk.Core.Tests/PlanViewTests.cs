@@ -68,11 +68,62 @@ namespace Nvk.Core.Tests
         }
 
         [Fact]
-        public void WellSheetTwistUsesAxisUntilPskIsSet()
+        public void WellSheetTwistFollowsPitNotPsk()
         {
             Assert.Equal(51.4, PlanView.WellSheetTwistDeg(0.0, true, 51.4), 6);
-            Assert.Equal(12.0, PlanView.WellSheetTwistDeg(12.0, true, 51.4), 6);
-            Assert.Equal(0.0, PlanView.WellSheetTwistDeg(0.0, false, 51.4), 6);
+            Assert.Equal(51.4, PlanView.WellSheetTwistDeg(-38.67, true, 51.4), 6);
+            Assert.Equal(12.0, PlanView.WellSheetTwistDeg(12.0, false, 51.4), 6);
+        }
+
+        [Fact]
+        public void OneWellUsesItsFloorSquare()
+        {
+            var axis = PlanView.FloorPlan(new[] { new PlanView.FloorVote(201.5, 0, 0) });
+            Assert.Equal(PlanView.FloorPlanKind.Square, axis.Kind);
+            Assert.Equal(201.5, axis.Deg, 6);
+        }
+
+        [Fact]
+        public void OppositeSquareEdgesCountAsOne()
+        {
+            var wells = new[]
+            {
+                new PlanView.FloorVote(110.9, 0, 0),
+                new PlanView.FloorVote(290.9, 4, 1)
+            };
+            var axis = PlanView.FloorPlan(wells);
+            Assert.Equal(PlanView.FloorPlanKind.Square, axis.Kind);
+            Assert.Equal(110.9, axis.Deg, 6);
+            Assert.Equal(2, axis.Votes);
+        }
+
+        [Fact]
+        public void MajorityFloorBeatsOneSideSquare()
+        {
+            var wells = new[]
+            {
+                new PlanView.FloorVote(201.5, 0, 0),
+                new PlanView.FloorVote(110.9, 2, 0),
+                new PlanView.FloorVote(290.0, 4, 0)
+            };
+            var axis = PlanView.FloorPlan(wells);
+            Assert.Equal(PlanView.FloorPlanKind.Majority, axis.Kind);
+            Assert.Equal(110.9, axis.Deg, 6);
+            Assert.Equal(2, axis.Votes);
+            Assert.Equal(3, axis.Total);
+        }
+
+        [Fact]
+        public void SplitFloorsUseFirstAndLastCenters()
+        {
+            var wells = new[]
+            {
+                new PlanView.FloorVote(201.5, 0, 0),
+                new PlanView.FloorVote(110.9, 0, 5)
+            };
+            var axis = PlanView.FloorPlan(wells);
+            Assert.Equal(PlanView.FloorPlanKind.Centers, axis.Kind);
+            Assert.Equal(90.0, axis.Deg, 6);
         }
 
         [Fact]

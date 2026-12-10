@@ -184,6 +184,7 @@ namespace Nvk.Cad
                     }
                     ApplyKeptAxes(pending, kept, ref nKept);
                     var items = new List<WellItem>();
+                    var floorVotes = new List<PlanView.FloorVote>();
                     foreach (var p in pending)
                     {
                         var well = p.Well;
@@ -233,11 +234,7 @@ namespace Nvk.Cad
                         });
                         double az = Math.Atan2(shape.Ay, shape.Ax) * 180.0 / Math.PI;
                         if (az < 0.0) az += 360.0;
-                        if (!NvkSession.WellPlanDegHas)
-                        {
-                            NvkSession.WellPlanDeg = az;
-                            NvkSession.WellPlanDegHas = true;
-                        }
+                        floorVotes.Add(new PlanView.FloorVote(az, well.X, well.Y));
                         string axisMsg = "[НВК] колодец " + (well.Name ?? "?")
                             + "  ось " + az.ToString("0.0") + "°"
                             + "  труб " + well.PipeCount
@@ -253,6 +250,13 @@ namespace Nvk.Cad
                             + FillLog(fillTin, well.X, well.Y));
                         ed.WriteMessage("\n" + axisMsg);
                         nOk++;
+                    }
+                    var floor = PlanView.FloorPlan(floorVotes);
+                    if (floor.Kind != PlanView.FloorPlanKind.None)
+                    {
+                        NvkSession.WellPlanDeg = floor.Deg;
+                        NvkSession.WellPlanDegHas = true;
+                        NvkLog.Write("[НВК] план " + FloorPlanLog(floor));
                     }
                     WellAlbumSheets.EnsureFactSalt();
                     var groups = ClusterItems(items);
@@ -624,6 +628,17 @@ namespace Nvk.Cad
             NvkUiState.WellFenceHandle = res.ObjectId.Handle.ToString();
             NvkPalette.Reload();
             ed.WriteMessage("\n[НВК] ограничение: " + NvkUiState.WellFenceHandle);
+        }
+
+        static string FloorPlanLog(PlanView.FloorPlanAxis floor)
+        {
+            string deg = floor.Deg.ToString("0.0") + "°";
+            if (floor.Kind == PlanView.FloorPlanKind.Centers)
+                return "по центрам колодцев  " + deg;
+            if (floor.Kind == PlanView.FloorPlanKind.Majority)
+                return "по большинству  " + deg
+                    + "  " + floor.Votes.ToString() + " из " + floor.Total.ToString();
+            return "по подошве  " + deg;
         }
 
         static string FillLog(Func<double, double, double> fillTin, double x, double y)
