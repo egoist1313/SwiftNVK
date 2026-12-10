@@ -1975,13 +1975,14 @@ namespace Nvk.Cad
         }
 
         /// <summary>
-        /// Номер колодца: 2.5 мм на листе и аннотативная.
-        /// Высота в метрах чертежа — мм/1000. Значение 2.5 при масштабе 1:N раздувает текст.
+        /// Номер колодца: аннотативная высота 2.5, то же число, что DIMTXT.
+        /// Масштаб листа переводит её в миллиметры на бумаге. Деление на 1000
+        /// писало 0.0025 и уменьшало текст в тысячу раз.
         /// </summary>
         static void NameLeader(MLeader ml)
         {
             if (ml == null) return;
-            double paper = WellPlanNote.TextMm / 1000.0;
+            double paper = WellPlanNote.TextMm;
             try { ml.Annotative = AnnotativeStates.True; } catch (Exc) { }
             ml.Color = Aci(7);
             try
@@ -1997,7 +1998,7 @@ namespace Nvk.Cad
             catch (Exc) { }
             try { ml.TextHeight = paper; } catch (Exc) { }
             try { ml.ArrowSize = paper; } catch (Exc) { }
-            try { ml.DoglegLength = Math.Max(0.001, paper * 0.8); } catch (Exc) { }
+            try { ml.DoglegLength = Math.Max(0.5, paper * 0.8); } catch (Exc) { }
             KeepTextRot(ml, PlanTextRot());
             NvkAnno.EnsureVisible(ml);
         }
