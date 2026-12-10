@@ -13,6 +13,8 @@ namespace Nvk.Cad
     {
         const string LayerIns = "NVK-CS";
         const string LayerTbl = "NVK-CS-TBL";
+        /// <summary>Размеры сечений колодца. У трубных сечений флаг выключен.</summary>
+        static bool _wellDim;
 
         public static string Draw(Database db, Transaction tr, Point3d origin, double scale, double mSlope, bool asBlock)
         {
@@ -148,6 +150,7 @@ namespace Nvk.Cad
                 return "[НВК] колодцы CS: нет сечений";
             EnsureLayer(db, tr, LayerIns, 1);
             EnsureLayer(db, tr, LayerTbl, 7);
+            EnsureLayer(db, tr, WellAlbum.LayerDim, 7);
             EraseWellCs(db, tr);
             NvkAnno.CaptureDim(db, tr);
 
@@ -202,10 +205,15 @@ namespace Nvk.Cad
                     ms.AppendEntity(br);
                     tr.AddNewlyCreatedDBObject(br, true);
                     NvkTag.Stamp(tr, br);
-                    if (stage <= 1)
-                        DrawDims(ms, tr, it.Geom, WellCutStage.KindOf(stage), scale, m, m, ins.X, ins.Y, null);
-                    else
-                        DrawSandPadDims(ms, tr, it.Geom, it.SandHalf, scale, m, ins.X, ins.Y);
+                    _wellDim = true;
+                    try
+                    {
+                        if (stage <= 1)
+                            DrawDims(ms, tr, it.Geom, WellCutStage.KindOf(stage), scale, m, m, ins.X, ins.Y, null);
+                        else
+                            DrawSandPadDims(ms, tr, it.Geom, it.SandHalf, scale, m, ins.X, ins.Y);
+                    }
+                    finally { _wellDim = false; }
                     double oshCs = TrenchGeom.Osh(it.Geom.Elev);
                     double tblHcs = CsAnnot.TableHeight(it.Geom, WellCutStage.KindOf(stage), hw, m, m, tbl, null);
                     double x0 = ins.X - hw * scale - labW - 2.0 * th;
@@ -441,26 +449,75 @@ namespace Nvk.Cad
             return FillStyle.Rgb("AR-SAND", 0, 0, 255, HatchPat.SandScale);
         }
 
-        static void EraseWellCs(Database db, Transaction tr)
+        /// <summary>
+        /// Сечения колодцев: вставки, их блоки и размеры.
+        /// Старые размеры лежат на NVK-CS рядом со вставкой, новые помечены MHCS=1.
+        /// </summary>
+        public static int EraseWellCs(Database db, Transaction tr)
         {
             var bt = (BlockTable)tr.GetObject(db.BlockTableId, OpenMode.ForRead);
             var ms = (BlockTableRecord)tr.GetObject(bt[BlockTableRecord.ModelSpace], OpenMode.ForWrite);
-            var erase = new List<ObjectId>();
+            var refs = new List<ObjectId>();
+            var boxes = new List<double[]>();
             foreach (ObjectId id in ms)
             {
                 var ent = tr.GetObject(id, OpenMode.ForRead) as Entity;
-                if (ent == null) continue;
+                if (ent == null || ent.IsErased) continue;
                 var br = ent as BlockReference;
+                if (br == null) continue;
                 string n = null;
-                if (br != null)
+                try { n = br.Name; } catch (Exc) { }
+                if (n == null || !n.StartsWith("NVK-MH-CS-", StringComparison.OrdinalIgnoreCase)) continue;
+                refs.Add(id);
+                try
                 {
-                    try { n = br.Name; } catch (Exc) { }
+                    var ex = br.GeometricExtents;
+                    boxes.Add(new[]
+                    {
+                        ex.MinPoint.X - 3.0, ex.MinPoint.Y - 3.0,
+                        ex.MaxPoint.X + 3.0, ex.MaxPoint.Y + 3.0
+                    });
                 }
-                if (n != null && n.StartsWith("NVK-MH-CS-", StringComparison.OrdinalIgnoreCase))
-                    erase.Add(id);
+                catch (Exc) { }
             }
-            foreach (var id in erase)
-                tr.GetObject(id, OpenMode.ForWrite).Erase();
+            var dims = new HashSet<ObjectId>();
+            foreach (ObjectId id in ms)
+            {
+                var ent = tr.GetObject(id, OpenMode.ForRead) as Entity;
+                if (ent == null || ent.IsErased || !(ent is Dimension)) continue;
+                if (string.Equals(NvkTag.Get1000(ent, "MHCS="), "1", StringComparison.Ordinal))
+                {
+                    dims.Add(id);
+                    continue;
+                }
+                if (!string.Equals(ent.Layer, LayerIns, StringComparison.OrdinalIgnoreCase)) continue;
+                double x, y;
+                if (!DimAnchor(ent, out x, out y)) continue;
+                for (int i = 0; i < boxes.Count; i++)
+                {
+                    var b = boxes[i];
+                    if (x >= b[0] && x <= b[2] && y >= b[1] && y <= b[3])
+                    {
+                        dims.Add(id);
+                        break;
+                    }
+                }
+            }
+            int nErase = 0;
+            foreach (var id in dims)
+            {
+                var ent = tr.GetObject(id, OpenMode.ForWrite);
+                if (ent.IsErased) continue;
+                ent.Erase();
+                nErase++;
+            }
+            foreach (var id in refs)
+            {
+                var ent = tr.GetObject(id, OpenMode.ForWrite);
+                if (ent.IsErased) continue;
+                ent.Erase();
+                nErase++;
+            }
             bt.UpgradeOpen();
             var blkErase = new List<ObjectId>();
             foreach (ObjectId id in bt)
@@ -472,7 +529,47 @@ namespace Nvk.Cad
                     blkErase.Add(id);
             }
             foreach (var id in blkErase)
+            {
                 ((BlockTableRecord)tr.GetObject(id, OpenMode.ForWrite)).Erase();
+                nErase++;
+            }
+            return nErase;
+        }
+
+        static bool DimAnchor(Entity ent, out double x, out double y)
+        {
+            x = 0.0;
+            y = 0.0;
+            var rot = ent as RotatedDimension;
+            if (rot != null)
+            {
+                x = rot.DimLinePoint.X;
+                y = rot.DimLinePoint.Y;
+                return true;
+            }
+            var al = ent as AlignedDimension;
+            if (al != null)
+            {
+                x = al.DimLinePoint.X;
+                y = al.DimLinePoint.Y;
+                return true;
+            }
+            try
+            {
+                var ex = ent.GeometricExtents;
+                if (ex.MaxPoint.X - ex.MinPoint.X > 1e8) return false;
+                x = 0.5 * (ex.MinPoint.X + ex.MaxPoint.X);
+                y = 0.5 * (ex.MinPoint.Y + ex.MaxPoint.Y);
+                return true;
+            }
+            catch (Exc) { return false; }
+        }
+
+        static void MarkWellDim(Transaction tr, Dimension dim)
+        {
+            if (!_wellDim || dim == null) return;
+            try { dim.Layer = WellAlbum.LayerDim; } catch (Exc) { }
+            NvkTag.Put1000(tr, dim, "MHCS=", "1");
         }
 
         static string BlockName(string seg, ProfileKind kind, int i)
@@ -781,6 +878,7 @@ namespace Nvk.Cad
                 NvkAnno.ApplyDim(dim, tr);
                 if (!string.IsNullOrEmpty(text)) dim.DimensionText = text;
                 NvkTag.Stamp(tr, dim);
+                MarkWellDim(tr, dim);
             }
             catch (Exc) { }
         }
@@ -802,6 +900,7 @@ namespace Nvk.Cad
                 tr.AddNewlyCreatedDBObject(dim, true);
                 NvkAnno.ApplyDim(dim, tr);
                 NvkTag.Stamp(tr, dim);
+                MarkWellDim(tr, dim);
             }
             catch (Exc) { }
         }

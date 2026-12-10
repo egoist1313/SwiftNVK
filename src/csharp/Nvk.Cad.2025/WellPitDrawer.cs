@@ -384,7 +384,7 @@ namespace Nvk.Cad
             using (var tr = doc.TransactionManager.StartTransaction())
             {
                 n = ErasePlan(doc.Database, tr);
-                n += EraseCs(doc.Database, tr);
+                n += CsDrawer.EraseWellCs(doc.Database, tr);
                 tr.Commit();
             }
             int nLay = WellAlbumSheets.Delete();
@@ -2461,29 +2461,6 @@ namespace Nvk.Cad
                 string layer = ent.Layer ?? "";
                 if (layer.StartsWith("NVK-MH-", StringComparison.OrdinalIgnoreCase)
                     && !layer.StartsWith("NVK-MH-CS", StringComparison.OrdinalIgnoreCase))
-                    erase.Add(id);
-            }
-            foreach (var id in erase)
-                tr.GetObject(id, OpenMode.ForWrite).Erase();
-            return erase.Count;
-        }
-
-        static int EraseCs(Database db, Transaction tr)
-        {
-            var bt = (BlockTable)tr.GetObject(db.BlockTableId, OpenMode.ForRead);
-            var ms = (BlockTableRecord)tr.GetObject(bt[BlockTableRecord.ModelSpace], OpenMode.ForWrite);
-            var erase = new List<ObjectId>();
-            foreach (ObjectId id in ms)
-            {
-                var ent = tr.GetObject(id, OpenMode.ForRead) as Entity;
-                if (ent == null) continue;
-                var br = ent as BlockReference;
-                string n = null;
-                if (br != null)
-                {
-                    try { n = br.Name; } catch (Exc) { }
-                }
-                if (n != null && n.StartsWith("NVK-MH-CS-", StringComparison.OrdinalIgnoreCase))
                     erase.Add(id);
             }
             foreach (var id in erase)
