@@ -428,6 +428,8 @@ namespace Nvk.Core
         public const string LayerBermBlue = "NVK-MH-BERM-С";
         public const string LayerDim = "NVK-MH-РАЗМ";
         public const string LayerSec = "NVK-MH-СЕЧ";
+        /// <summary>Ось котлована на плане, CENTER2.</summary>
+        public const string LayerAxis = "NVK-MH-ОСЬ";
         /// <summary>Видовые таблиц характерных точек и отбора проб.</summary>
         public const int TableScale = 1000;
 
@@ -452,6 +454,7 @@ namespace Nvk.Core
             if (Eq(layer, "NVK-MH-HATCH-TR") || Eq(layer, "NVK-MH-РАЗРАБОТКА")
                 || Eq(layer, "NVK-MH-HATCH-BF"))
                 return false;
+            if (Eq(layer, LayerAxis)) return true;
             switch (sheet)
             {
                 case 0:

@@ -255,6 +255,49 @@ namespace Nvk.Core
             return Span(hw, xL, xR);
         }
 
+        /// <summary>
+        /// Четыре пролёта от оси колодца: край→подошва, подошва→ось,
+        /// ось→подошва, подошва→край. Сумма по-прежнему 2·hw.
+        /// </summary>
+        public static double[] AxisGaps(SectionGeom g, double hw)
+        {
+            double xL = g == null ? 0.0 : TrenchGeom.BottomLeft(g);
+            double xR = g == null ? 0.0 : TrenchGeom.BottomRight(g);
+            if (xL < 0.0) xL = 0.0;
+            if (xR < 0.0) xR = 0.0;
+            if (xL > hw) xL = hw;
+            if (xR > hw) xR = hw;
+            return new[] { hw - xL, xL, xR, hw - xR };
+        }
+
+        /// <summary>
+        /// Ось на сечении: на 1 м ниже дна и на 1 м выше поверхности.
+        /// Покрытие входит в верх.
+        /// </summary>
+        public static void WellAxisZ(double bottom, double surface, double pavement, out double z0, out double z1)
+        {
+            z0 = bottom - 1.0;
+            double top = surface;
+            if (pavement > 0.0) top += pavement;
+            z1 = top + 1.0;
+            if (z1 < z0) z1 = z0;
+        }
+
+        /// <summary>
+        /// Подпись площади сечения колодца. Этап колодца — без площади.
+        /// У засыпки знак «=» уже в подписи.
+        /// </summary>
+        public static string WellAreaLabel(int stage)
+        {
+            switch (stage)
+            {
+                case 1: return "S разработки";
+                case 2: return "Sпес.осн.";
+                case 3: return null;
+                default: return stage >= 4 ? "Sобр.зас=" : null;
+            }
+        }
+
         static double[] Span(double hw, double xL, double xR)
         {
             if (xL < 0.0) xL = 0.0;

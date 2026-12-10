@@ -255,6 +255,14 @@ namespace Nvk.Core.Tests
         }
 
         [Fact]
+        public void ScaleLegendDoesNotDoubleTheEquals()
+        {
+            string s = TableLayout.ScaleLegend(200.0, 200.0, 197.0, 1.23, "Sобр.зас=");
+            Assert.Contains("Sобр.зас= 1.23 м²", s);
+            Assert.DoesNotContain("= =", s);
+        }
+
+        [Fact]
         public void FirstLengthLeaderGoesLeftOthersRight()
         {
             Assert.True(TableLayout.LengthLeaderToLeft(0));

@@ -146,6 +146,8 @@ namespace Nvk.Core.Tests
             Assert.Contains("котлована", WellAlbum.TitleOf(1, "3", ""));
             Assert.Contains("положение", WellAlbum.TitleOf(2, "3", ""));
             Assert.Contains("засыпка", WellAlbum.TitleOf(3, "3", ""));
+            for (int i = 0; i < 4; i++)
+                Assert.True(WellAlbum.PlanLayerOn(i, WellAlbum.LayerAxis));
         }
 
         [Fact]

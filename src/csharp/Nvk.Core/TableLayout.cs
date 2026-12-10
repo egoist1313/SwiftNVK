@@ -350,7 +350,8 @@ namespace Nvk.Core
             if (areaM2.HasValue && areaM2.Value > 0.0)
             {
                 string lbl = string.IsNullOrEmpty(areaLabel) ? "S" : areaLabel;
-                s = lbl + " = " + Rtos(areaM2.Value, 2) + " м²\\P";
+                string eq = lbl.EndsWith("=", StringComparison.Ordinal) ? " " : " = ";
+                s = lbl + eq + Rtos(areaM2.Value, 2) + " м²\\P";
             }
             return s
                  + "М 1:" + Rtos(horizDenom, 0) + " по горизонтали\\P"

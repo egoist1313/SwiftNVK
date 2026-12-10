@@ -1085,6 +1085,73 @@ namespace Nvk.Cad
             }
             DrawSandBerm(ms, tr, grp, s);
             DrawPitDims(ms, tr, grp, s);
+            DrawPlanAxis(ms, tr, s);
+        }
+
+        /// <summary>
+        /// Ось CENTER2 по центрам подошвы, на 1 м за бровку.
+        /// Слой NVK-MH-ОСЬ снимается вместе с остальным планом.
+        /// </summary>
+        static void DrawPlanAxis(BlockTableRecord ms, Transaction tr, WellPitShape s)
+        {
+            if (s == null) return;
+            var floors = new List<IList<WellPt>>();
+            if (s.Bottoms != null)
+            {
+                for (int i = 0; i < s.Bottoms.Count; i++)
+                {
+                    if (s.Bottoms[i] != null && s.Bottoms[i].Count >= 3)
+                        floors.Add(s.Bottoms[i]);
+                }
+            }
+            if (floors.Count == 0 && s.Outer != null && s.Outer.Count >= 3)
+                floors.Add(s.Outer);
+            var berms = new List<IList<WellPt>>();
+            if (s.Berms != null)
+            {
+                for (int i = 0; i < s.Berms.Count; i++)
+                {
+                    if (s.Berms[i] != null && s.Berms[i].Count >= 3)
+                        berms.Add(s.Berms[i]);
+                }
+            }
+            if (berms.Count == 0 && s.Berm != null && s.Berm.Count >= 3)
+                berms.Add(s.Berm);
+            WellPt a, b;
+            if (!WellPlanAxis.Ends(floors, berms, s.Ax, s.Ay, out a, out b)) return;
+            Ensure(ms.Database, tr, WellAlbum.LayerAxis, 1, "Ось колодца", true);
+            EnsureLineType(ms.Database, tr, "CENTER2");
+            var pl = new Polyline3d();
+            pl.SetDatabaseDefaults();
+            pl.Layer = WellAlbum.LayerAxis;
+            pl.Color = Aci(1);
+            pl.LinetypeScale = 1.0;
+            try
+            {
+                var lt = (LinetypeTable)tr.GetObject(ms.Database.LinetypeTableId, OpenMode.ForRead);
+                if (lt.Has("CENTER2")) pl.Linetype = "CENTER2";
+            }
+            catch (Exc) { }
+            ms.AppendEntity(pl);
+            tr.AddNewlyCreatedDBObject(pl, true);
+            var va = new PolylineVertex3d(new Point3d(a.X, a.Y, a.Z));
+            var vb = new PolylineVertex3d(new Point3d(b.X, b.Y, b.Z));
+            pl.AppendVertex(va);
+            tr.AddNewlyCreatedDBObject(va, true);
+            pl.AppendVertex(vb);
+            tr.AddNewlyCreatedDBObject(vb, true);
+            NvkTag.Stamp(tr, pl);
+        }
+
+        static void EnsureLineType(Database db, Transaction tr, string name)
+        {
+            if (db == null || string.IsNullOrEmpty(name)) return;
+            var lt = (LinetypeTable)tr.GetObject(db.LinetypeTableId, OpenMode.ForRead);
+            if (lt.Has(name)) return;
+            try { db.LoadLineTypeFile(name, "acad.lin"); } catch (Exc) { }
+            lt = (LinetypeTable)tr.GetObject(db.LinetypeTableId, OpenMode.ForRead);
+            if (lt.Has(name)) return;
+            try { db.LoadLineTypeFile(name, "acadiso.lin"); } catch (Exc) { }
         }
 
         /// <summary>
@@ -1965,6 +2032,7 @@ namespace Nvk.Cad
             Ensure(db, tr, LayerLeadSand, 7, "Площади песка колодца", true);
             Ensure(db, tr, LayerLeadZas, 5, "Площади засыпки колодца");
             Ensure(db, tr, LayerAlbumZ, 7, null);
+            Ensure(db, tr, WellAlbum.LayerAxis, 1, "Ось колодца", true);
         }
 
         static double PlanText()

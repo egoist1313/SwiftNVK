@@ -1893,5 +1893,61 @@ namespace Nvk.Core.Tests
             }
             return m;
         }
+
+        static List<WellPt> Rect(double x0, double y0, double x1, double y1, double z)
+        {
+            return new List<WellPt>
+            {
+                new WellPt(x0, y0, z),
+                new WellPt(x1, y0, z),
+                new WellPt(x1, y1, z),
+                new WellPt(x0, y1, z)
+            };
+        }
+
+        [Fact]
+        public void PlanAxisRunsThroughTheFloorAndPastTheBerm()
+        {
+            var floors = new List<IList<WellPt>> { Rect(-1, -1, 1, 1, 10) };
+            var berms = new List<IList<WellPt>> { Rect(-2, -2, 2, 2, 12) };
+            WellPt a, b;
+            Assert.True(WellPlanAxis.Ends(floors, berms, 1, 0, out a, out b));
+            Assert.Equal(-3.0, Math.Min(a.X, b.X), 6);
+            Assert.Equal(3.0, Math.Max(a.X, b.X), 6);
+            Assert.Equal(0.0, a.Y, 6);
+            Assert.Equal(0.0, b.Y, 6);
+            Assert.Equal(10.0, a.Z, 6);
+        }
+
+        [Fact]
+        public void PlanAxisJoinsTwoFloorCenters()
+        {
+            var floors = new List<IList<WellPt>>
+            {
+                Rect(-0.5, -0.5, 0.5, 0.5, 5),
+                Rect(9.5, -0.5, 10.5, 0.5, 7)
+            };
+            var berms = new List<IList<WellPt>> { Rect(-1, -2, 11, 2, 6) };
+            WellPt a, b;
+            Assert.True(WellPlanAxis.Ends(floors, berms, 0, 1, out a, out b));
+            Assert.Equal(-2.0, Math.Min(a.X, b.X), 6);
+            Assert.Equal(12.0, Math.Max(a.X, b.X), 6);
+            Assert.Equal(0.0, a.Y, 6);
+            Assert.Equal(0.0, b.Y, 6);
+            Assert.Equal(6.0, a.Z, 6);
+        }
+
+        [Fact]
+        public void PlanAxisFollowsThePitAxisWhenThereIsOneFloor()
+        {
+            var floors = new List<IList<WellPt>> { Rect(-1, -1, 1, 1, 0) };
+            var berms = new List<IList<WellPt>> { Rect(-2, -3, 2, 5, 0) };
+            WellPt a, b;
+            Assert.True(WellPlanAxis.Ends(floors, berms, 0, 1, out a, out b));
+            Assert.Equal(0.0, a.X, 6);
+            Assert.Equal(0.0, b.X, 6);
+            Assert.Equal(-4.0, Math.Min(a.Y, b.Y), 6);
+            Assert.Equal(6.0, Math.Max(a.Y, b.Y), 6);
+        }
     }
 }

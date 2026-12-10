@@ -171,6 +171,33 @@ namespace Nvk.Core.Tests
         }
 
         [Fact]
+        public void AxisGapsSplitTheFloorAtTheWell()
+        {
+            var hit = new StationHit { Station = 10, Invert = 100, Diam = 0.3 };
+            var cfg = new SectionConfig
+            {
+                Bedding = 0.1, ThkZash = 0.3, Joint = JointType.Socket,
+                TrenchLeft = 1.025, TrenchRight = 1.038
+            };
+            var g = SectionGeom.From(hit, cfg, 102.9);
+            var gaps = CsAnnot.AxisGaps(g, 3.0);
+            Assert.Equal(4, gaps.Length);
+            Assert.Equal(3.0 - g.TrenchLeft, gaps[0], 6);
+            Assert.Equal(g.TrenchLeft, gaps[1], 6);
+            Assert.Equal(g.TrenchRight, gaps[2], 6);
+            Assert.Equal(3.0 - g.TrenchRight, gaps[3], 6);
+            Assert.Equal(6.0, gaps[0] + gaps[1] + gaps[2] + gaps[3], 6);
+            double z0, z1;
+            CsAnnot.WellAxisZ(199.61, 202.50, 0.20, out z0, out z1);
+            Assert.Equal(198.61, z0, 6);
+            Assert.Equal(203.70, z1, 6);
+            Assert.Equal("S разработки", CsAnnot.WellAreaLabel(1));
+            Assert.Equal("Sпес.осн.", CsAnnot.WellAreaLabel(2));
+            Assert.Null(CsAnnot.WellAreaLabel(3));
+            Assert.Equal("Sобр.зас=", CsAnnot.WellAreaLabel(4));
+        }
+
+        [Fact]
         public void GapsAsymmetricBottom()
         {
             var hit = new StationHit { Station = 10, Invert = 100, Diam = 0.3 };

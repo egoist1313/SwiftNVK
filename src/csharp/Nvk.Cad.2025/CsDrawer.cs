@@ -257,7 +257,7 @@ namespace Nvk.Cad
             string title = WellCutStage.Title(wellNo, cut);
             double sandH = it.SandHalf > 1e-6 ? it.SandHalf : 0.0;
             DrawLevel(btr, tr, it.Geom, kind, scale, mL, mR, stage - 1, 0, 0, hw, false,
-                title, withTable, false, sandH, false, true);
+                title, withTable, false, sandH, false, true, stage);
             DrawPitFloorLine(btr, tr, it.Geom, scale, 0, 0);
             double osh = TrenchGeom.Osh(it.Geom.Elev);
             double zSeat = it.Geom.Elev.SandTop;
@@ -617,7 +617,7 @@ namespace Nvk.Cad
             DrawLevel(btr, tr, g, kind, sc, mL, mR, idx, ox, oy, hw, withDims, null, true, true);
         }
 
-        static void DrawLevel(BlockTableRecord btr, Transaction tr, SectionGeom g, ProfileKind kind, double sc, double mL, double mR, int idx, double ox, double oy, double hw, bool withDims, string title, bool withTable, bool withPipe, double sandHalf = 0.0, bool layerHatch = true, bool floorSpan = false)
+        static void DrawLevel(BlockTableRecord btr, Transaction tr, SectionGeom g, ProfileKind kind, double sc, double mL, double mR, int idx, double ox, double oy, double hw, bool withDims, string title, bool withTable, bool withPipe, double sandHalf = 0.0, bool layerHatch = true, bool floorSpan = false, int wellStage = 0)
         {
             var e = g.Elev;
             double osh = TrenchGeom.Osh(e);
@@ -649,7 +649,7 @@ namespace Nvk.Cad
             {
                 DrawManholeShaft(btr, tr, g, sc, osh, ox, oy);
                 DrawL0L6(btr, tr, g, sc, osh, ox, oy, mL, mR, level);
-                DrawAnnot(btr, tr, g, kind, sc, mL, mR, idx, ox, oy, hw, null, true, floorSpan);
+                DrawAnnot(btr, tr, g, kind, sc, mL, mR, idx, ox, oy, hw, null, true, floorSpan, wellStage);
                 return;
             }
 
@@ -720,7 +720,7 @@ namespace Nvk.Cad
             if (withDims)
                 DrawDims(btr, tr, g, kind, sc, mL, mR, ox, oy);
             DrawLineTags(btr, tr, g, sc, osh, ox, oy, mL, mR, level, hw);
-            DrawAnnot(btr, tr, g, kind, sc, mL, mR, idx, ox, oy, hw, title, withTable, floorSpan);
+            DrawAnnot(btr, tr, g, kind, sc, mL, mR, idx, ox, oy, hw, title, withTable, floorSpan, wellStage);
         }
 
         static void DrawLineTags(BlockTableRecord btr, Transaction tr, SectionGeom g,
@@ -932,11 +932,11 @@ namespace Nvk.Cad
 
         static void DrawAnnot(BlockTableRecord btr, Transaction tr, SectionGeom g, ProfileKind kind,
             double sc, double mL, double mR, int idx, double ox, double oy, double hw,
-            string title, bool withTable, bool floorSpan = false)
+            string title, bool withTable, bool floorSpan = false, int wellStage = 0)
         {
             var e = g.Elev;
             double osh = TrenchGeom.Osh(e);
-            DrawFrame(btr, tr, g, sc, osh, ox, oy, hw);
+            DrawFrame(btr, tr, g, sc, osh, ox, oy, hw, wellStage > 0);
             var tbl = NvkSession.Tbl().ForCs();
             double th = tbl.TextH;
             double topY = oy + (e.Surface + g.Pavement - osh) * sc + 2.5 * th;
@@ -947,7 +947,7 @@ namespace Nvk.Cad
             if (!g.InManhole && (lv == 3 || lv == 4))
                 DrawPipeLabel(btr, tr, g, sc, osh, ox, oy);
             if (withTable)
-                DrawTable(btr, tr, g, kind, sc, mL, mR, ox, oy, hw, floorSpan);
+                DrawTable(btr, tr, g, kind, sc, mL, mR, ox, oy, hw, floorSpan, wellStage);
         }
 
         static void DrawManholeShaft(BlockTableRecord btr, Transaction tr, SectionGeom g,
@@ -965,7 +965,7 @@ namespace Nvk.Cad
             AddPline(btr, tr, box, Aci(7), closed: true, lw: 30);
         }
 
-        static void DrawFrame(BlockTableRecord btr, Transaction tr, SectionGeom g, double sc, double osh, double ox, double oy, double hw)
+        static void DrawFrame(BlockTableRecord btr, Transaction tr, SectionGeom g, double sc, double osh, double ox, double oy, double hw, bool wellAxis = false)
         {
             var e = g.Elev;
             double zMax = e.Surface + g.Pavement + 0.3;
@@ -976,7 +976,10 @@ namespace Nvk.Cad
             double yBot = oy + (e.TrenchBottom - osh) * sc;
             AddSeg(btr, tr, xL, y0, xL, yTop, Aci(7), 0);
             AddSeg(btr, tr, xR, y0, xR, yTop, Aci(7), 0);
-            TryCenter(btr, tr, ox, yBot, ox, yTop);
+            if (wellAxis)
+                DrawWellAxis(btr, tr, g, sc, osh, ox, oy);
+            else
+                TryCenter(btr, tr, ox, yBot, ox, yTop);
             double th = NvkSession.Tbl().ForCs().TextH;
             double tick = 0.25 * th;
             double z = Math.Ceiling(osh);
@@ -1005,14 +1008,20 @@ namespace Nvk.Cad
         }
 
         static void DrawTable(BlockTableRecord btr, Transaction tr, SectionGeom g, ProfileKind kind,
-            double sc, double mL, double mR, double ox, double oy, double hw, bool floorSpan = false)
+            double sc, double mL, double mR, double ox, double oy, double hw, bool floorSpan = false, int wellStage = 0)
         {
             var tbl = NvkSession.Tbl().ForCs();
             var cfg = NvkSession.Last != null ? NvkSession.Last.Cfg : null;
             var rows = CsAnnot.Rows(g, kind, hw, mL, mR, tbl, cfg);
             double[] gaps;
             double xInL, xInR;
-            if (floorSpan)
+            if (wellStage > 0)
+            {
+                gaps = CsAnnot.AxisGaps(g, hw);
+                xInL = hw - gaps[0];
+                xInR = hw - gaps[gaps.Length - 1];
+            }
+            else if (floorSpan)
             {
                 gaps = CsAnnot.FloorGaps(g, hw);
                 xInL = hw - gaps[0];
@@ -1070,9 +1079,22 @@ namespace Nvk.Cad
                 : (NvkSession.Cannoscale > 0.0 ? NvkSession.Cannoscale : 1000.0);
             double den = TableLayout.LegendDenom(paper, sc);
             var cfgA = NvkSession.Last != null ? NvkSession.Last.Cfg : null;
-            string areaLabel = CsAnnot.AreaLabel(kind, g.Elev.Diam, g, cfgA);
+            string areaLabel;
+            double? areaM2;
+            if (wellStage > 0)
+            {
+                areaLabel = CsAnnot.WellAreaLabel(wellStage);
+                areaM2 = string.IsNullOrEmpty(areaLabel)
+                    ? (double?)null
+                    : SectionArea.For(g, WellCutStage.SheetOf(wellStage), mL, mR);
+            }
+            else
+            {
+                areaLabel = CsAnnot.AreaLabel(kind, g.Elev.Diam, g, cfgA);
+                areaM2 = SectionArea.For(g, kind, mL, mR);
+            }
             NvkText.Make(btr, tr, LayerTbl, xLbl, y0,
-                TableLayout.ScaleLegend(den, den, TrenchGeom.Osh(g.Elev), SectionArea.For(g, kind, mL, mR), areaLabel),
+                TableLayout.ScaleLegend(den, den, TrenchGeom.Osh(g.Elev), areaM2, areaLabel),
                 0.7 * th, AttachmentPoint.BottomLeft, 0.0, 20.0 * th, false);
 
             double y = y0;
@@ -1096,14 +1118,26 @@ namespace Nvk.Cad
             // Вертикали только в строке «Расстояние» — через отметки не проводим (как pc-draw-cross-table).
             AddSeg(btr, tr, dc1, y, dc1, yBot, by, 0, LayerTbl);
             AddSeg(btr, tr, dc2, y, dc2, yBot, by, 0, LayerTbl);
+            if (wellStage > 0)
+                AddSeg(btr, tr, ox, y, ox, yBot, by, 0, LayerTbl);
             AddSeg(btr, tr, dc3, y, dc3, yBot, by, 0, LayerTbl);
             AddSeg(btr, tr, dc4, y, dc4, yBot, by, 0, LayerTbl);
             double midL = 0.5 * (y + yBot);
             NvkText.Make(btr, tr, LayerTbl, 0.5 * (xLbl + dataL), midL, "Расстояние, м", th, AttachmentPoint.MiddleCenter, 0.0);
             int lenPrec = tbl.RoundTo > 0 ? tbl.RoundTo : 2;
-            PutLen(btr, tr, gaps[0], 0.5 * (dc1 + dc2), midL, gaps[0] * sc, th, lenPrec);
-            PutLen(btr, tr, gaps[1], 0.5 * (dc2 + dc3), midL, gaps[1] * sc, th, lenPrec);
-            PutLen(btr, tr, gaps[2], 0.5 * (dc3 + dc4), midL, gaps[2] * sc, th, lenPrec);
+            if (wellStage > 0 && gaps.Length >= 4)
+            {
+                PutLen(btr, tr, gaps[0], 0.5 * (dc1 + dc2), midL, gaps[0] * sc, th, lenPrec);
+                PutLen(btr, tr, gaps[1], 0.5 * (dc2 + ox), midL, gaps[1] * sc, th, lenPrec);
+                PutLen(btr, tr, gaps[2], 0.5 * (ox + dc3), midL, gaps[2] * sc, th, lenPrec);
+                PutLen(btr, tr, gaps[3], 0.5 * (dc3 + dc4), midL, gaps[3] * sc, th, lenPrec);
+            }
+            else
+            {
+                PutLen(btr, tr, gaps[0], 0.5 * (dc1 + dc2), midL, gaps[0] * sc, th, lenPrec);
+                PutLen(btr, tr, gaps[1], 0.5 * (dc2 + dc3), midL, gaps[1] * sc, th, lenPrec);
+                PutLen(btr, tr, gaps[2], 0.5 * (dc3 + dc4), midL, gaps[2] * sc, th, lenPrec);
+            }
         }
 
         static void PutZ(BlockTableRecord btr, Transaction tr, double? z, double x, double y, double rowH, int prec, double th)
@@ -1180,6 +1214,34 @@ namespace Nvk.Cad
             if (!lt.Has(name) && string.Equals(name, "DASHED", StringComparison.OrdinalIgnoreCase))
             {
                 try { db.LoadLineTypeFile("ACAD_ISO02W100", "acadiso.lin"); } catch (Exc) { }
+            }
+        }
+
+        static void DrawWellAxis(BlockTableRecord btr, Transaction tr, SectionGeom g, double sc, double osh, double ox, double oy)
+        {
+            if (g == null || g.Elev == null) return;
+            var e = g.Elev;
+            double z0, z1;
+            CsAnnot.WellAxisZ(e.TrenchBottom, e.Surface, g.Pavement, out z0, out z1);
+            double y0 = oy + (z0 - osh) * sc;
+            double y1 = oy + (z1 - osh) * sc;
+            try
+            {
+                EnsureLinetype(btr.Database, tr, "CENTER2");
+                var ln = new Line(new Point3d(ox, y0, 0.0), new Point3d(ox, y1, 0.0));
+                ln.SetDatabaseDefaults();
+                ln.Layer = LayerIns;
+                ln.Color = Aci(1);
+                ln.LinetypeScale = 1.0;
+                var lt = (LinetypeTable)tr.GetObject(btr.Database.LinetypeTableId, OpenMode.ForRead);
+                if (lt.Has("CENTER2")) ln.Linetype = "CENTER2";
+                btr.AppendEntity(ln);
+                tr.AddNewlyCreatedDBObject(ln, true);
+                NvkTag.Stamp(tr, ln);
+            }
+            catch (Exc)
+            {
+                AddSeg(btr, tr, ox, y0, ox, y1, Aci(1), 0);
             }
         }
 
