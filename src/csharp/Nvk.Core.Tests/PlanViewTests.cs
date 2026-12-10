@@ -76,6 +76,28 @@ namespace Nvk.Core.Tests
         }
 
         [Fact]
+        public void StaleSavedAngleDoesNotReplaceCurrentWells()
+        {
+            var wells = new[]
+            {
+                new PlanView.FloorVote(232.2, 0, 0),
+                new PlanView.FloorVote(227.8, 4, 0)
+            };
+            var floor = PlanView.FloorPlan(wells);
+            Assert.Equal(PlanView.FloorPlanKind.Square, floor.Kind);
+            Assert.Equal(232.2, floor.Deg, 6);
+            Assert.False(PlanView.SameSquare(21.456, floor.Deg));
+            Assert.True(PlanView.SameSquare(21.456, 201.456));
+            Assert.False(PlanView.UseSessionPlanPick(false, true));
+            double twist = PlanView.UseSessionPlanPick(false, true) ? 21.456 : floor.Deg;
+            Assert.Equal(232.2, twist, 6);
+            Assert.Equal(-232.2 * System.Math.PI / 180.0, PlanView.TwistRad(twist), 9);
+            Assert.True(PlanView.UseSessionPlanPick(true, true));
+            Assert.Equal(21.456, PlanView.UseSessionPlanPick(true, true) ? 21.456 : floor.Deg, 6);
+            Assert.False(PlanView.UseSessionPlanPick(true, false));
+        }
+
+        [Fact]
         public void OneWellUsesItsFloorSquare()
         {
             var axis = PlanView.FloorPlan(new[] { new PlanView.FloorVote(201.5, 0, 0) });

@@ -272,7 +272,8 @@ namespace Nvk.Cad
                         ed.WriteMessage("\n" + axisMsg);
                         nOk++;
                     }
-                    if (NvkUiState.WellPlanRotOn)
+                    if (PlanView.UseSessionPlanPick(
+                        NvkSession.WellPlanPicked, NvkUiState.WellPlanRotOn))
                     {
                         NvkSession.WellPlanDeg = NvkUiState.WellPlanRotDeg;
                         NvkSession.WellPlanDegHas = true;
@@ -281,6 +282,10 @@ namespace Nvk.Cad
                     }
                     else
                     {
+                        if (NvkUiState.WellPlanRotOn && floorVotes.Count > 0)
+                            NvkLog.Write("[НВК] план: точки "
+                                + NvkUiState.WellPlanRotDeg.ToString("0.0")
+                                + "° из настроек этот лист не крутят");
                         var floor = PlanView.FloorPlan(floorVotes);
                         if (floor.Kind != PlanView.FloorPlanKind.None)
                         {

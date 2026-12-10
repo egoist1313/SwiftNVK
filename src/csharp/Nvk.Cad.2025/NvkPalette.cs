@@ -113,6 +113,7 @@ namespace Nvk.Cad
         {
             NvkUiState.WellPlanRotDeg = deg;
             NvkUiState.WellPlanRotOn = on;
+            NvkSession.WellPlanPicked = on;
             var doc = AcadApp.DocumentManager.MdiActiveDocument;
             if (doc != null)
                 NvkUiState.MarkCurrent(NvkUiState.MakeDocKey(doc.Database, doc.Name));

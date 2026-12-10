@@ -195,6 +195,15 @@ namespace Nvk.Core
             return planRotDeg;
         }
 
+        /// <summary>
+        /// Две точки, заданные в этом сеансе, крутят план.
+        /// Угол из настроек прошлого котлована сам лист не крутит.
+        /// </summary>
+        public static bool UseSessionPlanPick(bool pickedThisSession, bool savedOn)
+        {
+            return pickedThisSession && savedOn;
+        }
+
         /// <summary>Поворот текста/полки выноски: вдоль оси X плана, радианы.</summary>
         public static double LeaderRotRad(double xAxisDeg)
         {

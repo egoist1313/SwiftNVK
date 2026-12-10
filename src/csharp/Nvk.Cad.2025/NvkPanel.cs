@@ -415,7 +415,7 @@ namespace Nvk.Cad
                 ForeColor = C_TEXT,
                 BackColor = Color.Transparent,
                 Margin = new Padding(0, 6, 0, 4),
-                Text = "Поворот плана: по котловану"
+                Text = "Поворот плана: по колодцам"
             };
             pMhSet.Controls.Add(_mhPlanRotLbl);
             pMhSet.Controls.Add(Btn("Задать поворот точками…", PickWellPlanRot, 240));
@@ -1340,9 +1340,9 @@ namespace Nvk.Cad
         void SetMhPlanRotLbl()
         {
             if (_mhPlanRotLbl == null) return;
-            _mhPlanRotLbl.Text = NvkUiState.WellPlanRotOn
+            _mhPlanRotLbl.Text = NvkSession.WellPlanPicked && NvkUiState.WellPlanRotOn
                 ? "Поворот плана: " + NvkUiState.WellPlanRotDeg.ToString("0.###") + "°"
-                : "Поворот плана: по котловану";
+                : "Поворот плана: по колодцам";
         }
 
         void PickWellPlanRot()
