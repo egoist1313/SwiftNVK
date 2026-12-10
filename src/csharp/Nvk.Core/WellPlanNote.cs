@@ -170,6 +170,128 @@ namespace Nvk.Core
             return !double.IsNaN(v) && !double.IsInfinity(v) && v > 1e-4;
         }
 
+        static double Ratio(double fact, double design)
+        {
+            if (design < 0.05 || fact < 0.01 || double.IsNaN(fact) || double.IsInfinity(fact))
+                return 1.0;
+            return fact / design;
+        }
+
+        /// <summary>
+        /// «Д размеры» двигает котлован: бровка и подошва растягиваются
+        /// до тех четырёх длин, которые раньше писались только в тексте размера.
+        /// Ось колодца остаётся на месте. Z не меняется.
+        /// </summary>
+        public static void ApplyAsBuilt(WellPitShape shape, double ox, double oy, double amp, int seed,
+            WellPitCfg cfg, out double kFloorA, out double kFloorC, out double kBermA, out double kBermC)
+        {
+            kFloorA = 1.0;
+            kFloorC = 1.0;
+            kBermA = 1.0;
+            kBermC = 1.0;
+            if (shape == null) return;
+            IList<WellPt> berm = shape.Berm;
+            IList<WellPt> floor = shape.Outer;
+            if ((floor == null || floor.Count < 3) && shape.Bottoms != null)
+            {
+                for (int i = 0; i < shape.Bottoms.Count; i++)
+                {
+                    if (shape.Bottoms[i] != null && shape.Bottoms[i].Count >= 3)
+                    {
+                        floor = shape.Bottoms[i];
+                        break;
+                    }
+                }
+            }
+            if (amp > 1e-12)
+            {
+                var facts = FactsOf(berm, floor, shape.Ax, shape.Ay, shape.Px, shape.Py, amp, seed);
+                kBermA = Ratio(facts.FactTop, facts.Top);
+                kBermC = Ratio(facts.FactLeft, facts.Left);
+                kFloorA = Ratio(facts.FactBottom, facts.Bottom);
+                kFloorC = Ratio(facts.FactRight, facts.Right);
+            }
+            var seen = new HashSet<object>();
+            StretchOne(seen, shape.Berm, ox, oy, shape.Ax, shape.Ay, shape.Px, shape.Py, kBermA, kBermC);
+            if (shape.Berms != null)
+            {
+                for (int i = 0; i < shape.Berms.Count; i++)
+                    StretchOne(seen, shape.Berms[i], ox, oy, shape.Ax, shape.Ay, shape.Px, shape.Py, kBermA, kBermC);
+            }
+            StretchOne(seen, shape.Outer, ox, oy, shape.Ax, shape.Ay, shape.Px, shape.Py, kFloorA, kFloorC);
+            StretchOne(seen, shape.Inner, ox, oy, shape.Ax, shape.Ay, shape.Px, shape.Py, kFloorA, kFloorC);
+            if (shape.Bottoms != null)
+            {
+                for (int i = 0; i < shape.Bottoms.Count; i++)
+                    StretchOne(seen, shape.Bottoms[i], ox, oy, shape.Ax, shape.Ay, shape.Px, shape.Py, kFloorA, kFloorC);
+            }
+            if (shape.Steps != null)
+            {
+                for (int i = 0; i < shape.Steps.Count; i++)
+                    StretchOne(seen, shape.Steps[i], ox, oy, shape.Ax, shape.Ay, shape.Px, shape.Py, kFloorA, kFloorC);
+            }
+            if (shape.SlopeRays != null)
+            {
+                for (int i = 0; i < shape.SlopeRays.Count; i++)
+                {
+                    var ray = shape.SlopeRays[i];
+                    if (ray == null || ray.Length == 0) continue;
+                    Stretch(ray, ox, oy, shape.Ax, shape.Ay, shape.Px, shape.Py, kFloorA, kFloorC, 0, 1);
+                    Stretch(ray, ox, oy, shape.Ax, shape.Ay, shape.Px, shape.Py, kBermA, kBermC, 1, ray.Length);
+                }
+            }
+            shape.AlongHalf *= kFloorA;
+            shape.AcrossHalf *= kFloorC;
+            shape.InnerHalf *= kFloorA;
+            shape.BermAlong *= kBermA;
+            shape.BermAcross *= kBermC;
+            WellPitGeom.RefreshTicks(shape, cfg);
+        }
+
+        static void StretchOne(HashSet<object> seen, IList<WellPt> ring, double ox, double oy,
+            double ax, double ay, double px, double py, double kAlong, double kAcross)
+        {
+            if (ring == null || ring.Count == 0) return;
+            if (seen != null && !seen.Add(ring)) return;
+            Stretch(ring, ox, oy, ax, ay, px, py, kAlong, kAcross, 0, ring.Count);
+        }
+
+        /// <summary>Растяжение в осях котлована. along — по оси, across — поперёк. Z сохраняется.</summary>
+        public static void Stretch(IList<WellPt> ring, double ox, double oy,
+            double ax, double ay, double px, double py, double kAlong, double kAcross)
+        {
+            Stretch(ring, ox, oy, ax, ay, px, py, kAlong, kAcross, 0, ring != null ? ring.Count : 0);
+        }
+
+        static void Stretch(IList<WellPt> ring, double ox, double oy,
+            double ax, double ay, double px, double py, double kAlong, double kAcross, int from, int to)
+        {
+            if (ring == null || ring.Count == 0) return;
+            if (from < 0) from = 0;
+            if (to > ring.Count) to = ring.Count;
+            if (to <= from) return;
+            if (Math.Abs(kAlong - 1.0) < 1e-12 && Math.Abs(kAcross - 1.0) < 1e-12) return;
+            double al = Math.Sqrt(ax * ax + ay * ay);
+            if (al < 1e-12) { ax = 1.0; ay = 0.0; al = 1.0; }
+            ax /= al;
+            ay /= al;
+            double pl = Math.Sqrt(px * px + py * py);
+            if (pl < 1e-12) { px = -ay; py = ax; pl = 1.0; }
+            px /= pl;
+            py /= pl;
+            for (int i = from; i < to; i++)
+            {
+                var p = ring[i];
+                double dx = p.X - ox;
+                double dy = p.Y - oy;
+                double a = dx * ax + dy * ay;
+                double c = dx * px + dy * py;
+                p.X = ox + ax * (a * kAlong) + px * (c * kAcross);
+                p.Y = oy + ay * (a * kAlong) + py * (c * kAcross);
+                ring[i] = p;
+            }
+        }
+
         /// <summary>
         /// Те же четыре длины, что пишутся на размерах плана.
         /// Зерно и слоты совпадают с Dimlfac размера.

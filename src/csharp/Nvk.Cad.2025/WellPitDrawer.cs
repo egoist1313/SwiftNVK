@@ -275,14 +275,15 @@ namespace Nvk.Cad
                     for (int g = 0; g < groups.Count; g++)
                     {
                         var grp = groups[g];
+                        ApplyAsBuilt(grp);
                         var shape = ShapeOfGroup(grp, cfg, surfId, tr);
                         DrawPit(ms, tr, grp, shape);
                         ApplyCutToSections(csItems, grp, shape);
                         DrawPitStats(ms, tr, grp, shape);
                         for (int i = 0; i < grp.Count; i++)
                         {
-                            DrawSand(ms, tr, grp[i].W, cfg);
-                            var sandPad = WellPitGeom.SandRect(grp[i].W, cfg);
+                            DrawSand(ms, tr, grp[i]);
+                            var sandPad = SandOf(grp[i]);
                             if (sandPad != null && sandPad.Count >= 3)
                                 batch.Sand.Add(new List<WellPt>(sandPad));
                             DrawName(ms, tr, grp[i].W, grp[i].S != null ? grp[i].S : shape);
@@ -960,6 +961,10 @@ namespace Nvk.Cad
             public Func<double, double, double> FillTin;
             public double ZHint;
             public string Handle;
+            public double KFloorA = 1.0;
+            public double KFloorC = 1.0;
+            public double KBermA = 1.0;
+            public double KBermC = 1.0;
         }
 
         sealed class PendingWell
@@ -1147,7 +1152,7 @@ namespace Nvk.Cad
                         Y = w.Y,
                         R = WellPitGeom.Radius(w),
                         ZSeat = w.Sump,
-                        Sand = WellPitGeom.SandRect(w, grp[i].Cfg)
+                        Sand = SandOf(grp[i])
                     });
                 }
                 string lab = WellPitGeom.BackfillVolumeLabel(
@@ -1171,10 +1176,12 @@ namespace Nvk.Cad
                 AttachmentPoint.MiddleCenter, 0.0, 10.0, true);
         }
 
-        static void DrawSand(BlockTableRecord ms, Transaction tr, WellPitInput w, WellPitCfg cfg)
+        static void DrawSand(BlockTableRecord ms, Transaction tr, WellItem it)
         {
+            var w = it != null ? it.W : null;
+            var cfg = it != null ? it.Cfg : null;
             if (w == null) return;
-            var pts = WellPitGeom.SandRect(w, cfg);
+            var pts = SandOf(it);
             if (pts == null || pts.Count < 4) return;
             if (cfg != null && cfg.Fence != null && cfg.Fence.Count >= 2)
             {
@@ -1791,7 +1798,7 @@ namespace Nvk.Cad
             {
                 var it = items[i];
                 if (it == null || it.W == null) continue;
-                var sand = WellPitGeom.SandRect(it.W, it.Cfg);
+                var sand = SandOf(it);
                 if (sand == null || sand.Count < 3) continue;
                 sands.Add(sand);
                 AddHatch(ms, tr, sand, null, LayerAlbumSand, "AR-SAND", 0.1, 5, z, under);
@@ -1839,7 +1846,7 @@ namespace Nvk.Cad
                 double bot = w.Sump - bed;
                 double zL = SideZ(it, -1, w.Rim);
                 double zR = SideZ(it, 1, w.Rim);
-                var sand = WellPitGeom.SandRect(w, cfg);
+                var sand = SandOf(it);
                 var floor = FirstRing(it.S.Bottoms);
                 if (floor == null) floor = CopyRing(it.S.Outer);
                 double sandDesign;
@@ -2297,7 +2304,7 @@ namespace Nvk.Cad
                 draw.Geom.SlopeR = slopeR;
                 draw.Slope = slopeL > slopeR ? slopeL : slopeR;
                 double sandL, sandR;
-                var sand = WellPitGeom.SandRect(it.W, it.Cfg);
+                var sand = SandOf(it);
                 if (WellPlanNote.Chord(it.W.X, it.W.Y, px, py, sand, out sandL, out sandR))
                     draw.SandHalf = (sandL + sandR) * 0.5;
                 double reach = left > right ? left : right;
@@ -2401,10 +2408,8 @@ namespace Nvk.Cad
             DimRings(s, out berm, out floor);
             double gap = Math.Max(0.4, PlanText() * 1.6);
             var dims = WellPlanNote.Sides(berm, floor, s.Ax, s.Ay, s.Px, s.Py, gap);
-            int seed = PlanSeed(HandlesOf(grp));
-            double amp = SizeAmp();
             for (int i = 0; i < dims.Count; i++)
-                AddSideDim(ms, tr, dims[i], seed, amp);
+                AddSideDim(ms, tr, dims[i]);
         }
 
         /// <summary>Те же кольца, по которым ставятся четыре размера плана.</summary>
@@ -2451,29 +2456,23 @@ namespace Nvk.Cad
             return it.W != null ? it.W.Handle : null;
         }
 
-        static PitPlanFacts FactsOfItem(WellItem it)
-        {
-            if (it == null || it.S == null) return new PitPlanFacts();
-            List<WellPt> berm, floor;
-            DimRings(it.S, out berm, out floor);
-            return WellPlanNote.FactsOf(
-                berm, floor, it.S.Ax, it.S.Ay, it.S.Px, it.S.Py,
-                SizeAmp(), PlanSeed(ItemHandle(it)));
-        }
-
         /// <summary>
-        /// Площади выноски и объёма из четырёх размеров этого колодца.
-        /// sandDesign — уже масштабированная площадь подушки.
+        /// Площади выноски и объёма с уже сдвинутого котлована.
+        /// sandDesign — площадь сдвинутого прямоугольника песка.
         /// </summary>
         static WellSlice Measured(WellItem it, out double sandDesign)
         {
             var m = MeasureOf(it);
-            var pf = FactsOfItem(it);
-            WellAlbum.ScaleToPlanDims(m, pf.BermScale, pf.FloorScale);
             double raw = 0.0;
-            if (it != null && it.W != null)
-                raw = WellPitGeom.PolyArea(WellPitGeom.SandRect(it.W, it.Cfg));
-            sandDesign = raw >= 0.05 ? raw * pf.FloorScale : 0.0;
+            double k = 1.0;
+            if (it != null)
+            {
+                k = it.KFloorA * it.KFloorC;
+                if (k < 0.0) k = 0.0;
+                if (it.W != null)
+                    raw = WellPitGeom.PolyArea(WellPitGeom.SandRect(it.W, it.Cfg));
+            }
+            sandDesign = raw >= 0.05 ? raw * k : 0.0;
             return m;
         }
 
@@ -2482,24 +2481,58 @@ namespace Nvk.Cad
             double side = 0.0;
             if (it != null && it.W != null)
                 side = WellPitGeom.SandHalf(it.W, it.Cfg) * 2.0;
-            var pf = FactsOfItem(it);
-            double k = pf.FloorScale;
+            double k = it != null ? it.KFloorA * it.KFloorC : 1.0;
             if (k < 0.0) k = 0.0;
             return side * Math.Sqrt(k);
         }
 
-        /// <summary>Слева — ширина бровки, справа — ширина подошвы. Это текст размера.</summary>
+        /// <summary>Ширина поперёк уже сдвинутого котлована: бровка или подошва.</summary>
         static double PlanWidth(WellItem it, bool berm)
         {
-            var pf = FactsOfItem(it);
-            double fact = berm ? pf.FactLeft : pf.FactRight;
-            if (fact >= 0.05) return fact;
-            if (it == null || it.W == null) return 0.0;
-            if (berm) return it.S != null ? it.S.BermAcross * 2.0 : 0.0;
-            return WellPitGeom.BottomHalf(it.W, it.Cfg) * 2.0;
+            if (it == null || it.S == null) return 0.0;
+            List<WellPt> ringB, ringF;
+            DimRings(it.S, out ringB, out ringF);
+            var f = WellPlanNote.FactsOf(ringB, ringF, it.S.Ax, it.S.Ay, it.S.Px, it.S.Py, 0.0, 0);
+            double w = berm ? f.Left : f.Right;
+            if (w >= 0.05) return w;
+            if (berm) return it.S.BermAcross * 2.0;
+            return it.S.AcrossHalf * 2.0;
         }
 
-        static void AddSideDim(BlockTableRecord ms, Transaction tr, PitSideDim d, int seed, double amp)
+        /// <summary>«Д размеры» на геометрию колодца, до объединения котлована.</summary>
+        static void ApplyAsBuilt(List<WellItem> grp)
+        {
+            if (grp == null) return;
+            double amp = SizeAmp();
+            for (int i = 0; i < grp.Count; i++)
+            {
+                var it = grp[i];
+                if (it == null || it.S == null || it.W == null) continue;
+                double fa, fc, ba, bc;
+                WellPlanNote.ApplyAsBuilt(it.S, it.W.X, it.W.Y, amp, PlanSeed(ItemHandle(it)), it.Cfg,
+                    out fa, out fc, out ba, out bc);
+                it.KFloorA = fa;
+                it.KFloorC = fc;
+                it.KBermA = ba;
+                it.KBermC = bc;
+                NvkLog.Write("[НВК] колодец " + (it.W.Name ?? "?")
+                    + "  геометрия  подошва " + (it.S.AcrossHalf * 2.0).ToString("0.00")
+                    + "  бровка " + (it.S.BermAcross * 2.0).ToString("0.00"));
+            }
+        }
+
+        /// <summary>Прямоугольник песка, растянутый вместе с подошвой.</summary>
+        static List<WellPt> SandOf(WellItem it)
+        {
+            if (it == null || it.W == null) return null;
+            var pts = WellPitGeom.SandRect(it.W, it.Cfg);
+            if (pts == null || pts.Count < 3 || it.S == null) return pts;
+            WellPlanNote.Stretch(pts, it.W.X, it.W.Y, it.S.Ax, it.S.Ay, it.S.Px, it.S.Py,
+                it.KFloorA, it.KFloorC);
+            return pts;
+        }
+
+        static void AddSideDim(BlockTableRecord ms, Transaction tr, PitSideDim d)
         {
             if (d == null || d.Length < 0.05) return;
             try
@@ -2524,25 +2557,12 @@ namespace Nvk.Cad
                 try { dim.Dimclrd = Aci(7); } catch (Exc) { }
                 try { dim.Dimclre = Aci(7); } catch (Exc) { }
                 try { dim.Dimclrt = Aci(7); } catch (Exc) { }
-                ApplySizeTol(dim, d, seed, amp);
                 NvkTag.Stamp(tr, dim);
             }
             catch (Exc ex)
             {
                 NvkLog.Write("[НВК] размер котлована: " + ex.Message);
             }
-        }
-
-        /// <summary>Текст размера = проект ± «Д размеры». Выносные остаются на контуре.</summary>
-        static void ApplySizeTol(RotatedDimension dim, PitSideDim d, int seed, double amp)
-        {
-            if (dim == null || d == null || d.Length < 0.05 || amp <= 1e-12) return;
-            double shown = WellPlanNote.FactLength(d.Length, amp, seed, WellPlanNote.SlotOf(d.Side));
-            if (Math.Abs(shown - d.Length) < 1e-6) return;
-            double lfac = 1.0;
-            try { lfac = dim.Dimlfac; } catch (Exc) { }
-            if (Math.Abs(lfac) < 1e-12) lfac = 1.0;
-            try { dim.Dimlfac = lfac * (shown / d.Length); } catch (Exc) { }
         }
 
         static void Ensure(Database db, Transaction tr, string name, short color)

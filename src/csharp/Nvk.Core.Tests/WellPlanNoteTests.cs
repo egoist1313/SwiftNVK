@@ -285,5 +285,119 @@ namespace Nvk.Core.Tests
             Assert.Equal(expect, area, 6);
             Assert.NotEqual(f.FactTop * f.FactLeft, area);
         }
+
+        [Fact]
+        public void SizeToleranceMovesThePitAndTheMeasuredSideIsTheFact()
+        {
+            var berm = Rect(-3, -2, 3, 2);
+            var floor = Rect(-1.5, -1, 1.5, 1);
+            floor[0] = new WellPt(floor[0].X, floor[0].Y, 12.5);
+            var bottom = Rect(-1.5, -1, 1.5, 1);
+            bottom[0] = new WellPt(bottom[0].X, bottom[0].Y, 12.5);
+            var before = WellPlanNote.FactsOf(berm, floor, 1, 0, 0, 1, 0.15, 5);
+            var shape = new WellPitShape
+            {
+                Berm = berm,
+                Berms = new List<List<WellPt>> { berm },
+                Outer = floor,
+                Inner = Rect(-0.5, -0.4, 0.5, 0.4),
+                Bottoms = new List<List<WellPt>> { bottom },
+                SlopeRays = new List<WellPt[]>
+                {
+                    new[] { new WellPt(-1.5, -1, 12.5), new WellPt(-3, -2, 4) }
+                },
+                Section = new List<WellPt> { new WellPt(9, 8, 7) },
+                Faces = new List<WellPt[]> { new[] { new WellPt(9, 9, 9) } },
+                AlongHalf = 1.5,
+                AcrossHalf = 1.0,
+                InnerHalf = 0.5,
+                BermAlong = 3.0,
+                BermAcross = 2.0,
+                Ax = 1,
+                Ay = 0,
+                Px = 0,
+                Py = 1
+            };
+            double fa, fc, ba, bc;
+            WellPlanNote.ApplyAsBuilt(shape, 0, 0, 0.15, 5, null, out fa, out fc, out ba, out bc);
+            Assert.Equal(before.FactTop / before.Top, ba, 9);
+            Assert.Equal(before.FactLeft / before.Left, bc, 9);
+            Assert.Equal(before.FactBottom / before.Bottom, fa, 9);
+            Assert.Equal(before.FactRight / before.Right, fc, 9);
+            var after = WellPlanNote.FactsOf(berm, floor, 1, 0, 0, 1, 0, 0);
+            Assert.Equal(before.FactTop, after.Top, 6);
+            Assert.Equal(before.FactLeft, after.Left, 6);
+            Assert.Equal(before.FactBottom, after.Bottom, 6);
+            Assert.Equal(before.FactRight, after.Right, 6);
+            Assert.Equal(3.0 * ba, berm[2].X, 6);
+            Assert.Equal(2.0 * bc, berm[2].Y, 6);
+            Assert.Equal(-1.5 * fa, floor[0].X, 6);
+            Assert.Equal(-1.0 * fc, floor[0].Y, 6);
+            Assert.Equal(12.5, floor[0].Z, 9);
+            Assert.Equal(floor[0].X, bottom[0].X, 6);
+            Assert.Equal(floor[0].Y, bottom[0].Y, 6);
+            Assert.Equal(12.5, bottom[0].Z, 9);
+            Assert.Equal(-0.5 * fa, shape.Inner[0].X, 6);
+            Assert.Equal(-0.4 * fc, shape.Inner[0].Y, 6);
+            Assert.Equal(floor[0].X, shape.SlopeRays[0][0].X, 6);
+            Assert.Equal(floor[0].Y, shape.SlopeRays[0][0].Y, 6);
+            Assert.Equal(12.5, shape.SlopeRays[0][0].Z, 9);
+            Assert.Equal(berm[0].X, shape.SlopeRays[0][1].X, 6);
+            Assert.Equal(berm[0].Y, shape.SlopeRays[0][1].Y, 6);
+            Assert.Equal(4.0, shape.SlopeRays[0][1].Z, 9);
+            Assert.Equal(9, shape.Section[0].X, 9);
+            Assert.Equal(8, shape.Section[0].Y, 9);
+            Assert.Equal(7, shape.Section[0].Z, 9);
+            Assert.Equal(9, shape.Faces[0][0].X, 9);
+            Assert.Equal(1.5 * fa, shape.AlongHalf, 9);
+            Assert.Equal(1.0 * fc, shape.AcrossHalf, 9);
+            Assert.Equal(0.5 * fa, shape.InnerHalf, 9);
+            Assert.Equal(3.0 * ba, shape.BermAlong, 9);
+            Assert.Equal(2.0 * bc, shape.BermAcross, 9);
+            double chordL, chordR;
+            Assert.True(WellPlanNote.Chord(0, 0, 0, 1, floor, out chordL, out chordR));
+            Assert.Equal(2.0 * fc, chordL + chordR, 6);
+            Assert.True(Math.Abs(chordL + chordR - 3.33) > 0.5);
+            var rolledAgain = WellPlanNote.FactsOf(berm, floor, 1, 0, 0, 1, 0.15, 5);
+            Assert.Equal(after.Top, rolledAgain.Top, 6);
+            Assert.True(Math.Abs(rolledAgain.FactTop - rolledAgain.Top) > 1e-6
+                || Math.Abs(rolledAgain.FactLeft - rolledAgain.Left) > 1e-6
+                || Math.Abs(rolledAgain.FactBottom - rolledAgain.Bottom) > 1e-6
+                || Math.Abs(rolledAgain.FactRight - rolledAgain.Right) > 1e-6);
+        }
+
+        [Fact]
+        public void ZeroSizeToleranceLeavesThePitGeometry()
+        {
+            var berm = Rect(10, 20, 16, 24);
+            berm[0] = new WellPt(10, 20, 4);
+            var floor = Rect(11, 21, 15, 23);
+            var shape = new WellPitShape
+            {
+                Berm = berm,
+                Outer = floor,
+                AlongHalf = 2,
+                AcrossHalf = 1,
+                BermAlong = 3,
+                BermAcross = 2,
+                Ax = 1,
+                Ay = 0,
+                Px = 0,
+                Py = 1
+            };
+            double fa, fc, ba, bc;
+            WellPlanNote.ApplyAsBuilt(shape, 13, 22, 0, 5, null, out fa, out fc, out ba, out bc);
+            Assert.Equal(1, fa, 9);
+            Assert.Equal(1, fc, 9);
+            Assert.Equal(1, ba, 9);
+            Assert.Equal(1, bc, 9);
+            Assert.Equal(10, berm[0].X, 9);
+            Assert.Equal(20, berm[0].Y, 9);
+            Assert.Equal(4, berm[0].Z, 9);
+            Assert.Equal(15, floor[2].X, 9);
+            Assert.Equal(23, floor[2].Y, 9);
+            Assert.Equal(2, shape.AlongHalf, 9);
+            Assert.Equal(2, shape.BermAcross, 9);
+        }
     }
 }

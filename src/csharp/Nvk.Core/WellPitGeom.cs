@@ -1894,6 +1894,13 @@ namespace Nvk.Core
             return paperMm * 0.001 * scaleN;
         }
 
+        /// <summary>Бергштрихи заново, после сдвига бровки и подошвы.</summary>
+        public static void RefreshTicks(WellPitShape s, WellPitCfg c)
+        {
+            if (s == null || c == null) return;
+            FillSlopeTicks(s, c);
+        }
+
         static void FillSlopeTicks(WellPitShape s, WellPitCfg c)
         {
             if (s == null) return;
