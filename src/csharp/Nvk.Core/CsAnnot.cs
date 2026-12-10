@@ -241,6 +241,24 @@ namespace Nvk.Core
         {
             double xL = XInnerLeft(g, kind, mLeft);
             double xR = XInnerRight(g, kind, mRight);
+            return Span(hw, xL, xR);
+        }
+
+        /// <summary>
+        /// Пролёты по подошве. Сечения колодца на песке, колодце и засыпке
+        /// пишут ширину дна, а не ширину на верхе подсыпки.
+        /// </summary>
+        public static double[] FloorGaps(SectionGeom g, double hw)
+        {
+            double xL = g == null ? 0.0 : TrenchGeom.BottomLeft(g);
+            double xR = g == null ? 0.0 : TrenchGeom.BottomRight(g);
+            return Span(hw, xL, xR);
+        }
+
+        static double[] Span(double hw, double xL, double xR)
+        {
+            if (xL < 0.0) xL = 0.0;
+            if (xR < 0.0) xR = 0.0;
             if (xL > hw) xL = hw;
             if (xR > hw) xR = hw;
             return new[] { hw - xL, xL + xR, hw - xR };

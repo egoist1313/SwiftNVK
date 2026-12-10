@@ -153,6 +153,24 @@ namespace Nvk.Core.Tests
         }
 
         [Fact]
+        public void FloorGapsStayOnTheBottomWhenTheSandTopIsWider()
+        {
+            var hit = new StationHit { Station = 10, Invert = 100, Diam = 0.3 };
+            var cfg = new SectionConfig
+            {
+                Bedding = 0.1, ThkZash = 0.3, Joint = JointType.Socket,
+                TrenchLeft = 1.025, TrenchRight = 1.025
+            };
+            var g = SectionGeom.From(hit, cfg, 102.9);
+            var floor = CsAnnot.FloorGaps(g, 3.0);
+            var sand = CsAnnot.Gaps(g, ProfileKind.Pesok, 3.0, 0.15, 0.15);
+            Assert.Equal(g.TrenchLeft + g.TrenchRight, floor[1], 6);
+            Assert.Equal(3.0 - g.TrenchLeft, floor[0], 6);
+            Assert.Equal(3.0 - g.TrenchRight, floor[2], 6);
+            Assert.True(sand[1] > floor[1] + 0.02);
+        }
+
+        [Fact]
         public void GapsAsymmetricBottom()
         {
             var hit = new StationHit { Station = 10, Invert = 100, Diam = 0.3 };

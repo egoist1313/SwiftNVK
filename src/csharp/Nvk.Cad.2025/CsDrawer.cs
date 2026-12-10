@@ -257,7 +257,7 @@ namespace Nvk.Cad
             string title = WellCutStage.Title(wellNo, cut);
             double sandH = it.SandHalf > 1e-6 ? it.SandHalf : 0.0;
             DrawLevel(btr, tr, it.Geom, kind, scale, mL, mR, stage - 1, 0, 0, hw, false,
-                title, withTable, false, sandH, false);
+                title, withTable, false, sandH, false, true);
             DrawPitFloorLine(btr, tr, it.Geom, scale, 0, 0);
             double osh = TrenchGeom.Osh(it.Geom.Elev);
             double zSeat = it.Geom.Elev.SandTop;
@@ -617,7 +617,7 @@ namespace Nvk.Cad
             DrawLevel(btr, tr, g, kind, sc, mL, mR, idx, ox, oy, hw, withDims, null, true, true);
         }
 
-        static void DrawLevel(BlockTableRecord btr, Transaction tr, SectionGeom g, ProfileKind kind, double sc, double mL, double mR, int idx, double ox, double oy, double hw, bool withDims, string title, bool withTable, bool withPipe, double sandHalf = 0.0, bool layerHatch = true)
+        static void DrawLevel(BlockTableRecord btr, Transaction tr, SectionGeom g, ProfileKind kind, double sc, double mL, double mR, int idx, double ox, double oy, double hw, bool withDims, string title, bool withTable, bool withPipe, double sandHalf = 0.0, bool layerHatch = true, bool floorSpan = false)
         {
             var e = g.Elev;
             double osh = TrenchGeom.Osh(e);
@@ -649,7 +649,7 @@ namespace Nvk.Cad
             {
                 DrawManholeShaft(btr, tr, g, sc, osh, ox, oy);
                 DrawL0L6(btr, tr, g, sc, osh, ox, oy, mL, mR, level);
-                DrawAnnot(btr, tr, g, kind, sc, mL, mR, idx, ox, oy, hw);
+                DrawAnnot(btr, tr, g, kind, sc, mL, mR, idx, ox, oy, hw, null, true, floorSpan);
                 return;
             }
 
@@ -720,7 +720,7 @@ namespace Nvk.Cad
             if (withDims)
                 DrawDims(btr, tr, g, kind, sc, mL, mR, ox, oy);
             DrawLineTags(btr, tr, g, sc, osh, ox, oy, mL, mR, level, hw);
-            DrawAnnot(btr, tr, g, kind, sc, mL, mR, idx, ox, oy, hw, title, withTable);
+            DrawAnnot(btr, tr, g, kind, sc, mL, mR, idx, ox, oy, hw, title, withTable, floorSpan);
         }
 
         static void DrawLineTags(BlockTableRecord btr, Transaction tr, SectionGeom g,
@@ -932,7 +932,7 @@ namespace Nvk.Cad
 
         static void DrawAnnot(BlockTableRecord btr, Transaction tr, SectionGeom g, ProfileKind kind,
             double sc, double mL, double mR, int idx, double ox, double oy, double hw,
-            string title, bool withTable)
+            string title, bool withTable, bool floorSpan = false)
         {
             var e = g.Elev;
             double osh = TrenchGeom.Osh(e);
@@ -947,7 +947,7 @@ namespace Nvk.Cad
             if (!g.InManhole && (lv == 3 || lv == 4))
                 DrawPipeLabel(btr, tr, g, sc, osh, ox, oy);
             if (withTable)
-                DrawTable(btr, tr, g, kind, sc, mL, mR, ox, oy, hw);
+                DrawTable(btr, tr, g, kind, sc, mL, mR, ox, oy, hw, floorSpan);
         }
 
         static void DrawManholeShaft(BlockTableRecord btr, Transaction tr, SectionGeom g,
@@ -1005,16 +1005,27 @@ namespace Nvk.Cad
         }
 
         static void DrawTable(BlockTableRecord btr, Transaction tr, SectionGeom g, ProfileKind kind,
-            double sc, double mL, double mR, double ox, double oy, double hw)
+            double sc, double mL, double mR, double ox, double oy, double hw, bool floorSpan = false)
         {
             var tbl = NvkSession.Tbl().ForCs();
             var cfg = NvkSession.Last != null ? NvkSession.Last.Cfg : null;
             var rows = CsAnnot.Rows(g, kind, hw, mL, mR, tbl, cfg);
-            var gaps = CsAnnot.Gaps(g, kind, hw, mL, mR);
-            double xInL = CsAnnot.XInnerLeft(g, kind, mL);
-            double xInR = CsAnnot.XInnerRight(g, kind, mR);
-            if (xInL > hw) xInL = hw;
-            if (xInR > hw) xInR = hw;
+            double[] gaps;
+            double xInL, xInR;
+            if (floorSpan)
+            {
+                gaps = CsAnnot.FloorGaps(g, hw);
+                xInL = hw - gaps[0];
+                xInR = hw - gaps[2];
+            }
+            else
+            {
+                gaps = CsAnnot.Gaps(g, kind, hw, mL, mR);
+                xInL = CsAnnot.XInnerLeft(g, kind, mL);
+                xInR = CsAnnot.XInnerRight(g, kind, mR);
+                if (xInL > hw) xInL = hw;
+                if (xInR > hw) xInR = hw;
+            }
             double th = tbl.TextH;
             int zPrec = kind == ProfileKind.Truba ? 3 : tbl.RoundTo;
             var zs = new List<double>();
