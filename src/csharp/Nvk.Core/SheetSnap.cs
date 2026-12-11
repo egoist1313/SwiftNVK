@@ -320,6 +320,60 @@ namespace Nvk.Core
             return true;
         }
 
+        /// <summary>
+        /// Левый низ рамки A3 по отрезкам. Горизонталь около 420 мм,
+        /// вертикаль около 297 мм, угол общий. Уже у (0,0) — тот же угол.
+        /// </summary>
+        public static bool FrameCorner(
+            IList<double> ax, IList<double> ay, IList<double> bx, IList<double> by,
+            out double ox, out double oy)
+        {
+            ox = 0.0;
+            oy = 0.0;
+            int n = ax != null ? ax.Count : 0;
+            if (n == 0 || ay == null || bx == null || by == null) return false;
+            if (ay.Count < n || bx.Count < n || by.Count < n) n = Math.Min(n, Math.Min(ay.Count, Math.Min(bx.Count, by.Count)));
+            var hor = new List<FrameSeg>();
+            var ver = new List<FrameSeg>();
+            for (int i = 0; i < n; i++)
+            {
+                double x1 = ax[i], y1 = ay[i], x2 = bx[i], y2 = by[i];
+                double dx = x2 - x1;
+                double dy = y2 - y1;
+                double len = Math.Sqrt(dx * dx + dy * dy);
+                if (Math.Abs(dy) <= 1.5 && Math.Abs(len - 420.0) <= 30.0)
+                    hor.Add(new FrameSeg { A = (y1 + y2) * 0.5, Min = Math.Min(x1, x2), Max = Math.Max(x1, x2) });
+                else if (Math.Abs(dx) <= 1.5 && Math.Abs(len - 297.0) <= 30.0)
+                    ver.Add(new FrameSeg { A = (x1 + x2) * 0.5, Min = Math.Min(y1, y2), Max = Math.Max(y1, y2) });
+            }
+            bool found = false;
+            for (int h = 0; h < hor.Count; h++)
+            {
+                for (int v = 0; v < ver.Count; v++)
+                {
+                    double cx = ver[v].A;
+                    double cy = hor[h].A;
+                    double ex = hor[h].Min - cx;
+                    double ey = ver[v].Min - cy;
+                    if (ex * ex + ey * ey > 9.0) continue;
+                    if (!found || cx < ox - 0.5 || (Math.Abs(cx - ox) <= 0.5 && cy < oy))
+                    {
+                        ox = cx;
+                        oy = cy;
+                        found = true;
+                    }
+                }
+            }
+            return found;
+        }
+
+        struct FrameSeg
+        {
+            public double A;
+            public double Min;
+            public double Max;
+        }
+
         public static void FitPage(SheetSnapPage page, double fw, double fh)
         {
             if (page == null) return;

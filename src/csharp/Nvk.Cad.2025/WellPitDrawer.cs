@@ -310,7 +310,6 @@ namespace Nvk.Cad
                         var shape = ShapeOfGroup(grp, cfg, surfId, tr);
                         DrawPit(ms, tr, grp, shape);
                         ApplyCutToSections(csItems, grp, shape);
-                        DrawPitStats(ms, tr, grp, shape);
                         for (int i = 0; i < grp.Count; i++)
                         {
                             DrawSand(ms, tr, grp[i]);
@@ -1271,71 +1270,6 @@ namespace Nvk.Cad
             AddPline3(ms, tr, ring, true, LayerZasyp, 5, null);
         }
 
-        static void DrawPitStats(BlockTableRecord ms, Transaction tr, List<WellItem> grp, WellPitShape s)
-        {
-            if (s == null) return;
-            Func<double, double, double> tin = null;
-            if (grp != null)
-            {
-                for (int i = 0; i < grp.Count; i++)
-                {
-                    if (grp[i] != null && grp[i].Tin != null)
-                    {
-                        tin = grp[i].Tin;
-                        break;
-                    }
-                }
-            }
-            string text = WellPitGeom.PitStatsLabel(s, tin) ?? "";
-            Func<double, double, double> fill = null;
-            if (grp != null)
-            {
-                for (int i = 0; i < grp.Count; i++)
-                {
-                    if (grp[i] != null && grp[i].FillTin != null)
-                    {
-                        fill = grp[i].FillTin;
-                        break;
-                    }
-                }
-            }
-            if (fill != null)
-            {
-                var holes = new List<WellBackfillHole>();
-                for (int i = 0; i < grp.Count; i++)
-                {
-                    var w = grp[i] != null ? grp[i].W : null;
-                    if (w == null) continue;
-                    holes.Add(new WellBackfillHole
-                    {
-                        X = w.X,
-                        Y = w.Y,
-                        R = WellPitGeom.Radius(w),
-                        ZSeat = w.Sump,
-                        Sand = SandOf(grp[i])
-                    });
-                }
-                string lab = WellPitGeom.BackfillVolumeLabel(
-                    WellPitGeom.BackfillVolume(s, tin, fill, holes, 0.25));
-                if (!string.IsNullOrEmpty(lab))
-                {
-                    if (text.Length > 0) text += "\n";
-                    text += lab;
-                }
-            }
-            if (string.IsNullOrEmpty(text)) return;
-            double x, y;
-            if (!WellPitGeom.PitCentroid(s, out x, out y))
-            {
-                if (grp == null || grp.Count == 0 || grp[0] == null || grp[0].W == null)
-                    return;
-                x = grp[0].W.X;
-                y = grp[0].W.Y;
-            }
-            NvkText.Make(ms, tr, LayerTxt, x, y, text.Replace("\n", "\\P"), 0.30,
-                AttachmentPoint.MiddleCenter, 0.0, 10.0, true);
-        }
-
         static void DrawSand(BlockTableRecord ms, Transaction tr, WellItem it)
         {
             var w = it != null ? it.W : null;
@@ -1921,7 +1855,6 @@ namespace Nvk.Cad
         static void DrawAlbumMarks(BlockTableRecord ms, Transaction tr, WellItem it)
         {
             if (it == null || it.W == null || it.S == null) return;
-            var ru = CultureInfo.GetCultureInfo("ru-RU");
             double sandDesign;
             var m = Measured(it, out sandDesign);
             double reach = 2.0;
@@ -1942,9 +1875,6 @@ namespace Nvk.Cad
                 PlainLeader(NvkLeader.Make(ms, tr, LayerLeadSand, sx, sy, sx - px * 3.5, sy - py * 2.2,
                     WellAlbum.LeaderSand(m.SCapGross, sandFloor, m.HSand), rot));
             }
-            NvkText.Make(ms, tr, LayerAlbumZ, it.W.X, it.W.Y + 0.45,
-                it.W.Sump.ToString("0.000", ru), 0.25,
-                AttachmentPoint.BottomCenter, 0.0, 8.0, true);
         }
 
         static void DrawAlbumHatches(BlockTableRecord ms, Transaction tr,

@@ -518,7 +518,6 @@ namespace Nvk.Core
                     return Eq(layer, "NVK-MH-PIT") || Eq(layer, "NVK-MH-TXT")
                         || Eq(layer, "NVK-MH-BERM") || Eq(layer, "NVK-MH-SLOPE")
                         || Eq(layer, "NVK-MH-HATCH-WELL") || Eq(layer, "NVK-MH-PIPE-C")
-                        || Eq(layer, "NVK-MH-КОЛ-Z")
                         || Eq(layer, LayerDim) || Eq(layer, LayerSec);
                 default:
                     return Eq(layer, LayerBermBlue) || Eq(layer, "NVK-MH-PIT")

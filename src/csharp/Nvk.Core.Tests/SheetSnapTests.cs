@@ -535,6 +535,34 @@ namespace Nvk.Core.Tests
         }
 
         [Fact]
+        public void FrameCornerOfShiftedA3()
+        {
+            double ox, oy;
+            Assert.True(SheetSnap.FrameCorner(
+                new[] { 510.07, 930.07, 930.07, 510.07, 0.0 },
+                new[] { -20.4, -20.4, 276.6, 276.6, 0.0 },
+                new[] { 930.07, 930.07, 510.07, 510.07, 50.0 },
+                new[] { -20.4, 276.6, 276.6, -20.4, 0.0 },
+                out ox, out oy));
+            Assert.Equal(510.07, ox, 2);
+            Assert.Equal(-20.4, oy, 2);
+        }
+
+        [Fact]
+        public void FrameCornerAtOriginStays()
+        {
+            double ox, oy;
+            Assert.True(SheetSnap.FrameCorner(
+                new[] { 0.0, 420.0, 420.0, 0.0 },
+                new[] { 0.0, 0.0, 297.0, 297.0 },
+                new[] { 420.0, 420.0, 0.0, 0.0 },
+                new[] { 0.0, 297.0, 297.0, 0.0 },
+                out ox, out oy));
+            Assert.Equal(0.0, ox, 2);
+            Assert.Equal(0.0, oy, 2);
+        }
+
+        [Fact]
         public void FitPageLandscapeA3Layout()
         {
             var page = new SheetSnapPage { Device = "DWG To PDF.pc3", PlotType = "Window" };

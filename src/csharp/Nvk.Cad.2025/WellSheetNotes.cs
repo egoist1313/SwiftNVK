@@ -708,21 +708,57 @@ namespace Nvk.Cad
         static int CopyFurniture(Database db, Transaction tr, BlockTableRecord ps, ObjectIdCollection ids)
         {
             if (db == null || tr == null || ps == null || ids == null || ids.Count == 0) return 0;
+            double ox, oy;
+            bool shift = TryFrameShift(tr, ids, out ox, out oy);
             try
             {
                 var map = new IdMapping();
                 db.DeepCloneObjects(ids, ps.ObjectId, map, false);
                 int n = 0;
+                var placed = new ObjectIdCollection();
+                var front = new ObjectIdCollection();
                 foreach (IdPair pair in map)
                 {
                     if (!pair.IsCloned) continue;
                     var ent = tr.GetObject(pair.Value, OpenMode.ForRead) as Entity;
                     if (ent == null || ent.IsErased) continue;
-                    if (ent.OwnerId == ps.ObjectId) n++;
+                    if (ent.OwnerId != ps.ObjectId) continue;
+                    n++;
+                    placed.Add(ent.ObjectId);
+                    if (!(ent is Hatch) && !(ent is Solid) && !(ent is Wipeout))
+                        front.Add(ent.ObjectId);
                     try
                     {
                         if (!ent.IsWriteEnabled) ent.UpgradeOpen();
                         ent.Layer = WellSheetBlock.Layer;
+                        if (ent.Annotative == AnnotativeStates.True)
+                            ent.Annotative = AnnotativeStates.False;
+                    }
+                    catch (Exc) { }
+                }
+                if (shift && n > 0)
+                {
+                    var move = Matrix3d.Displacement(new Vector3d(-ox, -oy, 0.0));
+                    for (int i = 0; i < placed.Count; i++)
+                    {
+                        var ent = tr.GetObject(placed[i], OpenMode.ForRead) as Entity;
+                        if (ent == null || ent.IsErased) continue;
+                        try
+                        {
+                            if (!ent.IsWriteEnabled) ent.UpgradeOpen();
+                            ent.TransformBy(move);
+                        }
+                        catch (Exc) { }
+                    }
+                    NvkLog.Write("[НВК] блок листа на бумагу "
+                        + (-ox).ToString("0.0") + "," + (-oy).ToString("0.0"));
+                }
+                if (front.Count > 0)
+                {
+                    try
+                    {
+                        var order = (DrawOrderTable)tr.GetObject(ps.DrawOrderTableId, OpenMode.ForWrite);
+                        order.MoveToTop(front);
                     }
                     catch (Exc) { }
                 }
@@ -732,6 +768,51 @@ namespace Nvk.Cad
             {
                 NvkLog.Write("[НВК] блок листа копия: " + ex.Message);
                 return 0;
+            }
+        }
+
+        /// <summary>Рамка блока далеко от (0,0) — сдвинуть её в угол листа.</summary>
+        static bool TryFrameShift(Transaction tr, ObjectIdCollection ids, out double ox, out double oy)
+        {
+            ox = 0.0;
+            oy = 0.0;
+            if (tr == null || ids == null) return false;
+            var ax = new List<double>();
+            var ay = new List<double>();
+            var bx = new List<double>();
+            var by = new List<double>();
+            for (int i = 0; i < ids.Count; i++)
+                AddFrameSegs(tr, ids[i], ax, ay, bx, by);
+            if (!SheetSnap.FrameCorner(ax, ay, bx, by, out ox, out oy)) return false;
+            return Math.Abs(ox) > 40.0 || Math.Abs(oy) > 40.0;
+        }
+
+        static void AddFrameSegs(Transaction tr, ObjectId id,
+            List<double> ax, List<double> ay, List<double> bx, List<double> by)
+        {
+            var ent = tr.GetObject(id, OpenMode.ForRead) as Entity;
+            if (ent == null || ent.IsErased) return;
+            var ln = ent as Line;
+            if (ln != null)
+            {
+                ax.Add(ln.StartPoint.X);
+                ay.Add(ln.StartPoint.Y);
+                bx.Add(ln.EndPoint.X);
+                by.Add(ln.EndPoint.Y);
+                return;
+            }
+            var pl = ent as Polyline;
+            if (pl == null || pl.NumberOfVertices < 2) return;
+            int n = pl.NumberOfVertices;
+            int last = pl.Closed ? n : n - 1;
+            for (int i = 0; i < last; i++)
+            {
+                var a = pl.GetPoint2dAt(i);
+                var b = pl.GetPoint2dAt((i + 1) % n);
+                ax.Add(a.X);
+                ay.Add(a.Y);
+                bx.Add(b.X);
+                by.Add(b.Y);
             }
         }
     }

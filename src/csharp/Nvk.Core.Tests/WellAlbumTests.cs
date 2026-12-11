@@ -132,6 +132,7 @@ namespace Nvk.Core.Tests
             Assert.False(WellAlbum.PlanLayerOn(3, "NVK-MH-КОЛ-ЗАС"));
             Assert.False(WellAlbum.PlanLayerOn(0, "NVK-MH-ЗАСЫПКА"));
             Assert.False(WellAlbum.PlanLayerOn(2, "NVK-MH-КОЛ-ЗАС"));
+            Assert.False(WellAlbum.PlanLayerOn(2, "NVK-MH-КОЛ-Z"));
             Assert.True(WellAlbum.PlanLayerOn(0, "NVK-MH-SLOPE"));
             Assert.True(WellAlbum.PlanLayerOn(1, "NVK-MH-SLOPE"));
             Assert.True(WellAlbum.PlanLayerOn(2, "NVK-MH-SLOPE"));
