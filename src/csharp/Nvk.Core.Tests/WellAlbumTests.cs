@@ -117,6 +117,11 @@ namespace Nvk.Core.Tests
             Assert.Contains("котлована", stamp);
             Assert.Contains("К1", stamp);
             Assert.Contains("3, 6", stamp);
+            string marks = "сети %%СЕТЬ%%. Монтаж %%ОКОНЧ%% %%КОЛОДЦЫ%%.";
+            Assert.Equal("сети К1. Монтаж колодца 5.", WellAlbum.ApplyWellMarks(marks, "К1", "5", 1));
+            Assert.Equal("сети К1. Монтаж колодцев 3, 6.", WellAlbum.ApplyWellMarks(marks, "К1", "3, 6", 2));
+            Assert.Equal("как было", WellAlbum.ApplyWellMarks("как было", "К1", "5", 1));
+            Assert.Equal("сеть %%СЕТЬ%%", WellAlbum.ApplyWellMarks("сеть %%СЕТЬ%%", "", "5", 1));
             Assert.DoesNotContain("транш", stamp);
             Assert.DoesNotContain("%%", stamp);
             Assert.Contains("51872", WellAlbum.Boiler());

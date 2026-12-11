@@ -80,6 +80,42 @@ namespace Nvk.Core
             return sb.ToString();
         }
 
+        /// <summary>Один колодец — «колодца», несколько — «колодцев».</summary>
+        public static string WellWord(int count)
+        {
+            return count == 1 ? "колодца" : "колодцев";
+        }
+
+        public static bool HasWellMark(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return false;
+            if (text.IndexOf("%%СЕТЬ%%", StringComparison.Ordinal) >= 0) return true;
+            if (text.IndexOf("%%NET%%", StringComparison.Ordinal) >= 0) return true;
+            if (text.IndexOf("%%КОЛОДЦЫ%%", StringComparison.Ordinal) >= 0) return true;
+            if (text.IndexOf("%%ОКОНЧ%%", StringComparison.Ordinal) >= 0) return true;
+            return false;
+        }
+
+        /// <summary>
+        /// Метки в тексте блока: %%СЕТЬ%%, %%КОЛОДЦЫ%%, %%ОКОНЧ%%.
+        /// Пустое значение метку не трогает.
+        /// </summary>
+        public static string ApplyWellMarks(string text, string net, string wells, int count)
+        {
+            if (string.IsNullOrEmpty(text)) return text ?? "";
+            string t = text;
+            if (!string.IsNullOrEmpty(net))
+            {
+                t = t.Replace("%%СЕТЬ%%", net);
+                t = t.Replace("%%NET%%", net);
+            }
+            if (!string.IsNullOrEmpty(wells))
+                t = t.Replace("%%КОЛОДЦЫ%%", wells);
+            if (count > 0)
+                t = t.Replace("%%ОКОНЧ%%", WellWord(count));
+            return t;
+        }
+
         /// <summary>
         /// Площадь подушки после Д по ширине. Квадрат масштабируется
         /// квадратом отношения ширин, чтобы S на листе совпала со схемой.

@@ -214,7 +214,10 @@ namespace Nvk.Cad
                 var layout = (Layout)tr.GetObject(layoutId, OpenMode.ForRead);
                 var ps = (BlockTableRecord)tr.GetObject(layout.BlockTableRecordId, OpenMode.ForWrite);
                 EraseAlbum(tr, ps);
-                ErasePaperFrame(tr, ps);
+                // Полный блок сам заменит оформление. Стирать лист заранее
+                // нельзя: на нём ещё лежит целая копия, а в слое блока — обрывок.
+                if (!WellSheetNotes.BlockCoversSheet(db, tr, sheet))
+                    ErasePaperFrame(tr, ps);
                 var have = VpKeys(tr, ps);
                 var want = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
                 if (plan.Valid) want["WELL:PLAN"] = true;
@@ -910,6 +913,17 @@ namespace Nvk.Cad
             return WellAlbum.JoinNames(names);
         }
 
+        static int WellCount()
+        {
+            int n = 0;
+            var rows = WellAlbumSession.Rows;
+            for (int i = 0; i < rows.Count; i++)
+            {
+                if (rows[i] != null && !string.IsNullOrWhiteSpace(rows[i].Name)) n++;
+            }
+            return n;
+        }
+
         static void FixPlanScale(Transaction tr, BlockTableRecord ps, int nPlan,
             double titleY, double titleH)
         {
@@ -1032,6 +1046,8 @@ namespace Nvk.Cad
             string line = WellAlbum.StampLine(sheet, WellNames(), WellAlbumSession.Net);
             string net = WellAlbumSession.Net ?? "";
             string type = SheetCodes.TypeName(net);
+            string wells = WellNames();
+            int wellCount = WellCount();
             foreach (ObjectId id in ps)
             {
                 var ent = tr.GetObject(id, OpenMode.ForRead) as Entity;
@@ -1052,8 +1068,15 @@ namespace Nvk.Cad
                     || body.IndexOf("%%NET%%", StringComparison.Ordinal) >= 0
                     || probe.IndexOf("Наружные сети", StringComparison.OrdinalIgnoreCase) >= 0
                     || body.IndexOf("Наружные сети", StringComparison.OrdinalIgnoreCase) >= 0;
+                string markSrc = null;
+                if (WellAlbum.HasWellMark(tpl)) markSrc = tpl;
+                else if (WellAlbum.HasWellMark(body)) markSrc = body;
                 string neu = null;
-                if (title)
+                if (markSrc != null)
+                    neu = WellAlbum.ApplyWellMarks(markSrc, net, wells, wellCount);
+                else if (onBlock)
+                    neu = null;
+                else if (title)
                 {
                     bool known = !string.IsNullOrWhiteSpace(net)
                         || SheetCodes.HasCode(probe) || SheetCodes.HasCode(body);
@@ -1079,13 +1102,21 @@ namespace Nvk.Cad
                     neu = Gost(WellAlbum.SignLegend(sheet));
                     legSet = true;
                 }
-                if (neu == null || string.Equals(neu, body, StringComparison.Ordinal)) continue;
+                if (neu == null || string.Equals(neu, body, StringComparison.Ordinal))
+                {
+                    if (markSrc != null && tpl.Length == 0)
+                    {
+                        try { NvkTag.Put1000(tr, ent, NvkTag.TplKey, markSrc); }
+                        catch (Exc) { }
+                    }
+                    continue;
+                }
                 try
                 {
                     if (!ent.IsWriteEnabled) ent.UpgradeOpen();
                     if (mt != null) mt.Contents = neu;
                     else tx.TextString = neu;
-                    NvkTag.Put1000(tr, ent, NvkTag.TplKey, neu);
+                    NvkTag.Put1000(tr, ent, NvkTag.TplKey, markSrc != null ? markSrc : neu);
                 }
                 catch (Exc) { }
             }

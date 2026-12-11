@@ -32,12 +32,16 @@ namespace Nvk.Cad
             Ensure(db, tr);
             if (SheetGeometry(db, tr, sheet, NvkUiState.WellBlockVer))
             {
-                if (!HasSheetPieces(tr, ps))
+                var old = LooseIds(tr, ps);
+                int n = ExplodeOnto(db, tr, ps, sheet, NvkUiState.WellBlockVer);
+                if (n > 0)
                 {
-                    EraseLoose(tr, ps);
-                    ExplodeOnto(db, tr, ps, sheet, NvkUiState.WellBlockVer);
-                    NvkLog.Write("[НВК] лист " + WellSheetBlock.StandardName(sheet) + " оформление из блока");
+                    EraseSaved(tr, old);
+                    NvkLog.Write("[НВК] лист " + WellSheetBlock.StandardName(sheet)
+                        + " оформление из блока " + n.ToString());
                 }
+                else
+                    NvkLog.Write("[НВК] лист " + WellSheetBlock.StandardName(sheet) + " блок не скопирован");
                 return;
             }
             if (HasPieces(tr, ps)) return;
@@ -558,24 +562,66 @@ namespace Nvk.Cad
             }
         }
 
-        static void ExplodeOnto(Database db, Transaction tr, BlockTableRecord ps, int sheet, string suffix)
+        static List<ObjectId> LooseIds(Transaction tr, BlockTableRecord ps)
+        {
+            var ids = new List<ObjectId>();
+            if (tr == null || ps == null) return ids;
+            foreach (ObjectId id in ps)
+            {
+                var ent = tr.GetObject(id, OpenMode.ForRead) as Entity;
+                if (ent == null || ent.IsErased) continue;
+                if (SkipFurniture(ent)) continue;
+                ids.Add(id);
+            }
+            return ids;
+        }
+
+        static void EraseSaved(Transaction tr, List<ObjectId> kill)
+        {
+            if (kill == null) return;
+            var relock = new List<LayerTableRecord>();
+            for (int i = 0; i < kill.Count; i++)
+            {
+                var ent = tr.GetObject(kill[i], OpenMode.ForRead) as Entity;
+                if (ent == null || ent.IsErased) continue;
+                Unlock(tr, ent, relock);
+                try
+                {
+                    if (!ent.IsWriteEnabled) ent.UpgradeOpen();
+                    ent.Erase();
+                }
+                catch (Exc) { }
+            }
+            for (int i = 0; i < relock.Count; i++)
+            {
+                try { relock[i].IsLocked = true; }
+                catch (Exc) { }
+            }
+        }
+
+        static int ExplodeOnto(Database db, Transaction tr, BlockTableRecord ps, int sheet, string suffix)
         {
             var bt = (BlockTable)tr.GetObject(db.BlockTableId, OpenMode.ForRead);
             string name = WellSheetBlock.VersionName(sheet, suffix);
             if (!bt.Has(name)) name = WellSheetBlock.StandardName(sheet);
-            if (!bt.Has(name)) return;
+            if (!bt.Has(name)) return 0;
             double x, y, w, h;
             WellSheetLayout.NoteOnSheet(out x, out y, out w, out h);
             var src = (BlockTableRecord)tr.GetObject(bt[name], OpenMode.ForRead);
             int curves = 0;
+            var ids = new ObjectIdCollection();
             foreach (ObjectId id in src)
             {
                 var ent = tr.GetObject(id, OpenMode.ForRead) as Entity;
                 if (ent == null || ent.IsErased) continue;
+                ids.Add(id);
                 if (IsCurve(ent)) curves++;
             }
             bool full = curves >= FurnitureCurves;
-            var at = full ? Point3d.Origin : new Point3d(x, y, 0.0);
+            if (full)
+                return CopyFurniture(db, tr, ps, ids);
+            if (ids.Count == 0) return 0;
+            var at = new Point3d(x, y, 0.0);
             var br = new BlockReference(at, bt[name]);
             br.SetDatabaseDefaults();
             br.Layer = WellSheetBlock.Layer;
@@ -587,9 +633,10 @@ namespace Nvk.Cad
             {
                 NvkLog.Write("[НВК] блок листа не разобран: " + ex.Message);
                 try { br.Erase(); } catch (Exc) { }
-                return;
+                return 0;
             }
             try { br.Erase(); } catch (Exc) { }
+            int n = 0;
             foreach (DBObject obj in parts)
             {
                 var ent = obj as Entity;
@@ -601,6 +648,38 @@ namespace Nvk.Cad
                 ent.Layer = WellSheetBlock.Layer;
                 ps.AppendEntity(ent);
                 tr.AddNewlyCreatedDBObject(ent, true);
+                n++;
+            }
+            return n;
+        }
+
+        static int CopyFurniture(Database db, Transaction tr, BlockTableRecord ps, ObjectIdCollection ids)
+        {
+            if (db == null || tr == null || ps == null || ids == null || ids.Count == 0) return 0;
+            try
+            {
+                var map = new IdMapping();
+                db.DeepCloneObjects(ids, ps.ObjectId, map, false);
+                int n = 0;
+                foreach (IdPair pair in map)
+                {
+                    if (!pair.IsCloned) continue;
+                    var ent = tr.GetObject(pair.Value, OpenMode.ForRead) as Entity;
+                    if (ent == null || ent.IsErased) continue;
+                    if (ent.OwnerId == ps.ObjectId) n++;
+                    try
+                    {
+                        if (!ent.IsWriteEnabled) ent.UpgradeOpen();
+                        ent.Layer = WellSheetBlock.Layer;
+                    }
+                    catch (Exc) { }
+                }
+                return n;
+            }
+            catch (Exc ex)
+            {
+                NvkLog.Write("[НВК] блок листа копия: " + ex.Message);
+                return 0;
             }
         }
     }
