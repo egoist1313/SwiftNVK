@@ -1000,10 +1000,9 @@ namespace Nvk.Cad
                     if (!onBlock || known)
                         neu = SheetCodes.PutNet(src, net, type);
                 }
-                else if (!onBlock && mt != null && (probe.IndexOf("Допустимые отклонения", StringComparison.OrdinalIgnoreCase) >= 0
-                    || body.IndexOf("Допустимые отклонения", StringComparison.OrdinalIgnoreCase) >= 0))
+                else if (probe.IndexOf("Допустимые отклонения", StringComparison.OrdinalIgnoreCase) >= 0
+                    || body.IndexOf("Допустимые отклонения", StringComparison.OrdinalIgnoreCase) >= 0)
                 {
-                    neu = Gost(WellAlbum.Tolerance(sheet));
                     tolSet = true;
                 }
                 else if (!onBlock && mt != null && (probe.IndexOf("Условные обозначения", StringComparison.OrdinalIgnoreCase) >= 0

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Reflection;
 using Autodesk.AutoCAD.ApplicationServices;
 using Autodesk.AutoCAD.DatabaseServices;
 using Autodesk.AutoCAD.Geometry;
@@ -53,11 +54,40 @@ namespace Nvk.Cad
 
         public static string BlockToEdit()
         {
-            int sheet = PendingSheet;
+            int sheet = SheetFromAnyAssembly();
             if (sheet < 0 || sheet > 3) sheet = 0;
             EnsureDefs();
             string name = WellSheetBlock.VersionName(sheet, NvkUiState.WellBlockVer ?? "");
             return HasBlock(name) ? name : "";
+        }
+
+        /// <summary>
+        /// Старая панель живёт в предыдущей сборке и пишет номер листа туда.
+        /// Команда новой сборки читает и тот номер, иначе всегда открывается песок.
+        /// </summary>
+        static int SheetFromAnyAssembly()
+        {
+            int sheet = PendingSheet;
+            try
+            {
+                var asms = AppDomain.CurrentDomain.GetAssemblies();
+                for (int i = 0; i < asms.Length; i++)
+                {
+                    Type t = null;
+                    try { t = asms[i].GetType("Nvk.Cad.WellSheetNotes", false); }
+                    catch (Exc) { continue; }
+                    if (t == null || t == typeof(WellSheetNotes)) continue;
+                    var field = t.GetField("PendingSheet", BindingFlags.Public | BindingFlags.Static);
+                    if (field == null) continue;
+                    object raw = null;
+                    try { raw = field.GetValue(null); }
+                    catch (Exc) { continue; }
+                    if (!(raw is int v) || v < 0 || v > 3 || v == 0) continue;
+                    sheet = v;
+                }
+            }
+            catch (Exc) { }
+            return sheet;
         }
 
         public static void EnsureDefs()
@@ -98,8 +128,8 @@ namespace Nvk.Cad
                 var dict = (DBDictionary)tr.GetObject(doc.Database.LayoutDictionaryId, OpenMode.ForRead);
                 for (int i = 0; i < WellAlbum.LayoutNames.Length; i++)
                 {
-                    string lay = WellAlbum.LayoutNames[i];
-                    if (!dict.Contains(lay)) continue;
+                    string lay = LayoutName(dict, i);
+                    if (string.IsNullOrEmpty(lay) || !dict.Contains(lay)) continue;
                     var layout = (Layout)tr.GetObject(dict.GetAt(lay), OpenMode.ForRead);
                     var ps = (BlockTableRecord)tr.GetObject(layout.BlockTableRecordId, OpenMode.ForWrite);
                     bool sheet = SheetGeometry(doc.Database, tr, i, NvkUiState.WellBlockVer);
@@ -387,12 +417,34 @@ namespace Nvk.Cad
             tr.AddNewlyCreatedDBObject(mt, true);
         }
 
+        static string LayoutName(DBDictionary dict, int sheet)
+        {
+            if (dict == null || sheet < 0 || sheet >= WellAlbum.LayoutNames.Length) return null;
+            string lay = WellAlbum.LayoutNames[sheet];
+            if (dict.Contains(lay)) return lay;
+            string needle;
+            switch (sheet)
+            {
+                case 0: needle = "песок"; break;
+                case 1: needle = "разработ"; break;
+                case 2: needle = "колод"; break;
+                default: needle = "засып"; break;
+            }
+            foreach (DBDictionaryEntry ent in dict)
+            {
+                string key = ent.Key ?? "";
+                if (key.IndexOf(needle, StringComparison.OrdinalIgnoreCase) >= 0)
+                    return key;
+            }
+            return null;
+        }
+
         static BlockTableRecord PaperOf(Database db, Transaction tr, int sheet)
         {
             if (sheet < 0 || sheet >= WellAlbum.LayoutNames.Length) return null;
             var dict = (DBDictionary)tr.GetObject(db.LayoutDictionaryId, OpenMode.ForRead);
-            string lay = WellAlbum.LayoutNames[sheet];
-            if (!dict.Contains(lay)) return null;
+            string lay = LayoutName(dict, sheet);
+            if (string.IsNullOrEmpty(lay) || !dict.Contains(lay)) return null;
             var layout = (Layout)tr.GetObject(dict.GetAt(lay), OpenMode.ForRead);
             return tr.GetObject(layout.BlockTableRecordId, OpenMode.ForRead) as BlockTableRecord;
         }

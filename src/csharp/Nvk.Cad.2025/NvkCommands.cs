@@ -177,16 +177,8 @@ namespace Nvk.Cad
                 return;
             }
             doc.Editor.WriteMessage("\n[НВК] редактор " + name);
-            try
-            {
-                // BEDIT без дефиса открывает окно выбора. -BEDIT входит в редактор.
-                doc.Editor.Command("_.-BEDIT", name);
-            }
-            catch (System.Exception ex)
-            {
-                doc.Editor.WriteMessage("\n[НВК] " + ex.Message);
-                doc.SendStringToExecute("_.-BEDIT\n" + name + "\n", true, false, false);
-            }
+            string token = name.IndexOf(' ') >= 0 ? "\"" + name + "\"" : name;
+            doc.SendStringToExecute("_.-BEDIT\n" + token + "\n", true, false, false);
         }
 
         [CommandMethod("NVKSHEETEDIT")]

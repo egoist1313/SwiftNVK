@@ -1129,8 +1129,24 @@ namespace Nvk.Cad
                     return;
                 }
                 WellSheetNotes.PendingSheet = sheet;
+                var doc = AcadApp.DocumentManager.MdiActiveDocument;
+                if (doc == null) return;
+                short bed = 0;
+                try
+                {
+                    object raw = AcadApp.GetSystemVariable("BLOCKEDITOR");
+                    if (raw is short sh) bed = sh;
+                    else if (raw is int iv) bed = (short)iv;
+                }
+                catch (System.Exception) { }
+                if (bed != 0)
+                {
+                    ShowStatus("Закрой редактор блока и открой лист снова");
+                    return;
+                }
                 ShowStatus("Редактор " + name);
-                Send("НВК-ЛИСТ-ПРАВИТЬ");
+                string token = name.IndexOf(' ') >= 0 ? "\"" + name + "\"" : name;
+                doc.SendStringToExecute("_.-BEDIT\n" + token + "\n", true, false, false);
             }
             catch (System.Exception ex)
             {
