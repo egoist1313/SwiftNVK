@@ -12,17 +12,34 @@ namespace Nvk.Cad
     /// <summary>
     /// Заготовка листа — блок: рамка, штамп, условные и прочее оформление.
     /// Видовые экраны, заголовок листа и объём остаются на листе.
-    /// На лист кладётся копия и сразу разбирается. Уже разобранное «Обновить» не трогает.
+    /// На лист кладётся копия и сразу разбирается. Чужое оформление с листа снимается.
+    /// Уже разобранное «Обновить» не собирает заново. Имя сети в штампе пишется заново.
     /// </summary>
     static class WellSheetNotes
     {
         const int FurnitureCurves = 8;
         const string AlbumLayer = "NVK-ALBUM";
         const string TitleLayer = "NVK-SHEET";
+        public static bool BlockCoversSheet(Database db, Transaction tr, int sheet)
+        {
+            if (db == null || tr == null) return false;
+            return SheetGeometry(db, tr, sheet, NvkUiState.WellBlockVer);
+        }
+
         public static void PlaceMissing(Database db, Transaction tr, BlockTableRecord ps, int sheet)
         {
             if (db == null || tr == null || ps == null) return;
             Ensure(db, tr);
+            if (SheetGeometry(db, tr, sheet, NvkUiState.WellBlockVer))
+            {
+                if (!HasSheetPieces(tr, ps))
+                {
+                    EraseLoose(tr, ps);
+                    ExplodeOnto(db, tr, ps, sheet, NvkUiState.WellBlockVer);
+                    NvkLog.Write("[НВК] лист " + WellSheetBlock.StandardName(sheet) + " оформление из блока");
+                }
+                return;
+            }
             if (HasPieces(tr, ps)) return;
             ExplodeOnto(db, tr, ps, sheet, NvkUiState.WellBlockVer);
             NvkLog.Write("[НВК] лист " + WellSheetBlock.StandardName(sheet) + " разложен");
@@ -85,6 +102,7 @@ namespace Nvk.Cad
                     ErasePieces(tr, ps);
                     if (sheet) EraseLoose(tr, ps);
                     ExplodeOnto(doc.Database, tr, ps, i, NvkUiState.WellBlockVer);
+                    WellAlbumSheets.TouchStamp(tr, ps, i);
                     n++;
                 }
                 tr.Commit();
@@ -469,14 +487,43 @@ namespace Nvk.Cad
                 if (SkipFurniture(ent)) continue;
                 kill.Add(id);
             }
+            var relock = new List<LayerTableRecord>();
             for (int i = 0; i < kill.Count; i++)
             {
-                var ent = tr.GetObject(kill[i], OpenMode.ForWrite) as Entity;
-                if (ent != null && !ent.IsErased)
+                var ent = tr.GetObject(kill[i], OpenMode.ForRead) as Entity;
+                if (ent == null || ent.IsErased) continue;
+                Unlock(tr, ent, relock);
+                try
                 {
-                    try { ent.Erase(); } catch (Exc) { }
+                    if (!ent.IsWriteEnabled) ent.UpgradeOpen();
+                    ent.Erase();
                 }
+                catch (Exc) { }
             }
+            for (int i = 0; i < relock.Count; i++)
+            {
+                try { relock[i].IsLocked = true; }
+                catch (Exc) { }
+            }
+        }
+
+        static void Unlock(Transaction tr, Entity ent, List<LayerTableRecord> relock)
+        {
+            if (ent == null || tr == null) return;
+            try
+            {
+                var db = ent.Database;
+                if (db == null) return;
+                var lt = (LayerTable)tr.GetObject(db.LayerTableId, OpenMode.ForRead);
+                string name = ent.Layer ?? "";
+                if (!lt.Has(name)) return;
+                var lr = (LayerTableRecord)tr.GetObject(lt[name], OpenMode.ForRead);
+                if (!lr.IsLocked) return;
+                if (!lr.IsWriteEnabled) lr.UpgradeOpen();
+                lr.IsLocked = false;
+                if (relock != null) relock.Add(lr);
+            }
+            catch (Exc) { }
         }
 
         static bool HasPieces(Transaction tr, BlockTableRecord ps)

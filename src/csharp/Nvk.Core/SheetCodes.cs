@@ -48,6 +48,28 @@ namespace Nvk.Core
             return t;
         }
 
+        /// <summary>
+        /// Имя сети в подписи штампа. Код %%NET%% и уже подставленное «(Сеть К2)».
+        /// </summary>
+        public static string PutNet(string text, string net, string type)
+        {
+            if (string.IsNullOrEmpty(text)) return text ?? "";
+            string t = Subst(text, net ?? "", "", "", type ?? "");
+            const string mark = "(Сеть ";
+            int i = 0;
+            while (i < t.Length)
+            {
+                int at = t.IndexOf(mark, i, StringComparison.OrdinalIgnoreCase);
+                if (at < 0) break;
+                int close = t.IndexOf(')', at + mark.Length);
+                if (close < 0) break;
+                string neu = "(Сеть " + (net ?? "") + ")";
+                t = t.Substring(0, at) + neu + t.Substring(close + 1);
+                i = at + neu.Length;
+            }
+            return t;
+        }
+
         public static bool HasCode(string text)
         {
             if (string.IsNullOrEmpty(text)) return false;

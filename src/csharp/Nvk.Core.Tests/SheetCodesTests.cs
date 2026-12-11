@@ -16,6 +16,16 @@ namespace Nvk.Core.Tests
         }
 
         [Fact]
+        public void PutNetReplacesCodeAndAlreadyWrittenName()
+        {
+            string code = "Наружные сети (Сеть %%NET%%)";
+            Assert.Equal("Наружные сети (Сеть К1)", SheetCodes.PutNet(code, "К1", "канализации"));
+            string baked = "\\pxsm1;{\\C256;Наружные сети (Сеть К2)}";
+            Assert.Equal("\\pxsm1;{\\C256;Наружные сети (Сеть К1)}", SheetCodes.PutNet(baked, "К1", ""));
+            Assert.Equal("без сети", SheetCodes.PutNet("без сети", "К1", ""));
+        }
+
+        [Fact]
         public void WaterNetGivesSupplyAndPressureTol()
         {
             Assert.Equal("водоснабжения", SheetCodes.TypeName("В1-город"));

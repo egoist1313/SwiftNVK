@@ -234,9 +234,9 @@ namespace Nvk.Cad
                 if (sampWin != null && sampWin.Valid)
                     PutVp(tr, ps, have, "WELL:SAMP", sampBox.Cx, sampBox.Cy, sampBox.W, sampBox.H);
                 PlaceCutVps(tr, ps, have, csWins, band);
-                // Оформление уже разобрано из блока листа. Повторный снимок
-                // положил бы вторую рамку поверх правки.
-                if (!WellSheetNotes.HasSheetPieces(tr, ps))
+                // Блок уже держит рамку. Снимок поверх неё даёт второе оформление.
+                if (!WellSheetNotes.BlockCoversSheet(db, tr, sheet)
+                    && !WellSheetNotes.HasSheetPieces(tr, ps))
                     SheetSnapStore.Spawn(db, tr, ps, kind);
                 DropTemplateNote(tr, ps);
                 double titleY, titleH;
@@ -739,13 +739,48 @@ namespace Nvk.Cad
         static void EraseIds(Transaction tr, List<ObjectId> kill)
         {
             if (kill == null) return;
+            var relock = new List<LayerTableRecord>();
             for (int i = 0; i < kill.Count; i++)
             {
-                var ent = tr.GetObject(kill[i], OpenMode.ForWrite) as Entity;
-                if (ent != null && !ent.IsErased)
+                var ent = tr.GetObject(kill[i], OpenMode.ForRead) as Entity;
+                if (ent == null || ent.IsErased) continue;
+                Unlock(tr, ent, relock);
+                try
                 {
-                    try { ent.Erase(); } catch (Exc) { }
+                    if (!ent.IsWriteEnabled) ent.UpgradeOpen();
+                    ent.Erase();
                 }
+                catch (Exc) { }
+            }
+            Relock(relock);
+        }
+
+        static void Unlock(Transaction tr, Entity ent, List<LayerTableRecord> relock)
+        {
+            if (ent == null || tr == null) return;
+            try
+            {
+                var db = ent.Database;
+                if (db == null) return;
+                var lt = (LayerTable)tr.GetObject(db.LayerTableId, OpenMode.ForRead);
+                string name = ent.Layer ?? "";
+                if (!lt.Has(name)) return;
+                var lr = (LayerTableRecord)tr.GetObject(lt[name], OpenMode.ForRead);
+                if (!lr.IsLocked) return;
+                if (!lr.IsWriteEnabled) lr.UpgradeOpen();
+                lr.IsLocked = false;
+                if (relock != null) relock.Add(lr);
+            }
+            catch (Exc) { }
+        }
+
+        static void Relock(List<LayerTableRecord> relock)
+        {
+            if (relock == null) return;
+            for (int i = 0; i < relock.Count; i++)
+            {
+                try { relock[i].IsLocked = true; }
+                catch (Exc) { }
             }
         }
 
@@ -983,6 +1018,12 @@ namespace Nvk.Cad
             return found;
         }
 
+        public static void TouchStamp(Transaction tr, BlockTableRecord ps, int sheet)
+        {
+            bool tol, leg;
+            FillStamp(tr, ps, sheet, out tol, out leg);
+        }
+
         static void FillStamp(Transaction tr, BlockTableRecord ps, int sheet,
             out bool tolSet, out bool legSet)
         {
@@ -993,33 +1034,47 @@ namespace Nvk.Cad
             string type = SheetCodes.TypeName(net);
             foreach (ObjectId id in ps)
             {
-                var mt = tr.GetObject(id, OpenMode.ForRead) as MText;
-                if (mt == null || mt.IsErased) continue;
-                if (string.Equals(mt.Layer, AlbumLayer, StringComparison.OrdinalIgnoreCase)) continue;
-                if (string.Equals(mt.Layer, TitleLayer, StringComparison.OrdinalIgnoreCase)) continue;
-                if (string.Equals(mt.Layer, WellSheetBlock.Layer, StringComparison.OrdinalIgnoreCase)) continue;
-                string body = mt.Contents ?? "";
+                var ent = tr.GetObject(id, OpenMode.ForRead) as Entity;
+                if (ent == null || ent.IsErased) continue;
+                var mt = ent as MText;
+                var tx = ent as DBText;
+                if (mt == null && tx == null) continue;
+                if (string.Equals(ent.Layer, AlbumLayer, StringComparison.OrdinalIgnoreCase)) continue;
+                if (string.Equals(ent.Layer, TitleLayer, StringComparison.OrdinalIgnoreCase)) continue;
+                bool onBlock = string.Equals(ent.Layer, WellSheetBlock.Layer, StringComparison.OrdinalIgnoreCase);
+                string body = mt != null ? (mt.Contents ?? "") : (tx.TextString ?? "");
                 string tpl = "";
-                try { tpl = NvkTag.Get1000(mt, NvkTag.TplKey) ?? ""; }
+                try { tpl = NvkTag.Get1000(ent, NvkTag.TplKey) ?? ""; }
                 catch (Exc) { }
                 string probe = tpl.Length > 0 ? tpl : body;
+                bool title = IsStampTitle(probe) || IsStampTitle(body);
+                bool netLine = probe.IndexOf("%%NET%%", StringComparison.Ordinal) >= 0
+                    || body.IndexOf("%%NET%%", StringComparison.Ordinal) >= 0
+                    || probe.IndexOf("Наружные сети", StringComparison.OrdinalIgnoreCase) >= 0
+                    || body.IndexOf("Наружные сети", StringComparison.OrdinalIgnoreCase) >= 0;
                 string neu = null;
-                if (IsStampTitle(probe) || IsStampTitle(body))
-                    neu = Gost(line);
-                else if (probe.IndexOf("%%NET%%", StringComparison.Ordinal) >= 0
-                    || probe.IndexOf("Наружные сети", StringComparison.OrdinalIgnoreCase) >= 0)
+                if (title)
+                {
+                    bool known = !string.IsNullOrWhiteSpace(net)
+                        || SheetCodes.HasCode(probe) || SheetCodes.HasCode(body);
+                    if (!onBlock || known)
+                        neu = mt != null ? Gost(line) : line;
+                }
+                else if (netLine)
                 {
                     string src = tpl.Length > 0 ? tpl : body;
-                    neu = SheetCodes.Subst(src, net, "", "", type);
+                    bool known = !string.IsNullOrWhiteSpace(net) || SheetCodes.HasCode(src);
+                    if (!onBlock || known)
+                        neu = SheetCodes.PutNet(src, net, type);
                 }
-                else if (probe.IndexOf("Допустимые отклонения", StringComparison.OrdinalIgnoreCase) >= 0
-                    || body.IndexOf("Допустимые отклонения", StringComparison.OrdinalIgnoreCase) >= 0)
+                else if (!onBlock && mt != null && (probe.IndexOf("Допустимые отклонения", StringComparison.OrdinalIgnoreCase) >= 0
+                    || body.IndexOf("Допустимые отклонения", StringComparison.OrdinalIgnoreCase) >= 0))
                 {
                     neu = Gost(WellAlbum.Tolerance(sheet));
                     tolSet = true;
                 }
-                else if (probe.IndexOf("Условные обозначения", StringComparison.OrdinalIgnoreCase) >= 0
-                    || body.IndexOf("Условные обозначения", StringComparison.OrdinalIgnoreCase) >= 0)
+                else if (!onBlock && mt != null && (probe.IndexOf("Условные обозначения", StringComparison.OrdinalIgnoreCase) >= 0
+                    || body.IndexOf("Условные обозначения", StringComparison.OrdinalIgnoreCase) >= 0))
                 {
                     neu = Gost(WellAlbum.SignLegend(sheet));
                     legSet = true;
@@ -1027,9 +1082,10 @@ namespace Nvk.Cad
                 if (neu == null || string.Equals(neu, body, StringComparison.Ordinal)) continue;
                 try
                 {
-                    if (!mt.IsWriteEnabled) mt.UpgradeOpen();
-                    mt.Contents = neu;
-                    NvkTag.Put1000(tr, mt, NvkTag.TplKey, neu);
+                    if (!ent.IsWriteEnabled) ent.UpgradeOpen();
+                    if (mt != null) mt.Contents = neu;
+                    else tx.TextString = neu;
+                    NvkTag.Put1000(tr, ent, NvkTag.TplKey, neu);
                 }
                 catch (Exc) { }
             }
