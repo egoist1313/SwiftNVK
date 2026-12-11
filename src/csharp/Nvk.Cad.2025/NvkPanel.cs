@@ -330,104 +330,111 @@ namespace Nvk.Cad
             pL5.Controls.Add(Head("Строки таблицы"));
             MakeRowConfigBtn(pL5, ProfileKind.Zasypka, () => _defsL5, v => _defsL5 = v);
 
-            pMh.Controls.Add(Head("Колодцы"));
-            pMh.Controls.Add(new Label
+            var mhAct = WellCard(pMh, "Сделать");
+            var mhBtns = new FlowLayoutPanel
             {
-                AutoSize = true,
-                MaximumSize = new Size(240, 0),
-                ForeColor = C_DIM,
+                Width = 240,
+                Height = 72,
+                WrapContents = true,
                 BackColor = Color.Transparent,
-                Text = "Котлован, траншея, листы и TIN — вкладка «Кол. настройки»."
-            });
-            pMh.Controls.Add(Head("Наполнение колодца"));
-            pMhSet.Controls.Add(Head("Котлован колодца"));
-            _mhInfo = new Label
-            {
-                AutoSize = true,
-                MaximumSize = new Size(240, 0),
-                ForeColor = C_DIM,
-                BackColor = Color.Transparent,
-                Text = "Дно — квадрат: радиус + отступ, отстойник − подсыпка. Песок на плане — прямоугольник сторона = диаметр + 2×выступ. Откос — бергштрихи ГОСТ от бровки к подошве, шаг 3 мм на бумаге в выбранном масштабе. Угол 90° — стенки траншей продолжаются до пересечения."
+                Margin = new Padding(0)
             };
-            pMhSet.Controls.Add(_mhInfo);
-            _mhGap   = Num(pMhSet, "Отступ от колодца, м", "0.50");
-            _mhSand  = Num(pMhSet, "Песок, выступ за колодец, м", "0.20");
-            _mhBed   = Num(pMhSet, "Подсыпка, м", "0.10");
-            _mhSlope = Num(pMhSet, "Откос m (0=вертикаль)", "0.20");
-            _mhCorners = Combo(pMhSet, "Углы бровки", new[] { "Веером", "Прямоугольные" });
-            _mhScale = Combo(pMhSet, "Масштаб откосов", new[] { "1:100", "1:200", "1:500", "1:1000", "1:2000" });
-            _mhJoin = Chk(pMhSet, "Соединять дно при наложении бровок", false);
-            pMhSet.Controls.Add(Head("Траншея колодца"));
-            _mhTrL = Num(pMhSet, "Ширина дна лево, м (0=каталог)", "0");
-            _mhTrR = Num(pMhSet, "Ширина дна право, м (0=каталог)", "0");
-            _mhJoint = Combo(pMhSet, "Стык", new[] { "SOCKET", "WELD", "COUPLING" });
-            _mhFenceLbl = new Label
-            {
-                AutoSize = true,
-                MaximumSize = new Size(240, 0),
-                ForeColor = C_DIM,
-                BackColor = Color.Transparent,
-                Text = "Ограничение: нет"
-            };
-            pMhSet.Controls.Add(_mhFenceLbl);
-            pMhSet.Controls.Add(Btn("Полилиния ограничения…", PickMhFence, 240));
-            pMhSet.Controls.Add(Btn("Сбросить ограничение", ClearMhFence, 240));
-            pMhSet.Controls.Add(Head("Разрез / сечение"));
-            _mhCsMode = Combo(pMhSet, "Вывод", new[] { "Сечения", "Разрезы" });
-            _mhBody = Combo(pMh, "Тип колодца", new[] { "Бетонный", "Пластиковый" });
+            mhBtns.Controls.Add(Btn("Построить", BuildWells, 114, true));
+            mhBtns.Controls.Add(Btn("Обновить", UpdateWells, 114));
+            mhBtns.Controls.Add(Btn("Очистить", () => { SaveToState(); Send("НВК-КОЛОДЦЫ-ОЧИСТИТЬ "); }, 114));
+            mhAct.Controls.Add(mhBtns);
+            mhAct.Controls.Add(Hint("Котлован, лист и отметки — вкладка «Кол. настройки»."));
+
+            var mhFill = WellCard(pMh, "Наполнение");
+            _mhBody = Combo(mhFill, "Тип колодца", new[] { "Бетонный", "Пластиковый" });
             _mhBody.SelectedIndexChanged += (s, e) => UpdateMhFillUi();
-            _mhCover = Chk(pMh, "Плита перекрытия", true);
-            _mhHatch = Chk(pMh, "Люк", true);
+            _mhCover = Chk(mhFill, "Плита перекрытия", true);
+            _mhHatch = Chk(mhFill, "Люк", true);
             _mhConc = MhSub();
             _mhAuto = Chk(_mhConc, "Авто по высоте колодца", true);
             _mhSeries = Combo(_mhConc, "Серия ГОСТ (шаблон)", WellCatalog.ConcreteSeriesUi);
             _mhParts = MakeMhPartsGrid(_mhConc);
             _mhConc.Controls.Add(Btn("Подобрать КС / ПН / ПП", AutoMhParts, 240));
-            pMh.Controls.Add(_mhConc);
+            mhFill.Controls.Add(_mhConc);
             _mhPlas = MhSub();
             _mhShaft = Combo(_mhPlas, "Типоразмер", WellCatalog.PlasticSeriesUi);
             _mhBase = Combo(_mhPlas, "База", WellCatalog.PlasticBaseUi);
             _mhNeck = Combo(_mhPlas, "Конус", WellCatalog.PlasticConeUi);
             _mhNeckSide = Combo(_mhPlas, "Смещение горловины", new[] { "По центру", "Влево", "Вправо" });
             _mhAutoPlas = Chk(_mhPlas, "Авто по высоте колодца", true);
-            _mhPlas.Controls.Add(new Label
-            {
-                AutoSize = true,
-                MaximumSize = new Size(240, 0),
-                ForeColor = C_DIM,
-                BackColor = Color.Transparent,
-                Text = "Шахты 1,00 / 0,50 / 0,25 м. Авто — по высоте каждого колодца. Числа ниже — шаблон, если авто снято."
-            });
+            _mhPlas.Controls.Add(Hint("Шахты 1,00 / 0,50 / 0,25 м. Авто — по высоте каждого колодца. Числа ниже — шаблон, если авто снято."));
             _mhPlasParts = MakePlasShaftGrid(_mhPlas);
             _mhPlas.Controls.Add(Btn("Подобрать шахты (H=3 м)", AutoPlasParts, 240));
-            pMh.Controls.Add(_mhPlas);
+            mhFill.Controls.Add(_mhPlas);
             _mhAuto.CheckedChanged += (s, e) => SyncMhAuto(_mhAuto, _mhAutoPlas);
             _mhAutoPlas.CheckedChanged += (s, e) => SyncMhAuto(_mhAutoPlas, _mhAuto);
-            pMh.Controls.Add(Btn("Наборы по колодцам…", OpenWellSets, 240));
-            pMh.Controls.Add(Btn("Набор выбранным…", OpenWellSetsPicked, 240));
-            pMhSet.Controls.Add(Head("Листы"));
-            _mhSheets = Chk(pMhSet, "Листы + видовые экраны", true);
-            _mhVpPlan = Num(pMhSet, "Лист план 1:", "200");
+
+            var mhSets = WellCard(pMh, "Свой состав");
+            mhSets.Controls.Add(Hint("Если колодец отличается от шаблона выше."));
+            mhSets.Controls.Add(Btn("Наборы по колодцам…", OpenWellSets, 240));
+            mhSets.Controls.Add(Btn("Набор выбранным…", OpenWellSetsPicked, 240));
+
+            var mhPit = WellCard(pMhSet, "Котлован");
+            _mhInfo = Hint("Дно — квадрат от колодца. Песок выступает за стенки. Откос идёт к подошве.");
+            mhPit.Controls.Add(_mhInfo);
+            _mhGap   = Num(mhPit, "Отступ от колодца, м", "0.50");
+            _mhSand  = Num(mhPit, "Песок, выступ за колодец, м", "0.20");
+            _mhBed   = Num(mhPit, "Подсыпка, м", "0.10");
+            _mhSlope = Num(mhPit, "Откос m (0=вертикаль)", "0.20");
+            _mhCorners = Combo(mhPit, "Углы бровки", new[] { "Веером", "Прямоугольные" });
+            _mhScale = Combo(mhPit, "Масштаб откосов", new[] { "1:100", "1:200", "1:500", "1:1000", "1:2000" });
+            _mhJoin = Chk(mhPit, "Соединять дно при наложении бровок", false);
+            _mhFenceLbl = new Label
+            {
+                AutoSize = true,
+                MaximumSize = new Size(236, 0),
+                ForeColor = C_TEXT,
+                BackColor = Color.Transparent,
+                Margin = new Padding(0, 6, 0, 2),
+                Text = "Ограничение: нет"
+            };
+            mhPit.Controls.Add(_mhFenceLbl);
+            mhPit.Controls.Add(Btn("Полилиния ограничения…", PickMhFence, 240));
+            mhPit.Controls.Add(Btn("Сбросить ограничение", ClearMhFence, 240));
+
+            var mhFact = WellCard(pMhSet, "Исполнительная");
+            mhFact.Controls.Add(Hint("Отклонения размеров и отметок. Новый набор берёт следующее «Обновить»."));
+            _mhDSize = Num(mhFact, "Д размеры, ± м", "0.15");
+            _mhDZ = Num(mhFact, "Д отметки, ± м", "0.05");
+            mhFact.Controls.Add(Btn("Пересчитать рандом", FreshWells, 240));
+
+            var mhSheet = WellCard(pMhSet, "Лист");
+            _mhSheets = Chk(mhSheet, "Листы + видовые экраны", true);
+            _mhVpPlan = Num(mhSheet, "План 1:", "200");
             _mhPlanRotLbl = new Label
             {
                 AutoSize = true,
-                MaximumSize = new Size(240, 0),
+                MaximumSize = new Size(236, 0),
                 ForeColor = C_TEXT,
                 BackColor = Color.Transparent,
-                Margin = new Padding(0, 6, 0, 4),
+                Margin = new Padding(0, 6, 0, 2),
                 Text = "Поворот плана: по колодцам"
             };
-            pMhSet.Controls.Add(_mhPlanRotLbl);
-            pMhSet.Controls.Add(Btn("Задать поворот точками…", PickWellPlanRot, 240));
-            pMhSet.Controls.Add(Btn("По котловану", ClearWellPlanRot, 240));
-            _mhVpCs = Num(pMhSet, "Лист сечения 1:", "200");
-            _mhSitW = Num(pMhSet, "Ситуация ширина, мм", "108");
-            _mhSitH = Num(pMhSet, "Ситуация высота, мм", "104");
-            pMhSet.Controls.Add(Btn("Рамка ситуации…", PickSitFrame, 240));
-            _mhDSize = Num(pMhSet, "Д размеры, ± м", "0.15");
-            _mhDZ = Num(pMhSet, "Д отметки, ± м", "0.05");
-            pMhSet.Controls.Add(Btn("Пересчитать рандом", FreshWells, 240));
-            pMhSet.Controls.Add(Head("Примечание"));
+            mhSheet.Controls.Add(_mhPlanRotLbl);
+            mhSheet.Controls.Add(Btn("Задать поворот точками…", PickWellPlanRot, 240));
+            mhSheet.Controls.Add(Btn("Сбросить поворот", ClearWellPlanRot, 240));
+            _mhVpCs = Num(mhSheet, "Сечение 1:", "200");
+            _mhSitW = Num(mhSheet, "Ситуация ширина, мм", "108");
+            _mhSitH = Num(mhSheet, "Ситуация высота, мм", "104");
+            mhSheet.Controls.Add(Btn("Рамка ситуации…", PickSitFrame, 240));
+
+            var mhWords = WellCard(pMhSet, "Текст на листе");
+            _mhCsMode = Combo(mhWords, "Заголовок разреза", new[] { "Сечения", "Разрезы" });
+            mhWords.Controls.Add(Hint("Меняется слово в заголовке. Таблица отметок остаётся."));
+            mhWords.Controls.Add(new Label
+            {
+                Text = "Примечание",
+                AutoSize = true,
+                Margin = new Padding(0, 6, 0, 1),
+                ForeColor = C_DIM,
+                BackColor = Color.Transparent,
+                Font = new Font("Segoe UI", 8f)
+            });
             _mhNote = new ComboBox
             {
                 DropDownStyle = ComboBoxStyle.DropDownList,
@@ -441,19 +448,20 @@ namespace Nvk.Cad
             };
             _mhNote.DrawItem += DrawComboItem;
             _mhNote.SelectedIndexChanged += NotePicked;
-            pMhSet.Controls.Add(_mhNote);
-            pMhSet.Controls.Add(Btn("Править примечание", EditNote, 240));
-            pMhSet.Controls.Add(Btn("Новый вариант", AddNote, 240));
-            pMhSet.Controls.Add(Head("Поверхности"));
-            _mhSurf = SurfCombo(pMhSet, "TIN бровки и откосов (пусто = L0)");
-            _mhBf = SurfCombo(pMhSet, "TIN засыпки (песок и объём)");
-            pMhSet.Controls.Add(Btn("Обновить список TIN", RefreshSurfaces, 240));
-            pMh.Controls.Add(Head("Действия"));
-            var mhBtns = new FlowLayoutPanel { Width = 244, Height = 76, WrapContents = true, BackColor = Color.Transparent };
-            mhBtns.Controls.Add(Btn("Построить", BuildWells, 118, true));
-            mhBtns.Controls.Add(Btn("Обновить", UpdateWells, 118));
-            mhBtns.Controls.Add(Btn("Очистить", () => { SaveToState(); Send("НВК-КОЛОДЦЫ-ОЧИСТИТЬ "); }, 118));
-            pMh.Controls.Add(mhBtns);
+            mhWords.Controls.Add(_mhNote);
+            mhWords.Controls.Add(Btn("Править примечание", EditNote, 240));
+            mhWords.Controls.Add(Btn("Новый вариант", AddNote, 240));
+
+            var mhTin = WellCard(pMhSet, "Поверхности");
+            _mhSurf = SurfCombo(mhTin, "TIN бровки и откосов (пусто = L0)");
+            _mhBf = SurfCombo(mhTin, "TIN засыпки (песок и объём)");
+            mhTin.Controls.Add(Btn("Обновить список TIN", RefreshSurfaces, 240));
+
+            var mhTr = WellCard(pMhSet, "Траншея у колодца");
+            mhTr.Controls.Add(Hint("0 — ширина дна из каталога труб."));
+            _mhTrL = Num(mhTr, "Ширина дна лево, м", "0");
+            _mhTrR = Num(mhTr, "Ширина дна право, м", "0");
+            _mhJoint = Combo(mhTr, "Стык", new[] { "SOCKET", "WELD", "COUPLING" });
 
             LoadFromState();
             FillNotes();
@@ -1212,6 +1220,60 @@ namespace Nvk.Cad
             cb.SelectedIndex = idx;
         }
 
+        static FlowLayoutPanel WellCard(Control page, string title)
+        {
+            var card = new FlowLayoutPanel
+            {
+                Width = 252,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                FlowDirection = FlowDirection.TopDown,
+                WrapContents = false,
+                BackColor = Color.FromArgb(16, 18, 32),
+                Padding = new Padding(4, 6, 4, 8),
+                Margin = new Padding(0, 0, 0, 8)
+            };
+            var bar = new Panel
+            {
+                Width = 236,
+                Height = 18,
+                BackColor = Color.Transparent,
+                Margin = new Padding(0, 0, 0, 2)
+            };
+            bar.Controls.Add(new Panel
+            {
+                Bounds = new Rectangle(0, 2, 3, 14),
+                BackColor = C_ACCENT
+            });
+            bar.Controls.Add(new Label
+            {
+                Text = title,
+                Font = new Font("Segoe UI", 8.5f, FontStyle.Bold),
+                ForeColor = C_TEXT,
+                BackColor = Color.Transparent,
+                AutoSize = false,
+                Bounds = new Rectangle(10, 0, 224, 18),
+                TextAlign = ContentAlignment.MiddleLeft
+            });
+            card.Controls.Add(bar);
+            page.Controls.Add(card);
+            return card;
+        }
+
+        static Label Hint(string text)
+        {
+            return new Label
+            {
+                AutoSize = true,
+                MaximumSize = new Size(236, 0),
+                ForeColor = C_DIM,
+                BackColor = Color.Transparent,
+                Font = new Font("Segoe UI", 8f),
+                Margin = new Padding(0, 0, 0, 4),
+                Text = text
+            };
+        }
+
         static FlowLayoutPanel MhSub()
         {
             return new FlowLayoutPanel
@@ -1357,7 +1419,7 @@ namespace Nvk.Cad
             SaveToState();
             NvkPalette.SetWellPlanRot(NvkUiState.WellPlanRotDeg, false);
             try { NvkPipeline.SaveNod(); } catch (Exception) { }
-            _status.Text = "План колодцев снова по котловану.";
+            _status.Text = "Поворот плана снова по колодцам.";
         }
 
         void SetMhFenceLbl()
@@ -1601,6 +1663,8 @@ namespace Nvk.Cad
                 else if (txt.StartsWith("L3")) bar = Color.FromArgb( 50, 160, 200);
                 else if (txt.StartsWith("L4")) bar = Color.FromArgb( 60, 180,  90);
                 else if (txt.StartsWith("L5")) bar = Color.FromArgb(200, 120,  50);
+                else if (txt.StartsWith("Колод") || txt.StartsWith("Кол."))
+                    bar = Color.FromArgb(120, 170, 230);
                 using (var br = new SolidBrush(bar))
                     e.Graphics.FillRectangle(br, e.Bounds.X, e.Bounds.Y, 3, e.Bounds.Height);
             }
