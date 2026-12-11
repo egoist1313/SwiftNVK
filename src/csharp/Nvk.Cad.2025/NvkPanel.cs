@@ -1305,7 +1305,7 @@ namespace Nvk.Cad
 
         static FlowLayoutPanel WellCard(Control page, string title)
         {
-            var card = new FlowLayoutPanel
+            var card = new VStack
             {
                 Width = 252,
                 AutoSize = true,
@@ -1362,7 +1362,7 @@ namespace Nvk.Cad
 
         static FlowLayoutPanel MhSub()
         {
-            return new FlowLayoutPanel
+            return new VStack
             {
                 Width = 244,
                 AutoSize = false,
@@ -1471,49 +1471,58 @@ namespace Nvk.Cad
             return Math.Max(4, sh);
         }
 
-        static void Pin(FlowLayoutPanel panel)
+        sealed class VStack : FlowLayoutPanel
         {
-            if (panel == null || Equals(panel.Tag, "pin") || Equals(panel.Tag, "busy")) return;
-            panel.Tag = "pin";
-            panel.Layout += (s, e) => ApplyStack((FlowLayoutPanel)s);
-        }
+            bool _inLayout;
 
-        static void ApplyStack(FlowLayoutPanel panel)
-        {
-            if (panel == null || Equals(panel.Tag, "busy")) return;
-            if (panel.WrapContents && panel.FlowDirection != FlowDirection.TopDown) return;
-            panel.Tag = "busy";
-            try
+            protected override void OnLayout(LayoutEventArgs levent)
             {
-                int maxW = panel.ClientSize.Width - panel.Padding.Horizontal;
-                if (maxW < 80) maxW = 240;
-                int y = panel.Padding.Top;
-                foreach (Control c in panel.Controls)
+                if (WrapContents && FlowDirection != FlowDirection.TopDown)
                 {
-                    if (c.Parent != null && c.Parent.Visible && !c.Visible) continue;
-                    int w = c.Width;
-                    if (w < 40 || w > maxW) w = maxW;
-                    int h = Math.Max(c.Height, c.MinimumSize.Height);
-                    if (c is Button) h = Math.Max(h, 30);
-                    if (c is ComboBox) h = Math.Max(h, 30);
-                    if (c is CheckBox) h = Math.Max(h, 26);
-                    if (c is Label) h = Math.Max(h, TextHeight(c.Text, c.Font, w));
-                    if (h < 1) h = 16;
-                    int left = panel.Padding.Left + c.Margin.Left;
-                    int top = y + c.Margin.Top;
-                    c.SetBounds(left, top, w, h);
-                    y = c.Bottom + c.Margin.Bottom;
+                    base.OnLayout(levent);
+                    return;
                 }
-                int need = y + panel.Padding.Bottom + 6;
-                if (need > panel.Height)
+                if (_inLayout) return;
+                _inLayout = true;
+                try
                 {
-                    panel.MinimumSize = new Size(panel.MinimumSize.Width, need);
-                    panel.Height = need;
+                    int maxW = ClientSize.Width - Padding.Horizontal;
+                    if (maxW < 80) maxW = 240;
+                    int y = Padding.Top;
+                    int placed = 0;
+                    foreach (Control c in Controls)
+                    {
+                        if (!c.Visible) continue;
+                        placed++;
+                        int w = c.Width;
+                        if (w < 40 || w > maxW) w = maxW;
+                        int h = Math.Max(c.Height, c.MinimumSize.Height);
+                        if (c is Button) h = Math.Max(h, 30);
+                        if (c is ComboBox) h = Math.Max(h, 32);
+                        if (c is CheckBox) h = Math.Max(h, 26);
+                        if (c is Label)
+                        {
+                            c.AutoSize = false;
+                            h = Math.Max(h, TextHeight(c.Text, c.Font, w));
+                        }
+                        if (h < 1) h = 16;
+                        int left = Padding.Left + c.Margin.Left;
+                        int top = y + c.Margin.Top;
+                        c.SetBounds(left, top, w, h);
+                        y = c.Bottom + c.Margin.Bottom;
+                    }
+                    if (placed == 0) return;
+                    int need = y + Padding.Bottom + 6;
+                    if (Height != need)
+                    {
+                        MinimumSize = new Size(MinimumSize.Width, need);
+                        Height = need;
+                    }
                 }
-            }
-            finally
-            {
-                panel.Tag = "pin";
+                finally
+                {
+                    _inLayout = false;
+                }
             }
         }
 
@@ -1522,12 +1531,10 @@ namespace Nvk.Cad
             if (card == null) return;
             int inner = card.Width - card.Padding.Horizontal;
             if (inner < 80) inner = 240;
-            Pin(card);
             foreach (Control c in card.Controls)
             {
                 var sub = c as FlowLayoutPanel;
                 if (sub == null || !Counts(sub)) continue;
-                Pin(sub);
                 int sh = StackH(sub, inner);
                 sub.AutoSize = false;
                 sub.MinimumSize = new Size(sub.MinimumSize.Width, sh);
