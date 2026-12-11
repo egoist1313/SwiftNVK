@@ -354,7 +354,7 @@ namespace Nvk.Cad
             _mhAuto = Chk(_mhConc, "Авто по высоте колодца", true);
             _mhSeries = Combo(_mhConc, "Серия ГОСТ (шаблон)", WellCatalog.ConcreteSeriesUi);
             _mhParts = MakeMhPartsGrid(_mhConc);
-            _mhConc.Controls.Add(Btn("Подобрать КС / ПН / ПП", AutoMhParts, 240));
+            _mhConc.Controls.Add(FitBtn(Btn("Подобрать КС / ПН / ПП", AutoMhParts, 240)));
             mhFill.Controls.Add(_mhConc);
             _mhPlas = MhSub();
             _mhShaft = Combo(_mhPlas, "Типоразмер", WellCatalog.PlasticSeriesUi);
@@ -364,7 +364,7 @@ namespace Nvk.Cad
             _mhAutoPlas = Chk(_mhPlas, "Авто по высоте колодца", true);
             _mhPlas.Controls.Add(Hint("Шахты 1,00 / 0,50 / 0,25 м. Авто — по высоте каждого колодца. Числа ниже — шаблон, если авто снято."));
             _mhPlasParts = MakePlasShaftGrid(_mhPlas);
-            _mhPlas.Controls.Add(Btn("Подобрать шахты (H=3 м)", AutoPlasParts, 240));
+            _mhPlas.Controls.Add(FitBtn(Btn("Подобрать шахты (H=3 м)", AutoPlasParts, 240)));
             mhFill.Controls.Add(_mhPlas);
             _mhAuto.CheckedChanged += (s, e) => SyncMhAuto(_mhAuto, _mhAutoPlas);
             _mhAutoPlas.CheckedChanged += (s, e) => SyncMhAuto(_mhAutoPlas, _mhAuto);
@@ -467,6 +467,15 @@ namespace Nvk.Cad
 
             LoadFromState();
             FillNotes();
+            ReflowCard(mhAct);
+            ReflowCard(mhFill);
+            ReflowCard(mhSets);
+            ReflowCard(mhPit);
+            ReflowCard(mhFact);
+            ReflowCard(mhSheet);
+            ReflowCard(mhWords);
+            ReflowCard(mhTin);
+            ReflowCard(mhTr);
         }
 
         public void LoadFromState()
@@ -1308,13 +1317,57 @@ namespace Nvk.Cad
             return new FlowLayoutPanel
             {
                 Width = 244,
-                AutoSize = true,
-                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                AutoSize = false,
+                Height = 8,
                 FlowDirection = FlowDirection.TopDown,
                 WrapContents = false,
                 BackColor = Color.Transparent,
-                Margin = new Padding(0)
+                Margin = new Padding(0, 0, 0, 2)
             };
+        }
+
+        static Button FitBtn(Button b)
+        {
+            b.Width = 240;
+            b.Margin = new Padding(0, 4, 0, 2);
+            return b;
+        }
+
+        static int RowH(Control c, int width)
+        {
+            if (c == null || !c.Visible) return 0;
+            int h = c.Height;
+            if (c.AutoSize)
+            {
+                int w = Math.Max(40, width - c.Margin.Horizontal);
+                var sz = c.GetPreferredSize(new Size(w, 0));
+                if (sz.Height > h) h = sz.Height;
+            }
+            return h + c.Margin.Vertical;
+        }
+
+        static void ReflowCard(FlowLayoutPanel card)
+        {
+            if (card == null) return;
+            int inner = card.Width - card.Padding.Horizontal;
+            if (inner < 80) inner = 240;
+            foreach (Control c in card.Controls)
+            {
+                var sub = c as FlowLayoutPanel;
+                if (sub == null) continue;
+                int sh = sub.Padding.Vertical;
+                int sw = sub.Width - sub.Padding.Horizontal;
+                if (sw < 80) sw = inner;
+                foreach (Control ch in sub.Controls)
+                    sh += RowH(ch, sw);
+                sub.AutoSize = false;
+                sub.Height = Math.Max(4, sh);
+            }
+            int h = card.Padding.Vertical;
+            foreach (Control c in card.Controls)
+                h += RowH(c, inner);
+            card.AutoSize = false;
+            card.Height = h + 4;
         }
 
         void UpdateMhFillUi()
@@ -1322,6 +1375,8 @@ namespace Nvk.Cad
             bool plas = _mhBody != null && _mhBody.SelectedIndex == 1;
             if (_mhConc != null) _mhConc.Visible = !plas;
             if (_mhPlas != null) _mhPlas.Visible = plas;
+            var card = _mhConc != null ? _mhConc.Parent as FlowLayoutPanel : null;
+            ReflowCard(card);
         }
 
         static void PickItem(ComboBox cb, string v, int fallback)
@@ -1345,8 +1400,9 @@ namespace Nvk.Cad
         {
             var g = new DataGridView
             {
-                Width = 244,
+                Width = 240,
                 Height = 148,
+                Margin = new Padding(0, 2, 0, 4),
                 AllowUserToAddRows = true,
                 AllowUserToDeleteRows = true,
                 RowHeadersVisible = false,
@@ -1504,8 +1560,9 @@ namespace Nvk.Cad
         {
             var g = new DataGridView
             {
-                Width = 244,
+                Width = 240,
                 Height = 110,
+                Margin = new Padding(0, 2, 0, 4),
                 AllowUserToAddRows = false,
                 AllowUserToDeleteRows = false,
                 RowHeadersVisible = false,
