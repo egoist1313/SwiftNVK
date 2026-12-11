@@ -140,6 +140,18 @@ namespace Nvk.Cad
         [CommandMethod("NVKSHEETBLOCK")]
         public void SheetBlocksEn() { SheetBlocks(); }
 
+        [CommandMethod("НВК-ЛИСТ-НАБРАТЬ")]
+        public void SheetSeed()
+        {
+            var doc = AcadApp.DocumentManager.MdiActiveDocument;
+            if (doc == null) return;
+            WellSheetNotes.EnsureDefs();
+            doc.Editor.WriteMessage("\n[НВК] " + WellSheetNotes.SeedReport());
+        }
+
+        [CommandMethod("NVKWELLSEED")]
+        public void SheetSeedEn() { SheetSeed(); }
+
         [CommandMethod("НВК-ЛИСТ-ПРАВИТЬ")]
         public void SheetEdit()
         {
