@@ -4,9 +4,8 @@ using System.Collections.Generic;
 namespace Nvk.Core
 {
     /// <summary>
-    /// Ось колодца на плане. У каждого колодца своя линия: через его центр
-    /// и середину его подошвы, на метр за общую бровку. Два колодца
-    /// крест-накрест дают две пересекающиеся оси, а не одну общую.
+    /// Оси колодца на плане. У каждого колодца две линии: вдоль подошвы
+    /// и перпендикуляр к ней через центр колодца. Обе на метр за общую бровку.
     /// </summary>
     public static class WellPlanAxis
     {
@@ -18,7 +17,7 @@ namespace Nvk.Core
 
         public const double PastBerm = 1.0;
 
-        /// <summary>По одной оси на колодец. Направление — ось этого колодца.</summary>
+        /// <summary>Две оси на колодец: вдоль подошвы и перпендикуляр через центр.</summary>
         public static List<Seg> Each(
             IList<WellPt> wells,
             IList<WellPt> footings,
@@ -44,8 +43,52 @@ namespace Nvk.Core
                 WellPt a, b;
                 if (!Ends(one, foot, berms, ux, uy, out a, out b)) continue;
                 list.Add(new Seg { A = a, B = b });
+                WellPt c, d;
+                if (Perp(wells[i], a, b, berms, out c, out d))
+                    list.Add(new Seg { A = c, B = d });
             }
             return list;
+        }
+
+        /// <summary>
+        /// Перпендикуляр к уже построенной оси. Проходит через центр колодца
+        /// и выступает на extra метров за бровку.
+        /// </summary>
+        public static bool Perp(
+            WellPt origin, WellPt axisA, WellPt axisB,
+            IList<IList<WellPt>> berms,
+            out WellPt a, out WellPt b)
+        {
+            return Perp(origin, axisA, axisB, berms, PastBerm, out a, out b);
+        }
+
+        public static bool Perp(
+            WellPt origin, WellPt axisA, WellPt axisB,
+            IList<IList<WellPt>> berms, double extra,
+            out WellPt a, out WellPt b)
+        {
+            a = new WellPt();
+            b = new WellPt();
+            if (extra < 0.0) extra = 0.0;
+            double ux, uy;
+            Unit(axisA.Y - axisB.Y, axisB.X - axisA.X, out ux, out uy);
+            double t0, t1;
+            if (!Project(berms, origin.X, origin.Y, ux, uy, out t0, out t1))
+            {
+                t0 = 0.0;
+                t1 = 0.0;
+            }
+            if (t0 > 0.0) t0 = 0.0;
+            if (t1 < 0.0) t1 = 0.0;
+            if (t1 < t0)
+            {
+                double swap = t0;
+                t0 = t1;
+                t1 = swap;
+            }
+            a = new WellPt(origin.X + ux * (t0 - extra), origin.Y + uy * (t0 - extra), origin.Z);
+            b = new WellPt(origin.X + ux * (t1 + extra), origin.Y + uy * (t1 + extra), origin.Z);
+            return true;
         }
 
         public static bool Ends(
