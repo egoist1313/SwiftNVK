@@ -1485,9 +1485,19 @@ namespace Nvk.Cad
                 e.Control.SizeChanged += (s, ev) => { if (!_inLayout) StackChildren(); };
             }
 
+            int ColumnWidth()
+            {
+                int inner = ClientSize.Width - Padding.Horizontal;
+                int fromW = Width - Padding.Horizontal;
+                if (fromW > inner) inner = fromW;
+                if (inner < 160) inner = 236;
+                return inner;
+            }
+
             public override Size GetPreferredSize(Size proposedSize)
             {
                 int w = Width > 0 ? Width : 252;
+                int col = Math.Max(160, w - Padding.Horizontal);
                 int y = Padding.Vertical;
                 foreach (Control c in Controls)
                 {
@@ -1496,7 +1506,7 @@ namespace Nvk.Cad
                     if (c is Button) h = Math.Max(h, 30);
                     if (c is ComboBox) h = Math.Max(h, 36);
                     if (c is CheckBox) h = Math.Max(h, 26);
-                    if (c is Label) h = Math.Max(h, TextHeight(c.Text, c.Font, Math.Max(40, w - Padding.Horizontal)));
+                    if (c is Label) h = Math.Max(16, TextHeight(c.Text, c.Font, col));
                     if (h < 1) h = 16;
                     y += c.Margin.Vertical + h;
                 }
@@ -1510,8 +1520,7 @@ namespace Nvk.Cad
                 _inLayout = true;
                 try
                 {
-                    int maxW = ClientSize.Width - Padding.Horizontal;
-                    if (maxW < 80) maxW = 240;
+                    int maxW = ColumnWidth();
                     int y = Padding.Top;
                     int placed = 0;
                     foreach (Control c in Controls)
@@ -1519,7 +1528,10 @@ namespace Nvk.Cad
                         if (!c.Visible) continue;
                         placed++;
                         int w = c.Width;
-                        if (w < 40 || w > maxW) w = maxW;
+                        if (c is Label || c is ComboBox || c is CheckBox || c is Button || c is DataGridView)
+                            w = maxW;
+                        else if (w < 40 || w > maxW)
+                            w = maxW;
                         int h = Math.Max(c.Height, c.MinimumSize.Height);
                         if (c is Button) h = Math.Max(h, 30);
                         if (c is ComboBox) h = Math.Max(h, 36);
@@ -1527,7 +1539,7 @@ namespace Nvk.Cad
                         if (c is Label)
                         {
                             c.AutoSize = false;
-                            h = Math.Max(h, TextHeight(c.Text, c.Font, w));
+                            h = TextHeight(c.Text, c.Font, w);
                         }
                         if (h < 1) h = 16;
                         int top = y + c.Margin.Top;
@@ -1546,6 +1558,12 @@ namespace Nvk.Cad
                 {
                     _inLayout = false;
                 }
+            }
+
+            protected override void OnSizeChanged(EventArgs e)
+            {
+                base.OnSizeChanged(e);
+                if (!_inLayout) StackChildren();
             }
 
             protected override void OnLayout(LayoutEventArgs levent)
@@ -1893,12 +1911,14 @@ namespace Nvk.Cad
         {
             parent.Controls.Add(new Label
             {
-                Text      = cap,
-                AutoSize  = true,
-                Margin    = new Padding(0, 5, 0, 1),
-                ForeColor = C_DIM,
-                BackColor = Color.Transparent,
-                Font      = new Font("Segoe UI", 8f)
+                Text        = cap,
+                AutoSize    = false,
+                Size        = new Size(236, 18),
+                MinimumSize = new Size(0, 16),
+                Margin      = new Padding(0, 4, 0, 3),
+                ForeColor   = C_DIM,
+                BackColor   = Color.Transparent,
+                Font        = new Font("Segoe UI", 8f)
             });
             var cb = new ComboBox
             {
