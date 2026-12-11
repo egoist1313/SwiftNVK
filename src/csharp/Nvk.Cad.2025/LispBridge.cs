@@ -15,7 +15,7 @@ namespace Nvk.Cad
 {
     public sealed class LispBridge
     {
-        const string PingOk = "NVK ok 0.356";
+        const string PingOk = "NVK ok 0.359";
 
         [LispFunction("NVK-PING")]
         public static ResultBuffer Ping(ResultBuffer args)
@@ -25,6 +25,13 @@ namespace Nvk.Cad
             var msg = PingOk + " core=" + (core != null ? core.ToString() : "?")
                 + " cad=" + (cad != null ? cad.ToString() : "?");
             return Text(msg);
+        }
+
+        [LispFunction("NVK-SHEET-SEED")]
+        public static ResultBuffer SheetSeed(ResultBuffer args)
+        {
+            WellSheetNotes.EnsureDefs();
+            return Text(WellSheetNotes.SeedReport());
         }
 
         [LispFunction("NVK-ROOT")]

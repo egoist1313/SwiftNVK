@@ -12,6 +12,9 @@ namespace Nvk.Core.Tests
             Assert.Equal("NVK-ЛИСТ-РАЗРАБОТКА", WellSheetBlock.StandardName(1));
             Assert.Equal("NVK-ЛИСТ-КОЛОДЕЦ", WellSheetBlock.StandardName(2));
             Assert.Equal("NVK-ЛИСТ-ЗАСЫПКА", WellSheetBlock.StandardName(3));
+            Assert.Equal(0, WellSheetBlock.SheetIndex("ПЕСОК"));
+            Assert.Equal(2, WellSheetBlock.SheetIndex("колодец"));
+            Assert.Equal(-1, WellSheetBlock.SheetIndex(""));
         }
 
         [Fact]

@@ -21,6 +21,17 @@ namespace Nvk.Core
             return Stems[sheet];
         }
 
+        public static int SheetIndex(string stem)
+        {
+            if (string.IsNullOrWhiteSpace(stem)) return -1;
+            for (int i = 0; i < Stems.Length; i++)
+            {
+                if (string.Equals(Stems[i], stem, StringComparison.OrdinalIgnoreCase))
+                    return i;
+            }
+            return -1;
+        }
+
         public static string StandardName(int sheet)
         {
             return Prefix + Stem(sheet);

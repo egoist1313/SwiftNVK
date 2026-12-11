@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using System.Windows.Forms.Layout;
 using AcadApp = Autodesk.AutoCAD.ApplicationServices.Application;
@@ -1240,6 +1241,86 @@ namespace Nvk.Cad
             return p;
         }
 
+        // Однострочное поле прижимает текст к верхней рамке. Многострочное
+        // принимает EM_SETRECT и рисует строку ниже рамки.
+        sealed class InsetText : TextBox
+        {
+            const int EM_SETRECT = 0x00B3;
+            bool _insetQueued;
+
+            [DllImport("user32.dll", EntryPoint = "SendMessageW")]
+            static extern IntPtr SendMessageRect(IntPtr hWnd, int msg, IntPtr wParam, ref RECT r);
+
+            [StructLayout(LayoutKind.Sequential)]
+            struct RECT
+            {
+                public int Left, Top, Right, Bottom;
+            }
+
+            public InsetText(string val)
+            {
+                Text = val;
+                Multiline = true;
+                WordWrap = false;
+                AcceptsReturn = false;
+                ScrollBars = ScrollBars.None;
+                AutoSize = false;
+                BorderStyle = BorderStyle.FixedSingle;
+                Width = 240;
+                Height = 30;
+                MinimumSize = new Size(0, 30);
+                BackColor = C_INPUT;
+                ForeColor = C_TEXT;
+                Font = new Font("Segoe UI", 9f);
+                Margin = new Padding(0, 0, 0, 2);
+            }
+
+            protected override void SetBoundsCore(int x, int y, int width, int height, BoundsSpecified specified)
+            {
+                if ((specified & BoundsSpecified.Height) != 0 && height < 30)
+                    height = 30;
+                base.SetBoundsCore(x, y, width, height, specified);
+            }
+
+            protected override void WndProc(ref Message m)
+            {
+                base.WndProc(ref m);
+                // После WM_SIZE поле само растягивает текст до верхней рамки.
+                if (m.Msg == 0x0005 && IsHandleCreated && !_insetQueued)
+                {
+                    _insetQueued = true;
+                    BeginInvoke((Action)(() =>
+                    {
+                        _insetQueued = false;
+                        ApplyInset();
+                        Invalidate();
+                    }));
+                }
+                if (m.Msg == 0x000F && IsHandleCreated)
+                    DrawFrame();
+            }
+
+            void DrawFrame()
+            {
+                using (var g = Graphics.FromHwnd(Handle))
+                using (var pen = new Pen(Color.FromArgb(100, 100, 100)))
+                    g.DrawRectangle(pen, 0, 0, Width - 1, Height - 1);
+            }
+
+            void ApplyInset()
+            {
+                if (!IsHandleCreated || ClientSize.Height < 8) return;
+                var r = new RECT
+                {
+                    Left = 4,
+                    Top = 6,
+                    Right = Math.Max(8, ClientSize.Width - 2),
+                    Bottom = Math.Max(14, ClientSize.Height - 2)
+                };
+                SendMessageRect(Handle, EM_SETRECT, IntPtr.Zero, ref r);
+            }
+        }
+
         static TextBox Num(Control parent, string cap, string val)
         {
             parent.Controls.Add(new Label
@@ -1251,16 +1332,7 @@ namespace Nvk.Cad
                 BackColor = Color.Transparent,
                 Font      = new Font("Segoe UI", 8f)
             });
-            var tb = new TextBox
-            {
-                Text        = val,
-                Width       = 240,
-                BackColor   = C_INPUT,
-                ForeColor   = C_TEXT,
-                BorderStyle = BorderStyle.FixedSingle,
-                Font        = new Font("Segoe UI", 9f),
-                Margin      = new Padding(0, 0, 0, 2)
-            };
+            var tb = new InsetText(val);
             parent.Controls.Add(tb);
             return tb;
         }
@@ -1415,6 +1487,7 @@ namespace Nvk.Cad
             if (c is Button) h = Math.Max(h, 30);
             var combo = c as ComboBox;
             if (combo != null) h = Math.Max(h, combo.ItemHeight + 8);
+            if (c is TextBox) h = Math.Max(h, 30);
             if (c is CheckBox) h = Math.Max(h, 26);
             if (c is Label)
             {
@@ -1536,6 +1609,7 @@ namespace Nvk.Cad
                         int h = Math.Max(c.Height, c.MinimumSize.Height);
                         if (c is Button) h = Math.Max(h, 30);
                         if (c is ComboBox) h = Math.Max(h, 36);
+                        if (c is TextBox) h = Math.Max(h, 30);
                         if (c is CheckBox) h = Math.Max(h, 28);
                         if (c is Label)
                         {

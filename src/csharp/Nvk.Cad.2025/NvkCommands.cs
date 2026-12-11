@@ -151,6 +151,19 @@ namespace Nvk.Cad
                 doc.Editor.WriteMessage("\n[НВК] блок листа не найден");
                 return;
             }
+            short bed = 0;
+            try
+            {
+                object raw = AcadApp.GetSystemVariable("BLOCKEDITOR");
+                if (raw is short sh) bed = sh;
+                else if (raw is int iv) bed = (short)iv;
+            }
+            catch (System.Exception) { }
+            if (bed != 0)
+            {
+                doc.Editor.WriteMessage("\n[НВК] закрой редактор блока и открой лист снова");
+                return;
+            }
             doc.Editor.WriteMessage("\n[НВК] редактор " + name);
             try
             {

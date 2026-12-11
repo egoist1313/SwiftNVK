@@ -234,7 +234,10 @@ namespace Nvk.Cad
                 if (sampWin != null && sampWin.Valid)
                     PutVp(tr, ps, have, "WELL:SAMP", sampBox.Cx, sampBox.Cy, sampBox.W, sampBox.H);
                 PlaceCutVps(tr, ps, have, csWins, band);
-                SheetSnapStore.Spawn(db, tr, ps, kind);
+                // Оформление уже разобрано из блока листа. Повторный снимок
+                // положил бы вторую рамку поверх правки.
+                if (!WellSheetNotes.HasSheetPieces(tr, ps))
+                    SheetSnapStore.Spawn(db, tr, ps, kind);
                 DropTemplateNote(tr, ps);
                 double titleY, titleH;
                 PutTitle(tr, ps, out titleY, out titleH);

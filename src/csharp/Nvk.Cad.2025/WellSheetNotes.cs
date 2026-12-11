@@ -10,11 +10,15 @@ using Exc = System.Exception;
 namespace Nvk.Cad
 {
     /// <summary>
-    /// Заготовка листа — блок. На лист кладётся копия и сразу разбирается,
-    /// чтобы текст можно было переносить. Уже разобранное «Обновить» не трогает.
+    /// Заготовка листа — блок: рамка, штамп, условные и прочее оформление.
+    /// Видовые экраны, заголовок листа и объём остаются на листе.
+    /// На лист кладётся копия и сразу разбирается. Уже разобранное «Обновить» не трогает.
     /// </summary>
     static class WellSheetNotes
     {
+        const int FurnitureCurves = 8;
+        const string AlbumLayer = "NVK-ALBUM";
+        const string TitleLayer = "NVK-SHEET";
         public static void PlaceMissing(Database db, Transaction tr, BlockTableRecord ps, int sheet)
         {
             if (db == null || tr == null || ps == null) return;
@@ -77,7 +81,9 @@ namespace Nvk.Cad
                     if (!dict.Contains(lay)) continue;
                     var layout = (Layout)tr.GetObject(dict.GetAt(lay), OpenMode.ForRead);
                     var ps = (BlockTableRecord)tr.GetObject(layout.BlockTableRecordId, OpenMode.ForWrite);
+                    bool sheet = SheetGeometry(doc.Database, tr, i, NvkUiState.WellBlockVer);
                     ErasePieces(tr, ps);
+                    if (sheet) EraseLoose(tr, ps);
                     ExplodeOnto(doc.Database, tr, ps, i, NvkUiState.WellBlockVer);
                     n++;
                 }
@@ -161,6 +167,52 @@ namespace Nvk.Cad
             return labels;
         }
 
+        public static bool HasSheetPieces(Transaction tr, BlockTableRecord ps)
+        {
+            if (tr == null || ps == null) return false;
+            int curves = 0;
+            foreach (ObjectId id in ps)
+            {
+                var ent = tr.GetObject(id, OpenMode.ForRead) as Entity;
+                if (ent == null || ent.IsErased) continue;
+                if (!string.Equals(ent.Layer, WellSheetBlock.Layer, StringComparison.OrdinalIgnoreCase))
+                    continue;
+                if (IsCurve(ent)) curves++;
+            }
+            return curves >= FurnitureCurves;
+        }
+
+        public static string SeedReport()
+        {
+            var doc = AcadApp.DocumentManager.MdiActiveDocument;
+            if (doc == null) return "";
+            var parts = new List<string>();
+            using (doc.LockDocument())
+            using (var tr = doc.Database.TransactionManager.StartTransaction())
+            {
+                var bt = (BlockTable)tr.GetObject(doc.Database.BlockTableId, OpenMode.ForRead);
+                foreach (ObjectId id in bt)
+                {
+                    var rec = tr.GetObject(id, OpenMode.ForRead) as BlockTableRecord;
+                    if (rec == null) continue;
+                    string stem, suf;
+                    if (!WellSheetBlock.Split(rec.Name, out stem, out suf)) continue;
+                    int n = 0;
+                    int curves = 0;
+                    foreach (ObjectId eid in rec)
+                    {
+                        var ent = tr.GetObject(eid, OpenMode.ForRead) as Entity;
+                        if (ent == null || ent.IsErased) continue;
+                        n++;
+                        if (IsCurve(ent)) curves++;
+                    }
+                    parts.Add(rec.Name + "=" + n.ToString() + "/" + curves.ToString());
+                }
+                tr.Commit();
+            }
+            return string.Join(" ", parts.ToArray());
+        }
+
         static void Ensure(Database db, Transaction tr)
         {
             NvkLayers.EnsureOne(db, tr, WellSheetBlock.Layer, 7, false, false);
@@ -168,21 +220,206 @@ namespace Nvk.Cad
             for (int i = 0; i < 4; i++)
             {
                 string name = WellSheetBlock.StandardName(i);
-                if (bt.Has(name)) continue;
-                if (!bt.IsWriteEnabled) bt.UpgradeOpen();
-                var btr = new BlockTableRecord();
-                btr.Name = name;
-                bt.Add(btr);
-                tr.AddNewlyCreatedDBObject(btr, true);
-                var mt = new MText();
-                mt.SetDatabaseDefaults();
-                mt.Location = Point3d.Origin;
-                mt.Attachment = AttachmentPoint.TopLeft;
-                mt.TextHeight = 2.5;
-                mt.Width = 175.0;
-                mt.Contents = WellNotes.ToMText(WellNotes.DefaultBody);
-                btr.AppendEntity(mt);
-                tr.AddNewlyCreatedDBObject(mt, true);
+                if (!bt.Has(name))
+                {
+                    if (!bt.IsWriteEnabled) bt.UpgradeOpen();
+                    var btr = new BlockTableRecord();
+                    btr.Name = name;
+                    bt.Add(btr);
+                    tr.AddNewlyCreatedDBObject(btr, true);
+                    if (!TryFillFromSheet(db, tr, btr, i))
+                        AddNote(btr, tr);
+                    continue;
+                }
+                var have = (BlockTableRecord)tr.GetObject(bt[name], OpenMode.ForRead);
+                if (!IsNoteOnly(tr, have)) continue;
+                if (OpenInEditor(db, have)) continue;
+                TryFillFromSheet(db, tr, have, i);
+            }
+            FillNoteCopies(db, tr, bt);
+        }
+
+        static void FillNoteCopies(Database db, Transaction tr, BlockTable bt)
+        {
+            var names = new List<string>();
+            foreach (ObjectId id in bt)
+            {
+                var rec = tr.GetObject(id, OpenMode.ForRead) as BlockTableRecord;
+                if (rec == null) continue;
+                string stem, suf;
+                if (!WellSheetBlock.Split(rec.Name, out stem, out suf)) continue;
+                if (string.IsNullOrEmpty(suf)) continue;
+                if (!IsNoteOnly(tr, rec)) continue;
+                names.Add(rec.Name);
+            }
+            for (int i = 0; i < names.Count; i++)
+            {
+                if (!bt.Has(names[i])) continue;
+                var btr = (BlockTableRecord)tr.GetObject(bt[names[i]], OpenMode.ForRead);
+                if (OpenInEditor(db, btr)) continue;
+                string stem, suf;
+                if (!WellSheetBlock.Split(btr.Name, out stem, out suf)) continue;
+                int sheet = WellSheetBlock.SheetIndex(stem);
+                if (sheet < 0) continue;
+                TryFillFromSheet(db, tr, btr, sheet);
+            }
+        }
+
+        static bool TryFillFromSheet(Database db, Transaction tr, BlockTableRecord btr, int sheet)
+        {
+            if (btr == null || OpenInEditor(db, btr)) return false;
+            var ps = PaperOf(db, tr, sheet);
+            if (ps == null) return false;
+            var ids = new ObjectIdCollection();
+            int curves = 0;
+            foreach (ObjectId id in ps)
+            {
+                var ent = tr.GetObject(id, OpenMode.ForRead) as Entity;
+                if (ent == null || ent.IsErased || SkipFurniture(ent)) continue;
+                ids.Add(id);
+                if (IsCurve(ent)) curves++;
+            }
+            if (curves < FurnitureCurves || ids.Count < FurnitureCurves) return false;
+            try
+            {
+                if (!btr.IsWriteEnabled) btr.UpgradeOpen();
+                ClearBlock(tr, btr);
+                db.DeepCloneObjects(ids, btr.ObjectId, new IdMapping(), false);
+                NvkLog.Write("[НВК] блок " + btr.Name + " оформление " + ids.Count.ToString());
+                return true;
+            }
+            catch (Exc ex)
+            {
+                NvkLog.Write("[НВК] блок " + (btr.Name ?? "") + " оформление: " + ex.Message);
+                if (CountLive(tr, btr) == 0) AddNote(btr, tr);
+                return false;
+            }
+        }
+
+        static void AddNote(BlockTableRecord btr, Transaction tr)
+        {
+            var mt = new MText();
+            mt.SetDatabaseDefaults();
+            mt.Location = Point3d.Origin;
+            mt.Attachment = AttachmentPoint.TopLeft;
+            mt.TextHeight = 2.5;
+            mt.Width = 175.0;
+            mt.Contents = WellNotes.ToMText(WellNotes.DefaultBody);
+            btr.AppendEntity(mt);
+            tr.AddNewlyCreatedDBObject(mt, true);
+        }
+
+        static BlockTableRecord PaperOf(Database db, Transaction tr, int sheet)
+        {
+            if (sheet < 0 || sheet >= WellAlbum.LayoutNames.Length) return null;
+            var dict = (DBDictionary)tr.GetObject(db.LayoutDictionaryId, OpenMode.ForRead);
+            string lay = WellAlbum.LayoutNames[sheet];
+            if (!dict.Contains(lay)) return null;
+            var layout = (Layout)tr.GetObject(dict.GetAt(lay), OpenMode.ForRead);
+            return tr.GetObject(layout.BlockTableRecordId, OpenMode.ForRead) as BlockTableRecord;
+        }
+
+        static bool SkipFurniture(Entity ent)
+        {
+            if (ent is Viewport) return true;
+            string layer = ent.Layer ?? "";
+            if (string.Equals(layer, AlbumLayer, StringComparison.OrdinalIgnoreCase)) return true;
+            if (string.Equals(layer, TitleLayer, StringComparison.OrdinalIgnoreCase)) return true;
+            return false;
+        }
+
+        static bool IsCurve(Entity ent)
+        {
+            return ent is Line || ent is Polyline || ent is Polyline2d
+                || ent is Circle || ent is Arc || ent is Hatch
+                || ent is Solid || ent is BlockReference || ent is Dimension;
+        }
+
+        static bool IsNoteOnly(Transaction tr, BlockTableRecord btr)
+        {
+            int n = 0;
+            foreach (ObjectId id in btr)
+            {
+                var ent = tr.GetObject(id, OpenMode.ForRead) as Entity;
+                if (ent == null || ent.IsErased) continue;
+                n++;
+                if (ent is MText || ent is DBText) continue;
+                return false;
+            }
+            return n > 0 && n <= 4;
+        }
+
+        static bool OpenInEditor(Database db, BlockTableRecord btr)
+        {
+            try
+            {
+                return btr != null && btr.ObjectId == db.CurrentSpaceId;
+            }
+            catch (Exc)
+            {
+                return false;
+            }
+        }
+
+        static int CountLive(Transaction tr, BlockTableRecord btr)
+        {
+            int n = 0;
+            foreach (ObjectId id in btr)
+            {
+                var ent = tr.GetObject(id, OpenMode.ForRead) as Entity;
+                if (ent != null && !ent.IsErased) n++;
+            }
+            return n;
+        }
+
+        static void ClearBlock(Transaction tr, BlockTableRecord btr)
+        {
+            var kill = new List<ObjectId>();
+            foreach (ObjectId id in btr) kill.Add(id);
+            for (int i = 0; i < kill.Count; i++)
+            {
+                var ent = tr.GetObject(kill[i], OpenMode.ForWrite) as Entity;
+                if (ent != null && !ent.IsErased)
+                {
+                    try { ent.Erase(); } catch (Exc) { }
+                }
+            }
+        }
+
+        static bool SheetGeometry(Database db, Transaction tr, int sheet, string suffix)
+        {
+            var bt = (BlockTable)tr.GetObject(db.BlockTableId, OpenMode.ForRead);
+            string name = WellSheetBlock.VersionName(sheet, suffix);
+            if (!bt.Has(name)) name = WellSheetBlock.StandardName(sheet);
+            if (!bt.Has(name)) return false;
+            var btr = (BlockTableRecord)tr.GetObject(bt[name], OpenMode.ForRead);
+            int curves = 0;
+            foreach (ObjectId id in btr)
+            {
+                var ent = tr.GetObject(id, OpenMode.ForRead) as Entity;
+                if (ent == null || ent.IsErased) continue;
+                if (IsCurve(ent)) curves++;
+            }
+            return curves >= FurnitureCurves;
+        }
+
+        static void EraseLoose(Transaction tr, BlockTableRecord ps)
+        {
+            var kill = new List<ObjectId>();
+            foreach (ObjectId id in ps)
+            {
+                var ent = tr.GetObject(id, OpenMode.ForRead) as Entity;
+                if (ent == null || ent.IsErased) continue;
+                if (SkipFurniture(ent)) continue;
+                kill.Add(id);
+            }
+            for (int i = 0; i < kill.Count; i++)
+            {
+                var ent = tr.GetObject(kill[i], OpenMode.ForWrite) as Entity;
+                if (ent != null && !ent.IsErased)
+                {
+                    try { ent.Erase(); } catch (Exc) { }
+                }
             }
         }
 
@@ -226,7 +463,17 @@ namespace Nvk.Cad
             if (!bt.Has(name)) return;
             double x, y, w, h;
             WellSheetLayout.NoteOnSheet(out x, out y, out w, out h);
-            var br = new BlockReference(new Point3d(x, y, 0.0), bt[name]);
+            var src = (BlockTableRecord)tr.GetObject(bt[name], OpenMode.ForRead);
+            int curves = 0;
+            foreach (ObjectId id in src)
+            {
+                var ent = tr.GetObject(id, OpenMode.ForRead) as Entity;
+                if (ent == null || ent.IsErased) continue;
+                if (IsCurve(ent)) curves++;
+            }
+            bool full = curves >= FurnitureCurves;
+            var at = full ? Point3d.Origin : new Point3d(x, y, 0.0);
+            var br = new BlockReference(at, bt[name]);
             br.SetDatabaseDefaults();
             br.Layer = WellSheetBlock.Layer;
             ps.AppendEntity(br);
