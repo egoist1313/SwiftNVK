@@ -48,6 +48,7 @@ namespace Nvk.Cad
         readonly Label _mhFenceLbl, _mhPlanRotLbl;
         readonly ComboBox _mhCsMode, _mhBody, _mhNeckSide, _mhBase, _mhShaft, _mhNeck, _mhSeries;
         readonly ComboBox _mhNote;
+        readonly Button[] _sheetEdit = new Button[4];
         bool _noteLock;
         readonly CheckBox _mhAuto, _mhAutoPlas, _mhCover, _mhHatch;
         readonly DataGridView _mhParts, _mhPlasParts;
@@ -426,7 +427,7 @@ namespace Nvk.Cad
             var mhWords = WellCard(pMhSet, "Текст на листе");
             _mhCsMode = Combo(mhWords, "Заголовок разреза", new[] { "Сечения", "Разрезы" });
             mhWords.Controls.Add(Hint("Меняется слово в заголовке. Таблица отметок остаётся."));
-            mhWords.Controls.Add(Hint("Четыре блока, по одному на лист. На листе это уже не блок: текст можно переносить. «Новая копия» — своя версия. «Поставить» кладёт её заново."));
+            mhWords.Controls.Add(Hint("У каждого листа свой блок: песок, разработка, положение и засыпка. Кнопка открывает редактор этого блока сразу. «Новая копия» копирует все четыре. «Поставить» раскладывает их по листам."));
             mhWords.Controls.Add(new Label
             {
                 Text = "Версия блоков",
@@ -451,7 +452,21 @@ namespace Nvk.Cad
             _mhNote.SelectedIndexChanged += NotePicked;
             mhWords.Controls.Add(_mhNote);
             mhWords.Controls.Add(Btn("Новая копия", AddNote, 240));
-            mhWords.Controls.Add(Btn("Править блок…", EditNote, 240));
+            mhWords.Controls.Add(new Label
+            {
+                Text = "Блок листа",
+                AutoSize = true,
+                Margin = new Padding(0, 6, 0, 1),
+                ForeColor = C_DIM,
+                BackColor = Color.Transparent,
+                Font = new Font("Segoe UI", 8f)
+            });
+            for (int i = 0; i < 4; i++)
+            {
+                int sheet = i;
+                _sheetEdit[i] = Btn(WellSheetBlock.VersionName(sheet, ""), () => EditSheetBlock(sheet), 240);
+                mhWords.Controls.Add(_sheetEdit[i]);
+            }
             mhWords.Controls.Add(Btn("Поставить на листы", PlaceSheetBlocks, 240));
 
             var mhTin = WellCard(pMhSet, "Поверхности");
@@ -1059,6 +1074,7 @@ namespace Nvk.Cad
                 }
                 if (_mhNote.Items.Count > 0)
                     _mhNote.SelectedIndex = sel;
+                RefreshSheetEdit();
             }
             finally
             {
@@ -1070,20 +1086,34 @@ namespace Nvk.Cad
         {
             if (_noteLock || _mhNote == null || _mhNote.SelectedItem == null) return;
             NvkUiState.WellBlockVer = WellSheetBlock.SuffixFromLabel(_mhNote.SelectedItem.ToString());
+            RefreshSheetEdit();
         }
 
-        void EditNote()
+        void RefreshSheetEdit()
+        {
+            string suf = NvkUiState.WellBlockVer;
+            for (int i = 0; i < 4; i++)
+            {
+                if (_sheetEdit[i] == null) continue;
+                _sheetEdit[i].Text = WellSheetBlock.VersionName(i, suf);
+            }
+        }
+
+        void EditSheetBlock(int sheet)
         {
             try
             {
                 SaveToState();
                 WellSheetNotes.EnsureDefs();
-                string name = WellSheetBlock.VersionName(0, NvkUiState.WellBlockVer);
-                ShowStatus("Блок " + name
-                    + ". Рядом " + WellSheetBlock.VersionName(1, NvkUiState.WellBlockVer)
-                    + ", " + WellSheetBlock.VersionName(2, NvkUiState.WellBlockVer)
-                    + ", " + WellSheetBlock.VersionName(3, NvkUiState.WellBlockVer) + ".");
-                Send("_.BEDIT " + name);
+                string name = WellSheetBlock.VersionName(sheet, NvkUiState.WellBlockVer);
+                if (!WellSheetNotes.HasBlock(name))
+                {
+                    ShowStatus("Нет блока " + name);
+                    return;
+                }
+                WellSheetNotes.PendingSheet = sheet;
+                ShowStatus("Редактор " + name);
+                Send("НВК-ЛИСТ-ПРАВИТЬ");
             }
             catch (System.Exception ex)
             {

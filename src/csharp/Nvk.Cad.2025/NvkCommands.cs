@@ -140,6 +140,33 @@ namespace Nvk.Cad
         [CommandMethod("NVKSHEETBLOCK")]
         public void SheetBlocksEn() { SheetBlocks(); }
 
+        [CommandMethod("НВК-ЛИСТ-ПРАВИТЬ")]
+        public void SheetEdit()
+        {
+            var doc = AcadApp.DocumentManager.MdiActiveDocument;
+            if (doc == null) return;
+            string name = WellSheetNotes.BlockToEdit();
+            if (string.IsNullOrEmpty(name))
+            {
+                doc.Editor.WriteMessage("\n[НВК] блок листа не найден");
+                return;
+            }
+            doc.Editor.WriteMessage("\n[НВК] редактор " + name);
+            try
+            {
+                // BEDIT без дефиса открывает окно выбора. -BEDIT входит в редактор.
+                doc.Editor.Command("_.-BEDIT", name);
+            }
+            catch (System.Exception ex)
+            {
+                doc.Editor.WriteMessage("\n[НВК] " + ex.Message);
+                doc.SendStringToExecute("_.-BEDIT\n" + name + "\n", true, false, false);
+            }
+        }
+
+        [CommandMethod("NVKSHEETEDIT")]
+        public void SheetEditEn() { SheetEdit(); }
+
         [CommandMethod("НВК-ЛИСТ-ПАРАМ")]
         public void SheetPageCmd()
         {

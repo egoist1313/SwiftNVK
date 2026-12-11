@@ -24,6 +24,17 @@ namespace Nvk.Cad
             NvkLog.Write("[НВК] лист " + WellSheetBlock.StandardName(sheet) + " разложен");
         }
 
+        public static int PendingSheet;
+
+        public static string BlockToEdit()
+        {
+            int sheet = PendingSheet;
+            if (sheet < 0 || sheet > 3) sheet = 0;
+            EnsureDefs();
+            string name = WellSheetBlock.VersionName(sheet, NvkUiState.WellBlockVer ?? "");
+            return HasBlock(name) ? name : "";
+        }
+
         public static void EnsureDefs()
         {
             var doc = AcadApp.DocumentManager.MdiActiveDocument;
@@ -33,6 +44,20 @@ namespace Nvk.Cad
             {
                 Ensure(doc.Database, tr);
                 tr.Commit();
+            }
+        }
+
+        public static bool HasBlock(string name)
+        {
+            var doc = AcadApp.DocumentManager.MdiActiveDocument;
+            if (doc == null || string.IsNullOrWhiteSpace(name)) return false;
+            using (doc.LockDocument())
+            using (var tr = doc.Database.TransactionManager.StartTransaction())
+            {
+                var bt = (BlockTable)tr.GetObject(doc.Database.BlockTableId, OpenMode.ForRead);
+                bool has = bt.Has(name);
+                tr.Commit();
+                return has;
             }
         }
 
