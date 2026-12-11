@@ -140,6 +140,63 @@ namespace Nvk.Cad
             return suffix;
         }
 
+        public static string DeleteVersion(string suffix)
+        {
+            var doc = AcadApp.DocumentManager.MdiActiveDocument;
+            if (doc == null) return "Нет чертежа.";
+            suffix = suffix ?? "";
+            int gone = 0;
+            var held = new List<string>();
+            using (doc.LockDocument())
+            using (var tr = doc.Database.TransactionManager.StartTransaction())
+            {
+                var bt = (BlockTable)tr.GetObject(doc.Database.BlockTableId, OpenMode.ForRead);
+                for (int i = 0; i < 4; i++)
+                {
+                    string name = WellSheetBlock.VersionName(i, suffix);
+                    if (!bt.Has(name)) continue;
+                    var btr = (BlockTableRecord)tr.GetObject(bt[name], OpenMode.ForRead);
+                    if (btr.IsLayout || btr.IsErased) continue;
+                    if (btr.ObjectId == doc.Database.CurrentSpaceId)
+                    {
+                        held.Add(name + " открыт в редакторе");
+                        continue;
+                    }
+                    ObjectIdCollection refs = null;
+                    try { refs = btr.GetBlockReferenceIds(true, true); }
+                    catch (Exc) { refs = null; }
+                    if (refs != null && refs.Count > 0)
+                    {
+                        held.Add(name + " стоит вставкой");
+                        continue;
+                    }
+                    try
+                    {
+                        if (!btr.IsWriteEnabled) btr.UpgradeOpen();
+                        btr.Erase();
+                        gone++;
+                    }
+                    catch (Exc)
+                    {
+                        held.Add(name);
+                    }
+                }
+                tr.Commit();
+            }
+            string label = WellSheetBlock.LabelOf(suffix);
+            NvkLog.Write("[НВК] удалён набор блоков " + label + " " + gone.ToString());
+            if (gone == 0 && held.Count == 0)
+                return "Набора «" + label + "» нет.";
+            if (gone == 0)
+                return "Набор «" + label + "» не удалён. " + string.Join(", ", held) + ".";
+            string msg = "Набор «" + label + "» удалён, блоков " + gone.ToString() + ".";
+            if (held.Count > 0)
+                msg += " Не сняты: " + string.Join(", ", held) + ".";
+            if (suffix.Length == 0)
+                msg += " Кнопка листа соберёт стандарт снова с листа.";
+            return msg;
+        }
+
         public static List<string> Labels()
         {
             var labels = new List<string>();

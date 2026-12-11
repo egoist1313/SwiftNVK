@@ -430,7 +430,7 @@ namespace Nvk.Cad
             var mhWords = WellCard(pMhSet, "Текст на листе");
             _mhCsMode = Combo(mhWords, "Заголовок разреза", new[] { "Сечения", "Разрезы" });
             mhWords.Controls.Add(Hint("Меняется слово в заголовке. Таблица отметок остаётся."));
-            mhWords.Controls.Add(Hint("У каждого листа свой блок: песок, разработка, положение и засыпка. Кнопка открывает редактор этого блока сразу. «Новая копия» копирует все четыре. «Поставить» раскладывает их по листам."));
+            mhWords.Controls.Add(Hint("У каждого листа свой блок: песок, разработка, положение и засыпка. Кнопка открывает редактор этого блока сразу. «Новая копия» копирует все четыре. «Удалить набор» стирает четыре блока выбранной версии. Разобранное на листе остаётся. «Поставить» раскладывает их по листам."));
             mhWords.Controls.Add(new Label
             {
                 Text = "Версия блоков",
@@ -455,6 +455,7 @@ namespace Nvk.Cad
             _mhNote.SelectedIndexChanged += NotePicked;
             mhWords.Controls.Add(_mhNote);
             mhWords.Controls.Add(Btn("Новая копия", AddNote, 240));
+            mhWords.Controls.Add(Btn("Удалить набор", DeleteNote, 240));
             mhWords.Controls.Add(new Label
             {
                 Text = "Блок листа",
@@ -1157,6 +1158,33 @@ namespace Nvk.Cad
             catch (System.Exception ex)
             {
                 ShowStatus("Копия: " + ex.Message);
+            }
+        }
+
+        void DeleteNote()
+        {
+            try
+            {
+                SaveToState();
+                string suf = NvkUiState.WellBlockVer ?? "";
+                string msg = WellSheetNotes.DeleteVersion(suf);
+                if (suf.Length > 0)
+                {
+                    bool still = false;
+                    var left = WellSheetNotes.Labels();
+                    for (int i = 0; i < left.Count; i++)
+                    {
+                        if (string.Equals(left[i], suf, System.StringComparison.OrdinalIgnoreCase))
+                            still = true;
+                    }
+                    if (!still) NvkUiState.WellBlockVer = "";
+                }
+                FillNotes();
+                ShowStatus(msg);
+            }
+            catch (System.Exception ex)
+            {
+                ShowStatus("Удаление: " + ex.Message);
             }
         }
 
