@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Windows.Forms;
+using System.Windows.Forms.Layout;
 using AcadApp = Autodesk.AutoCAD.ApplicationServices.Application;
 using Nvk.Core;
 
@@ -1473,15 +1474,32 @@ namespace Nvk.Cad
 
         sealed class VStack : FlowLayoutPanel
         {
+            static readonly StackEngine Eng = new StackEngine();
             bool _inLayout;
 
-            protected override void OnLayout(LayoutEventArgs levent)
+            public override LayoutEngine LayoutEngine => Eng;
+
+            public override Size GetPreferredSize(Size proposedSize)
             {
-                if (WrapContents && FlowDirection != FlowDirection.TopDown)
+                int w = Width > 0 ? Width : 252;
+                int y = Padding.Vertical;
+                foreach (Control c in Controls)
                 {
-                    base.OnLayout(levent);
-                    return;
+                    if (!c.Visible) continue;
+                    int h = Math.Max(c.Height, c.MinimumSize.Height);
+                    if (c is Button) h = Math.Max(h, 30);
+                    if (c is ComboBox) h = Math.Max(h, 32);
+                    if (c is CheckBox) h = Math.Max(h, 26);
+                    if (c is Label) h = Math.Max(h, TextHeight(c.Text, c.Font, Math.Max(40, w - Padding.Horizontal)));
+                    if (h < 1) h = 16;
+                    y += c.Margin.Vertical + h;
                 }
+                if (y <= Padding.Vertical) y = Height > 0 ? Height : 24;
+                return new Size(w, y + 6);
+            }
+
+            internal void StackChildren()
+            {
                 if (_inLayout) return;
                 _inLayout = true;
                 try
@@ -1506,9 +1524,7 @@ namespace Nvk.Cad
                             h = Math.Max(h, TextHeight(c.Text, c.Font, w));
                         }
                         if (h < 1) h = 16;
-                        int left = Padding.Left + c.Margin.Left;
-                        int top = y + c.Margin.Top;
-                        c.SetBounds(left, top, w, h);
+                        c.SetBounds(Padding.Left + c.Margin.Left, y + c.Margin.Top, w, h);
                         y = c.Bottom + c.Margin.Bottom;
                     }
                     if (placed == 0) return;
@@ -1522,6 +1538,22 @@ namespace Nvk.Cad
                 finally
                 {
                     _inLayout = false;
+                }
+            }
+
+            protected override void OnLayout(LayoutEventArgs levent)
+            {
+                StackChildren();
+            }
+
+            sealed class StackEngine : LayoutEngine
+            {
+                public override bool Layout(object container, LayoutEventArgs layoutEventArgs)
+                {
+                    var panel = container as VStack;
+                    if (panel == null) return false;
+                    panel.StackChildren();
+                    return false;
                 }
             }
         }
