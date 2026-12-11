@@ -482,15 +482,30 @@ namespace Nvk.Cad
 
             LoadFromState();
             FillNotes();
-            ReflowCard(mhAct);
-            ReflowCard(mhFill);
-            ReflowCard(mhSets);
-            ReflowCard(mhPit);
-            ReflowCard(mhFact);
-            ReflowCard(mhSheet);
-            ReflowCard(mhWords);
-            ReflowCard(mhTin);
-            ReflowCard(mhTr);
+            ReflowWellPage(pMh);
+            ReflowWellPage(pMhSet);
+            HookWellPage(pMh);
+            HookWellPage(pMhSet);
+        }
+
+        void HookWellPage(FlowLayoutPanel page)
+        {
+            var tp = page == null ? null : page.Parent as TabPage;
+            if (tp == null) return;
+            tp.VisibleChanged += (s, e) =>
+            {
+                if (tp.Visible) ReflowWellPage(page);
+            };
+        }
+
+        void ReflowWellPage(FlowLayoutPanel page)
+        {
+            if (page == null) return;
+            foreach (Control c in page.Controls)
+            {
+                var card = c as FlowLayoutPanel;
+                if (card != null) ReflowCard(card);
+            }
         }
 
         public void LoadFromState()
@@ -1330,13 +1345,16 @@ namespace Nvk.Cad
 
         static Label Hint(string text)
         {
+            var font = new Font("Segoe UI", 8f);
+            int h = TextHeight(text, font, 236);
             return new Label
             {
-                AutoSize = true,
-                MaximumSize = new Size(236, 0),
+                AutoSize = false,
+                Size = new Size(236, h),
+                MinimumSize = new Size(0, h),
                 ForeColor = C_DIM,
                 BackColor = Color.Transparent,
-                Font = new Font("Segoe UI", 8f),
+                Font = font,
                 Margin = new Padding(0, 0, 0, 4),
                 Text = text
             };
@@ -1363,17 +1381,94 @@ namespace Nvk.Cad
             return b;
         }
 
+        static bool Counts(Control c)
+        {
+            if (c == null) return false;
+            // Скрытая вкладка тоже даёт Visible=false. Пропуск только если
+            // родитель уже на экране, а этот контрол выключили сами.
+            if (c.Parent != null && c.Parent.Visible && !c.Visible) return false;
+            return true;
+        }
+
+        static int TextHeight(string text, Font font, int width)
+        {
+            if (string.IsNullOrEmpty(text)) return 16;
+            var sz = TextRenderer.MeasureText(text, font ?? Control.DefaultFont,
+                new Size(Math.Max(40, width), int.MaxValue),
+                TextFormatFlags.WordBreak | TextFormatFlags.Left | TextFormatFlags.NoPadding);
+            return Math.Max(16, sz.Height + 2);
+        }
+
+        static void Hold(Control c, int height)
+        {
+            if (c == null || height < 1) return;
+            c.MinimumSize = new Size(c.MinimumSize.Width, height);
+            if (c.Height < height) c.Height = height;
+        }
+
         static int RowH(Control c, int width)
         {
-            if (c == null || !c.Visible) return 0;
-            int h = c.Height;
-            if (c.AutoSize)
+            if (!Counts(c)) return 0;
+            int h = Math.Max(0, c.Height);
+            if (c is Button) h = Math.Max(h, 30);
+            var combo = c as ComboBox;
+            if (combo != null) h = Math.Max(h, combo.ItemHeight + 8);
+            if (c is CheckBox) h = Math.Max(h, 26);
+            if (c is Label)
             {
                 int w = Math.Max(40, width - c.Margin.Horizontal);
-                var sz = c.GetPreferredSize(new Size(w, 0));
-                if (sz.Height > h) h = sz.Height;
+                if (c.MaximumSize.Width > 0 && c.MaximumSize.Width < w) w = c.MaximumSize.Width;
+                int need = TextHeight(c.Text, c.Font, w);
+                if (need > h) h = need;
             }
             return h + c.Margin.Vertical;
+        }
+
+        static int WrapH(FlowLayoutPanel sub, int width)
+        {
+            int sw = sub.Width - sub.Padding.Horizontal;
+            if (sw < 80) sw = width;
+            int x = 0;
+            int rowH = 0;
+            int total = sub.Padding.Vertical;
+            bool any = false;
+            foreach (Control ch in sub.Controls)
+            {
+                if (!Counts(ch)) continue;
+                any = true;
+                int cw = Math.Max(1, ch.Width) + ch.Margin.Horizontal;
+                int inner = Math.Max(ch.Height, 30);
+                if (ch is Label) inner = Math.Max(inner, TextHeight(ch.Text, ch.Font, Math.Max(40, cw)));
+                Hold(ch, inner);
+                int chh = inner + ch.Margin.Vertical;
+                if (x > 0 && x + cw > sw)
+                {
+                    total += rowH;
+                    x = 0;
+                    rowH = 0;
+                }
+                x += cw;
+                if (chh > rowH) rowH = chh;
+            }
+            if (any) total += rowH;
+            return Math.Max(4, total);
+        }
+
+        static int StackH(FlowLayoutPanel sub, int width)
+        {
+            if (sub.WrapContents && sub.FlowDirection != FlowDirection.TopDown)
+                return WrapH(sub, width);
+            int sw = sub.Width - sub.Padding.Horizontal;
+            if (sw < 80) sw = width;
+            int sh = sub.Padding.Vertical;
+            foreach (Control ch in sub.Controls)
+            {
+                if (!Counts(ch)) continue;
+                int rh = RowH(ch, sw);
+                sh += rh;
+                Hold(ch, rh - ch.Margin.Vertical);
+            }
+            return Math.Max(4, sh);
         }
 
         static void ReflowCard(FlowLayoutPanel card)
@@ -1384,20 +1479,27 @@ namespace Nvk.Cad
             foreach (Control c in card.Controls)
             {
                 var sub = c as FlowLayoutPanel;
-                if (sub == null) continue;
-                int sh = sub.Padding.Vertical;
-                int sw = sub.Width - sub.Padding.Horizontal;
-                if (sw < 80) sw = inner;
-                foreach (Control ch in sub.Controls)
-                    sh += RowH(ch, sw);
+                if (sub == null || !Counts(sub)) continue;
+                int sh = StackH(sub, inner);
                 sub.AutoSize = false;
-                sub.Height = Math.Max(4, sh);
+                sub.MinimumSize = new Size(sub.MinimumSize.Width, sh);
+                sub.Height = sh;
+                sub.PerformLayout();
             }
             int h = card.Padding.Vertical;
             foreach (Control c in card.Controls)
-                h += RowH(c, inner);
+            {
+                if (!Counts(c)) continue;
+                int rh = RowH(c, inner);
+                h += rh;
+                if (!(c is FlowLayoutPanel))
+                    Hold(c, rh - c.Margin.Vertical);
+            }
             card.AutoSize = false;
-            card.Height = h + 4;
+            int height = h + 8;
+            card.MinimumSize = new Size(card.MinimumSize.Width, height);
+            card.Height = height;
+            card.PerformLayout();
         }
 
         void UpdateMhFillUi()
@@ -1713,8 +1815,11 @@ namespace Nvk.Cad
                 Font          = new Font("Segoe UI", 9f),
                 Margin        = new Padding(0, 0, 0, 2),
                 DrawMode      = DrawMode.OwnerDrawFixed,
-                ItemHeight    = 22
+                ItemHeight    = 22,
+                IntegralHeight = false
             };
+            cb.Height = 30;
+            cb.MinimumSize = new Size(0, 30);
             cb.Items.AddRange(items);
             cb.SelectedIndex = 0;
             cb.DrawItem += DrawComboItem;
@@ -2627,6 +2732,13 @@ namespace Nvk.Cad
                     | ControlStyles.Selectable, true);
                 AutoSize = false;
                 Cursor   = Cursors.Hand;
+            }
+
+            public override Size GetPreferredSize(Size proposedSize)
+            {
+                int w = Width > 0 ? Width : 242;
+                int h = Height > 0 ? Height : 26;
+                return new Size(w, h);
             }
 
             protected override bool ShowFocusCues => false;
