@@ -12,6 +12,7 @@ namespace Nvk.Cad
     sealed class NvkPanel : UserControl
     {
         // ── Design tokens ─────────────────────────────────────────────────────
+        static readonly Color C_WELL   = Color.FromArgb(16, 18, 32);
         static readonly Color C_BG     = Color.FromArgb(22, 22, 38);
         static readonly Color C_CARD   = Color.FromArgb(30, 32, 52);
         static readonly Color C_STRIP  = Color.FromArgb(16, 17, 28);
@@ -1273,8 +1274,8 @@ namespace Nvk.Cad
                 Width     = 242,
                 Height    = 26,
                 ForeColor = C_TEXT,
-                BackColor = Color.Transparent,
-                Margin    = new Padding(0, 3, 0, 3)
+                BackColor = C_WELL,
+                Margin    = new Padding(0, 8, 0, 6)
             };
             parent.Controls.Add(c);
             return c;
@@ -1313,7 +1314,7 @@ namespace Nvk.Cad
                 AutoSizeMode = AutoSizeMode.GrowAndShrink,
                 FlowDirection = FlowDirection.TopDown,
                 WrapContents = false,
-                BackColor = Color.FromArgb(16, 18, 32),
+                BackColor = C_WELL,
                 Padding = new Padding(4, 6, 4, 8),
                 Margin = new Padding(0, 0, 0, 8)
             };
@@ -1354,7 +1355,7 @@ namespace Nvk.Cad
                 Size = new Size(236, h),
                 MinimumSize = new Size(0, h),
                 ForeColor = C_DIM,
-                BackColor = Color.Transparent,
+                BackColor = C_WELL,
                 Font = font,
                 Margin = new Padding(0, 0, 0, 4),
                 Text = text
@@ -1370,7 +1371,7 @@ namespace Nvk.Cad
                 Height = 8,
                 FlowDirection = FlowDirection.TopDown,
                 WrapContents = false,
-                BackColor = Color.Transparent,
+                BackColor = C_WELL,
                 Margin = new Padding(0, 0, 0, 2)
             };
         }
@@ -1553,6 +1554,7 @@ namespace Nvk.Cad
                         MinimumSize = new Size(MinimumSize.Width, need);
                         Height = need;
                     }
+                    Invalidate(true);
                 }
                 finally
                 {
@@ -1917,7 +1919,7 @@ namespace Nvk.Cad
                 MinimumSize = new Size(0, 16),
                 Margin      = new Padding(0, 4, 0, 3),
                 ForeColor   = C_DIM,
-                BackColor   = Color.Transparent,
+                BackColor   = C_WELL,
                 Font        = new Font("Segoe UI", 8f)
             });
             var cb = new ComboBox
@@ -2857,14 +2859,22 @@ namespace Nvk.Cad
 
             protected override bool ShowFocusCues => false;
 
+            static Color OpaqueBack(Control c)
+            {
+                for (var p = c; p != null; p = p.Parent)
+                {
+                    if (p.BackColor.A == 255) return p.BackColor;
+                }
+                return C_WELL;
+            }
+
             protected override void OnPaint(PaintEventArgs e)
             {
                 var g = e.Graphics;
                 g.SmoothingMode = SmoothingMode.AntiAlias;
+                g.SetClip(e.ClipRectangle);
 
-                // fill control background from parent
-                var bg = Parent != null ? Parent.BackColor : C_CARD;
-                using (var br = new SolidBrush(bg))
+                using (var br = new SolidBrush(OpaqueBack(this)))
                     g.FillRectangle(br, ClientRectangle);
 
                 // pill background
