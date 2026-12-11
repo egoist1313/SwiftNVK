@@ -1471,15 +1471,63 @@ namespace Nvk.Cad
             return Math.Max(4, sh);
         }
 
+        static void Pin(FlowLayoutPanel panel)
+        {
+            if (panel == null || Equals(panel.Tag, "pin") || Equals(panel.Tag, "busy")) return;
+            panel.Tag = "pin";
+            panel.Layout += (s, e) => ApplyStack((FlowLayoutPanel)s);
+        }
+
+        static void ApplyStack(FlowLayoutPanel panel)
+        {
+            if (panel == null || Equals(panel.Tag, "busy")) return;
+            if (panel.WrapContents && panel.FlowDirection != FlowDirection.TopDown) return;
+            panel.Tag = "busy";
+            try
+            {
+                int maxW = panel.ClientSize.Width - panel.Padding.Horizontal;
+                if (maxW < 80) maxW = 240;
+                int y = panel.Padding.Top;
+                foreach (Control c in panel.Controls)
+                {
+                    if (c.Parent != null && c.Parent.Visible && !c.Visible) continue;
+                    int w = c.Width;
+                    if (w < 40 || w > maxW) w = maxW;
+                    int h = Math.Max(c.Height, c.MinimumSize.Height);
+                    if (c is Button) h = Math.Max(h, 30);
+                    if (c is ComboBox) h = Math.Max(h, 30);
+                    if (c is CheckBox) h = Math.Max(h, 26);
+                    if (c is Label) h = Math.Max(h, TextHeight(c.Text, c.Font, w));
+                    if (h < 1) h = 16;
+                    int left = panel.Padding.Left + c.Margin.Left;
+                    int top = y + c.Margin.Top;
+                    c.SetBounds(left, top, w, h);
+                    y = c.Bottom + c.Margin.Bottom;
+                }
+                int need = y + panel.Padding.Bottom + 6;
+                if (need > panel.Height)
+                {
+                    panel.MinimumSize = new Size(panel.MinimumSize.Width, need);
+                    panel.Height = need;
+                }
+            }
+            finally
+            {
+                panel.Tag = "pin";
+            }
+        }
+
         static void ReflowCard(FlowLayoutPanel card)
         {
             if (card == null) return;
             int inner = card.Width - card.Padding.Horizontal;
             if (inner < 80) inner = 240;
+            Pin(card);
             foreach (Control c in card.Controls)
             {
                 var sub = c as FlowLayoutPanel;
                 if (sub == null || !Counts(sub)) continue;
+                Pin(sub);
                 int sh = StackH(sub, inner);
                 sub.AutoSize = false;
                 sub.MinimumSize = new Size(sub.MinimumSize.Width, sh);
