@@ -212,23 +212,26 @@ namespace Nvk.Core.Tests
         }
 
         [Fact]
-        public void PlasticRainConeHasRectangularTop()
+        public void PlasticRectangleTopHasNoCone()
         {
             var fill = new WellFill
             {
                 Body = WellBodyKind.Plastic,
                 ShaftCode = "Тридэвелл DN1000",
-                NeckCode = "Дождеприемный"
+                NeckCode = "Прямоугольник"
             };
             var p = WellCatalog.Place(fill, 1.0, 2.5);
-            bool rain = false;
+            bool shaft = false;
             for (int i = 0; i < p.Count; i++)
             {
-                if (p[i].Kind != WellPartKind.Cone) continue;
-                rain = true;
-                Assert.Equal(0.385, p[i].TopInnerR, 3);
+                Assert.NotEqual(WellPartKind.Cone, p[i].Kind);
+                Assert.NotEqual(WellPartKind.Neck, p[i].Kind);
+                if (p[i].Kind == WellPartKind.Shaft) shaft = true;
             }
-            Assert.True(rain);
+            Assert.True(shaft);
+            Assert.Equal("Прямоугольник", WellCatalog.PlasticConeUiOf("Прямоугольник"));
+            Assert.Equal("Конус", WellCatalog.PlasticConeUiOf("Дождеприемный"));
+            Assert.Equal("Конус", WellCatalog.PlasticConeUiOf("Конус со ступенями"));
         }
 
         [Fact]

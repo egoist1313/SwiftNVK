@@ -49,7 +49,7 @@ namespace Nvk.Cad
         readonly ComboBox _mhSurf, _mhBf, _mhCorners, _mhScale, _mhJoint;
         readonly CheckBox _mhJoin, _mhSheets;
         readonly Label _mhFenceLbl, _mhPlanRotLbl;
-        readonly ComboBox _mhCsMode, _mhBody, _mhNeckSide, _mhBase, _mhShaft, _mhNeck, _mhSeries;
+        readonly ComboBox _mhCsMode, _mhBody, _mhNeckSide, _mhShaft, _mhNeck, _mhSeries;
         readonly ComboBox _mhNote;
         readonly Button[] _sheetEdit = new Button[4];
         bool _noteLock;
@@ -362,8 +362,8 @@ namespace Nvk.Cad
             mhFill.Controls.Add(_mhConc);
             _mhPlas = MhSub();
             _mhShaft = Combo(_mhPlas, "Типоразмер", WellCatalog.PlasticSeriesUi);
-            _mhBase = Combo(_mhPlas, "База", WellCatalog.PlasticBaseUi);
-            _mhNeck = Combo(_mhPlas, "Конус", WellCatalog.PlasticConeUi);
+            _mhNeck = Combo(_mhPlas, "Верх", WellCatalog.PlasticConeUi);
+            _mhNeck.SelectedIndexChanged += (s, e) => SyncPlasTop();
             _mhNeckSide = Combo(_mhPlas, "Смещение горловины", new[] { "По центру", "Влево", "Вправо" });
             _mhAutoPlas = Chk(_mhPlas, "Авто по высоте колодца", true);
             _mhPlas.Controls.Add(Hint("Шахты 1,00 / 0,50 / 0,25 м. Авто — по высоте каждого колодца. Числа ниже — шаблон, если авто снято."));
@@ -430,7 +430,7 @@ namespace Nvk.Cad
             var mhWords = WellCard(pMhSet, "Текст на листе");
             _mhCsMode = Combo(mhWords, "Заголовок разреза", new[] { "Сечения", "Разрезы" });
             mhWords.Controls.Add(Hint("Меняется слово в заголовке. Таблица отметок остаётся."));
-            mhWords.Controls.Add(Hint("У каждого листа свой блок: песок, разработка, положение и засыпка. Кнопка открывает редактор этого блока сразу. «Новая копия» копирует все четыре. «Удалить набор» стирает четыре блока выбранной версии. Разобранное на листе остаётся. «Поставить» раскладывает их по листам."));
+            mhWords.Controls.Add(Hint("У каждого листа свой блок: песок, разработка, положение и засыпка. Кнопка открывает редактор этого блока сразу. «Новая копия» спрашивает имя и копирует все четыре. «Удалить набор» стирает четыре блока выбранной версии. Разобранное на листе остаётся. «Поставить» раскладывает их по листам."));
             mhWords.Controls.Add(new Label
             {
                 Text = "Версия блоков",
@@ -486,6 +486,7 @@ namespace Nvk.Cad
 
             LoadFromState();
             FillNotes();
+            SyncPlasTop();
             ReflowWellPage(pMh);
             ReflowWellPage(pMhSet);
             HookWellPage(pMh);
@@ -610,7 +611,6 @@ namespace Nvk.Cad
                 _mhSeries.SelectedIndex = 1;
             FillMhParts(NvkUiState.WellParts);
             PickItem(_mhShaft, WellCatalog.PlasticSeriesUiOf(NvkUiState.WellShaftCode), 0);
-            PickItem(_mhBase, WellCatalog.PlasticBaseUiOf(NvkUiState.WellBaseCode), 0);
             PickItem(_mhNeck, WellCatalog.PlasticConeUiOf(NvkUiState.WellNeckCode), 0);
             if (_mhNeckSide != null)
             {
@@ -833,8 +833,6 @@ namespace Nvk.Cad
             if (_mhHatch != null) NvkUiState.WellShowHatch = _mhHatch.Checked;
             NvkUiState.WellParts = ReadMhParts();
             NvkUiState.WellPlasParts = ReadPlasParts();
-            if (_mhBase != null && _mhBase.SelectedItem != null)
-                NvkUiState.WellBaseCode = _mhBase.SelectedItem.ToString();
             if (_mhShaft != null && _mhShaft.SelectedItem != null)
                 NvkUiState.WellShaftCode = _mhShaft.SelectedItem.ToString();
             if (_mhNeck != null && _mhNeck.SelectedItem != null)
@@ -1145,10 +1143,13 @@ namespace Nvk.Cad
             try
             {
                 SaveToState();
-                string suffix = WellSheetNotes.CopyVersion();
-                if (string.IsNullOrEmpty(suffix))
+                string raw = AskCopyName();
+                if (raw == null) return;
+                string suffix;
+                string err = WellSheetNotes.CopyVersion(raw, out suffix);
+                if (!string.IsNullOrEmpty(err))
                 {
-                    ShowStatus("Нет чертежа.");
+                    ShowStatus(err);
                     return;
                 }
                 NvkUiState.WellBlockVer = suffix;
@@ -1158,6 +1159,57 @@ namespace Nvk.Cad
             catch (System.Exception ex)
             {
                 ShowStatus("Копия: " + ex.Message);
+            }
+        }
+
+        string AskCopyName()
+        {
+            using (var f = new Form())
+            {
+                f.Text = "Имя копии";
+                f.FormBorderStyle = FormBorderStyle.FixedDialog;
+                f.StartPosition = FormStartPosition.CenterParent;
+                f.MinimizeBox = false;
+                f.MaximizeBox = false;
+                f.ShowInTaskbar = false;
+                f.Font = new Font("Segoe UI", 9f);
+                f.ClientSize = new Size(340, 108);
+                var lab = new Label
+                {
+                    Left = 12,
+                    Top = 10,
+                    Width = 316,
+                    Height = 28,
+                    Text = "Имя четырёх блоков. Оно попадёт в список версий."
+                };
+                var box = new TextBox { Left = 12, Top = 42, Width = 316 };
+                var ok = new Button
+                {
+                    Text = "Создать",
+                    DialogResult = DialogResult.OK,
+                    Left = 148,
+                    Top = 74,
+                    Width = 86,
+                    Height = 26
+                };
+                var cancel = new Button
+                {
+                    Text = "Отмена",
+                    DialogResult = DialogResult.Cancel,
+                    Left = 242,
+                    Top = 74,
+                    Width = 86,
+                    Height = 26
+                };
+                f.Controls.Add(lab);
+                f.Controls.Add(box);
+                f.Controls.Add(ok);
+                f.Controls.Add(cancel);
+                f.AcceptButton = ok;
+                f.CancelButton = cancel;
+                var owner = FindForm();
+                if (f.ShowDialog(owner) != DialogResult.OK) return null;
+                return box.Text ?? "";
             }
         }
 
@@ -1718,6 +1770,23 @@ namespace Nvk.Cad
             card.PerformLayout();
         }
 
+        void SyncPlasTop()
+        {
+            bool box = _mhNeck != null && _mhNeck.SelectedItem != null
+                && _mhNeck.SelectedItem.ToString().IndexOf("прямоуг", System.StringComparison.OrdinalIgnoreCase) >= 0;
+            ShowCombo(_mhNeckSide, !box);
+            var card = _mhPlas != null ? _mhPlas.Parent as FlowLayoutPanel : null;
+            ReflowCard(card);
+        }
+
+        static void ShowCombo(ComboBox cb, bool on)
+        {
+            if (cb == null) return;
+            cb.Visible = on;
+            var lab = cb.Tag as Label;
+            if (lab != null) lab.Visible = on;
+        }
+
         void UpdateMhFillUi()
         {
             bool plas = _mhBody != null && _mhBody.SelectedIndex == 1;
@@ -1988,7 +2057,7 @@ namespace Nvk.Cad
         {
             PullMhCaps();
             var parts = WellCatalog.PlasticShaftParts(PlasSeriesMm(), 3.0,
-                _mhBase != null && _mhBase.SelectedItem != null ? _mhBase.SelectedItem.ToString() : "Прямопроходная",
+                string.IsNullOrEmpty(NvkUiState.WellBaseCode) ? "Прямопроходная" : NvkUiState.WellBaseCode,
                 _mhNeck != null && _mhNeck.SelectedItem != null ? _mhNeck.SelectedItem.ToString() : "Конус",
                 NvkUiState.WellFillOf());
             FillPlasParts(WellCatalog.FormatParts(parts));
@@ -2013,7 +2082,7 @@ namespace Nvk.Cad
 
         static ComboBox Combo(Control parent, string cap, string[] items)
         {
-            parent.Controls.Add(new Label
+            var lab = new Label
             {
                 Text        = cap,
                 AutoSize    = false,
@@ -2023,7 +2092,8 @@ namespace Nvk.Cad
                 ForeColor   = C_DIM,
                 BackColor   = C_WELL,
                 Font        = new Font("Segoe UI", 8f)
-            });
+            };
+            parent.Controls.Add(lab);
             var cb = new ComboBox
             {
                 DropDownStyle = ComboBoxStyle.DropDownList,
@@ -2041,6 +2111,7 @@ namespace Nvk.Cad
             cb.Items.AddRange(items);
             cb.SelectedIndex = 0;
             cb.DrawItem += DrawComboItem;
+            cb.Tag = lab;
             parent.Controls.Add(cb);
             return cb;
         }

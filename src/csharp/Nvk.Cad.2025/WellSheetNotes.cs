@@ -93,23 +93,22 @@ namespace Nvk.Cad
             return "На листах " + n.ToString() + " разобрана версия «" + ver + "».";
         }
 
-        public static string CopyVersion()
+        public static string CopyVersion(string raw, out string suffix)
         {
+            suffix = WellSheetBlock.CleanSuffix(raw);
             var doc = AcadApp.DocumentManager.MdiActiveDocument;
-            if (doc == null) return "";
-            string suffix;
+            if (doc == null) return "Нет чертежа.";
+            if (suffix.Length == 0) return "Введите имя копии.";
             using (doc.LockDocument())
             using (var tr = doc.Database.TransactionManager.StartTransaction())
             {
                 Ensure(doc.Database, tr);
                 var bt = (BlockTable)tr.GetObject(doc.Database.BlockTableId, OpenMode.ForRead);
-                var names = new List<string>();
-                foreach (ObjectId id in bt) 
+                for (int i = 0; i < 4; i++)
                 {
-                    var rec = tr.GetObject(id, OpenMode.ForRead) as BlockTableRecord;
-                    if (rec != null) names.Add(rec.Name);
+                    if (bt.Has(WellSheetBlock.VersionName(i, suffix)))
+                        return "Имя «" + suffix + "» уже есть.";
                 }
-                suffix = WellSheetBlock.NextSuffix(WellSheetBlock.Suffixes(names));
                 string from = NvkUiState.WellBlockVer ?? "";
                 if (!bt.IsWriteEnabled) bt.UpgradeOpen();
                 for (int i = 0; i < 4; i++)
@@ -137,7 +136,7 @@ namespace Nvk.Cad
                 tr.Commit();
             }
             NvkLog.Write("[НВК] копия блоков листа " + suffix);
-            return suffix;
+            return "";
         }
 
         public static string DeleteVersion(string suffix)

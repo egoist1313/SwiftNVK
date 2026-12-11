@@ -56,5 +56,14 @@ namespace Nvk.Core.Tests
             Assert.Equal("", WellSheetBlock.SuffixFromLabel("стандарт"));
             Assert.Equal("3", WellSheetBlock.SuffixFromLabel("3"));
         }
+
+        [Fact]
+        public void CopyNameKeepsWordsAndDropsBlockMarks()
+        {
+            Assert.Equal("К2 песок", WellSheetBlock.CleanSuffix("  К2   песок  "));
+            Assert.Equal("К2", WellSheetBlock.CleanSuffix("К2<>/:*?"));
+            Assert.Equal("", WellSheetBlock.CleanSuffix("   "));
+            Assert.Equal("NVK-ЛИСТ-ПЕСОК-К2 песок", WellSheetBlock.VersionName(0, "К2 песок"));
+        }
     }
 }

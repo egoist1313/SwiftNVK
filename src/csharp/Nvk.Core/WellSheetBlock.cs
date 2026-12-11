@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Text;
 
 namespace Nvk.Core
 {
@@ -110,6 +111,46 @@ namespace Nvk.Core
             if (string.IsNullOrWhiteSpace(label)) return "";
             if (label.Equals(StandardLabel, StringComparison.OrdinalIgnoreCase)) return "";
             return label.Trim();
+        }
+
+        /// <summary>Имя копии для блока. Пустая строка — имя не годится.</summary>
+        public static string CleanSuffix(string raw)
+        {
+            if (string.IsNullOrWhiteSpace(raw)) return "";
+            var sb = new StringBuilder();
+            bool gap = false;
+            for (int i = 0; i < raw.Length; i++)
+            {
+                char ch = raw[i];
+                if (ch == ' ' || ch == '\t')
+                {
+                    if (sb.Length == 0 || gap) continue;
+                    sb.Append(' ');
+                    gap = true;
+                    continue;
+                }
+                gap = false;
+                if (BadBlockChar(ch)) continue;
+                sb.Append(ch);
+                if (sb.Length >= 40) break;
+            }
+            while (sb.Length > 0 && (sb[sb.Length - 1] == ' ' || sb[sb.Length - 1] == '-' || sb[sb.Length - 1] == '.'))
+                sb.Length--;
+            while (sb.Length > 0 && sb[0] == '-')
+                sb.Remove(0, 1);
+            return sb.ToString();
+        }
+
+        static bool BadBlockChar(char ch)
+        {
+            if (ch < 32) return true;
+            switch (ch)
+            {
+                case '<': case '>': case '/': case '\\': case '"': case ':':
+                case ';': case '?': case '*': case '|': case ',': case '=': case '`':
+                    return true;
+            }
+            return false;
         }
 
         static bool ContainsSuffix(List<string> list, string suf)

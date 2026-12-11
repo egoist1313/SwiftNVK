@@ -213,7 +213,7 @@ namespace Nvk.Core
         };
         public static readonly string[] PlasticConeUi =
         {
-            "Конус", "Конус со ступенями", "Дождеприемный"
+            "Конус", "Прямоугольник"
         };
         public static readonly string[] ConcreteSeriesUi = { "Ø700", "Ø1000", "Ø1500", "Ø2000" };
 
@@ -510,8 +510,7 @@ namespace Nvk.Core
         public static string PlasticConeUiOf(string neckCode)
         {
             if (string.IsNullOrEmpty(neckCode)) return PlasticConeUi[0];
-            if (Has(neckCode, "дожд")) return PlasticConeUi[2];
-            if (Has(neckCode, "ступ")) return PlasticConeUi[1];
+            if (Has(neckCode, "прямоуг")) return PlasticConeUi[1];
             return PlasticConeUi[0];
         }
 
@@ -531,8 +530,8 @@ namespace Nvk.Core
             double room = g.ShaftIn * 0.5 - g.NeckIn * 0.5;
             if (room < 0.0) room = 0.0;
             double off = 0.0;
-            if (fill != null && fill.Neck == WellNeckSide.Left) off = -room;
-            else if (fill != null && fill.Neck == WellNeckSide.Right) off = room;
+            if (!g.Box && fill != null && fill.Neck == WellNeckSide.Left) off = -room;
+            else if (!g.Box && fill != null && fill.Neck == WellNeckSide.Right) off = room;
 
             var dst = new List<WellPartInst>();
             double z = 0.0;
@@ -549,23 +548,26 @@ namespace Nvk.Core
                 }
             }
 
-            double botIr = g.FlangeIn * 0.5;
-            double botOr = g.ShaftOut * 0.5;
-            double topIr = g.Rain ? 0.385 : g.NeckIn * 0.5;
-            double topOr = g.Rain ? 0.400 : g.NeckIn * 0.5 + g.NeckWall;
-            string coneCode = g.Rain
-                ? "Конус-Д DN1000×720"
-                : (g.Steps ? "Конус DN" + ser + " ст." : "Конус DN" + ser);
-            var cone = Inst(coneCode, WellPartKind.Cone, botIr, botOr, z, z + g.TaperH, 0.0);
-            cone.TopInnerR = topIr;
-            cone.TopOuterR = topOr;
-            cone.TopAxisX = off;
-            dst.Add(cone);
-            z += g.TaperH;
-            if (g.NeckCylH > 0.02)
+            if (!g.Box)
             {
-                dst.Add(Inst("Горловина DN" + ser, WellPartKind.Neck, topIr, topOr, z, z + g.NeckCylH, off));
-                z += g.NeckCylH;
+                double botIr = g.FlangeIn * 0.5;
+                double botOr = g.ShaftOut * 0.5;
+                double topIr = g.Rain ? 0.385 : g.NeckIn * 0.5;
+                double topOr = g.Rain ? 0.400 : g.NeckIn * 0.5 + g.NeckWall;
+                string coneCode = g.Rain
+                    ? "Конус-Д DN1000×720"
+                    : (g.Steps ? "Конус DN" + ser + " ст." : "Конус DN" + ser);
+                var cone = Inst(coneCode, WellPartKind.Cone, botIr, botOr, z, z + g.TaperH, 0.0);
+                cone.TopInnerR = topIr;
+                cone.TopOuterR = topOr;
+                cone.TopAxisX = off;
+                dst.Add(cone);
+                z += g.TaperH;
+                if (g.NeckCylH > 0.02)
+                {
+                    dst.Add(Inst("Горловина DN" + ser, WellPartKind.Neck, topIr, topOr, z, z + g.NeckCylH, off));
+                    z += g.NeckCylH;
+                }
             }
             if (Shows(WellPartKind.Form, fill))
             {
@@ -588,7 +590,7 @@ namespace Nvk.Core
 
         struct PlasGeom
         {
-            public bool Rain, Steps, Dbl;
+            public bool Rain, Steps, Dbl, Box;
             public double ShaftIn, ShaftOut, NeckIn, NeckWall, FlangeIn;
             public double BaseH, ConeH, NeckCylH, TaperH, FormH, HatchH, Cap;
             public double FormIn, FormOut;
@@ -598,8 +600,9 @@ namespace Nvk.Core
         {
             var g = new PlasGeom();
             if (ser != 1500) ser = 1000;
-            g.Rain = ser == 1000 && Has(coneUi, "дожд");
-            g.Steps = Has(coneUi, "ступ");
+            g.Box = Has(coneUi, "прямоуг");
+            g.Rain = !g.Box && ser == 1000 && Has(coneUi, "дожд");
+            g.Steps = !g.Box && Has(coneUi, "ступ");
             g.Dbl = ser == 1500 && Has(baseUi, "двойн");
             g.ShaftIn = ser * 0.001;
             g.ShaftOut = ser == 1000 ? 1.090 : 1.590;
@@ -610,6 +613,12 @@ namespace Nvk.Core
             g.NeckCylH = g.Rain ? 0.0 : (ser == 1000 ? 0.432 : 0.398);
             g.TaperH = g.ConeH - g.NeckCylH;
             if (g.TaperH < 0.15) g.TaperH = g.ConeH;
+            if (g.Box)
+            {
+                g.ConeH = 0;
+                g.NeckCylH = 0;
+                g.TaperH = 0;
+            }
             g.BaseH = ser == 1000 ? 0.750 : 1.200;
             g.FormH = 0.200;
             var hatch = Find("Люк-Т");
