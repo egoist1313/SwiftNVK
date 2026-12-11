@@ -129,6 +129,17 @@ namespace Nvk.Cad
         [CommandMethod("NVKSHEETSNAP")]
         public void SheetSnapEn() { SheetSnapCmd(); }
 
+        [CommandMethod("НВК-ЛИСТ-БЛОК")]
+        public void SheetBlocks()
+        {
+            var doc = AcadApp.DocumentManager.MdiActiveDocument;
+            if (doc == null) return;
+            doc.Editor.WriteMessage("\n[НВК] " + WellSheetNotes.ReplaceAll());
+        }
+
+        [CommandMethod("NVKSHEETBLOCK")]
+        public void SheetBlocksEn() { SheetBlocks(); }
+
         [CommandMethod("НВК-ЛИСТ-ПАРАМ")]
         public void SheetPageCmd()
         {

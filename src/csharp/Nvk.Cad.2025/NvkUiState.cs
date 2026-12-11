@@ -151,6 +151,8 @@ namespace Nvk.Cad
         /// <summary>true — при наложении бровок соединять подошвы в один котлован.</summary>
         public static bool WellJoinOnBerm;
         public static string WellFenceHandle = "";
+        /// <summary>Суффикс копии блоков листа. Пусто — стандартные NVK-ЛИСТ-*.</summary>
+        public static string WellBlockVer = "";
         /// <summary>true — разрезы (без таблицы), false — сечения как сейчас.</summary>
         public static bool WellCsAsCut;
         public static bool WellBodyPlastic;
@@ -528,6 +530,7 @@ namespace Nvk.Cad
             Pair(rb, "MH_SCALE", WellSlopeScale.ToString());
             Pair(rb, "MH_JOIN", WellJoinOnBerm ? "1" : "0");
             Pair(rb, "MH_FENCE_H", WellFenceHandle ?? "");
+            Pair(rb, "MH_BLK_VER", WellBlockVer ?? "");
             Pair(rb, "MH_CS_CUT", WellCsAsCut ? "1" : "0");
             Pair(rb, "MH_BODY", WellBodyPlastic ? "1" : "0");
             Pair(rb, "MH_NECK", WellNeckSide.ToString());
@@ -816,6 +819,7 @@ namespace Nvk.Cad
             WellSlopeScale = 500;
             WellJoinOnBerm = false;
             WellFenceHandle = "";
+            WellBlockVer = "";
             WellCsAsCut = false;
             WellBodyPlastic = false;
             WellNeckSide = 0;
@@ -1036,6 +1040,7 @@ namespace Nvk.Cad
                     break;
                 case "MH_JOIN": WellJoinOnBerm = v == "1"; break;
                 case "MH_FENCE_H": WellFenceHandle = v ?? ""; break;
+                case "MH_BLK_VER": WellBlockVer = v ?? ""; break;
                 case "MH_CS_CUT": WellCsAsCut = v != "0"; break;
                 case "MH_BODY": WellBodyPlastic = v == "1"; break;
                 case "MH_NECK":

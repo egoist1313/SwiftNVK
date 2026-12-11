@@ -426,9 +426,10 @@ namespace Nvk.Cad
             var mhWords = WellCard(pMhSet, "Текст на листе");
             _mhCsMode = Combo(mhWords, "Заголовок разреза", new[] { "Сечения", "Разрезы" });
             mhWords.Controls.Add(Hint("Меняется слово в заголовке. Таблица отметок остаётся."));
+            mhWords.Controls.Add(Hint("Четыре блока, по одному на лист. На листе это уже не блок: текст можно переносить. «Новая копия» — своя версия. «Поставить» кладёт её заново."));
             mhWords.Controls.Add(new Label
             {
-                Text = "Примечание",
+                Text = "Версия блоков",
                 AutoSize = true,
                 Margin = new Padding(0, 6, 0, 1),
                 ForeColor = C_DIM,
@@ -449,8 +450,9 @@ namespace Nvk.Cad
             _mhNote.DrawItem += DrawComboItem;
             _mhNote.SelectedIndexChanged += NotePicked;
             mhWords.Controls.Add(_mhNote);
-            mhWords.Controls.Add(Btn("Править примечание", EditNote, 240));
-            mhWords.Controls.Add(Btn("Новый вариант", AddNote, 240));
+            mhWords.Controls.Add(Btn("Новая копия", AddNote, 240));
+            mhWords.Controls.Add(Btn("Править блок…", EditNote, 240));
+            mhWords.Controls.Add(Btn("Поставить на листы", PlaceSheetBlocks, 240));
 
             var mhTin = WellCard(pMhSet, "Поверхности");
             _mhSurf = SurfCombo(mhTin, "TIN бровки и откосов (пусто = L0)");
@@ -769,6 +771,8 @@ namespace Nvk.Cad
             if (_mhSitH != null) NvkUiState.WellSitH = Parse(_mhSitH, PlanGeom.SitPaperH);
             if (_mhDSize != null) NvkUiState.WellDSize = Math.Max(0.0, Parse(_mhDSize, 0.15));
             if (_mhDZ != null) NvkUiState.WellDZ = Math.Max(0.0, Parse(_mhDZ, 0.05));
+            if (_mhNote != null && _mhNote.SelectedItem != null)
+                NvkUiState.WellBlockVer = WellSheetBlock.SuffixFromLabel(_mhNote.SelectedItem.ToString());
             PlanGeom.ClampSitPaper(ref NvkUiState.WellSitW, ref NvkUiState.WellSitH);
             if (_mhSand != null) NvkUiState.WellSandGap = Math.Max(0.0, Parse(_mhSand, 0.20));
             if (_mhBed != null) NvkUiState.WellBedding = Math.Max(0.0, Parse(_mhBed, 0.10));
@@ -1034,9 +1038,8 @@ namespace Nvk.Cad
             _noteLock = true;
             try
             {
-                WellNotes.Ensure(WellNoteStore.Dir);
-                var names = WellNotes.Names(WellNoteStore.Dir);
-                string active = WellNotes.ActiveName(WellNoteStore.Dir);
+                var names = WellSheetNotes.Labels();
+                string active = WellSheetBlock.LabelOf(NvkUiState.WellBlockVer);
                 _mhNote.Items.Clear();
                 int sel = 0;
                 for (int i = 0; i < names.Count; i++)
@@ -1057,19 +1060,25 @@ namespace Nvk.Cad
         void NotePicked(object sender, System.EventArgs e)
         {
             if (_noteLock || _mhNote == null || _mhNote.SelectedItem == null) return;
-            WellNotes.SetActive(WellNoteStore.Dir, _mhNote.SelectedItem.ToString());
+            NvkUiState.WellBlockVer = WellSheetBlock.SuffixFromLabel(_mhNote.SelectedItem.ToString());
         }
 
         void EditNote()
         {
             try
             {
-                WellNoteStore.OpenActive();
-                ShowStatus("Примечание открыто. Сохраните файл и нажмите «Обновить».");
+                SaveToState();
+                WellSheetNotes.EnsureDefs();
+                string name = WellSheetBlock.VersionName(0, NvkUiState.WellBlockVer);
+                ShowStatus("Блок " + name
+                    + ". Рядом " + WellSheetBlock.VersionName(1, NvkUiState.WellBlockVer)
+                    + ", " + WellSheetBlock.VersionName(2, NvkUiState.WellBlockVer)
+                    + ", " + WellSheetBlock.VersionName(3, NvkUiState.WellBlockVer) + ".");
+                Send("_.BEDIT " + name);
             }
             catch (System.Exception ex)
             {
-                ShowStatus("Примечание: " + ex.Message);
+                ShowStatus("Блок: " + ex.Message);
             }
         }
 
@@ -1077,13 +1086,33 @@ namespace Nvk.Cad
         {
             try
             {
-                string name = WellNotes.AddCopy(WellNoteStore.Dir);
+                SaveToState();
+                string suffix = WellSheetNotes.CopyVersion();
+                if (string.IsNullOrEmpty(suffix))
+                {
+                    ShowStatus("Нет чертежа.");
+                    return;
+                }
+                NvkUiState.WellBlockVer = suffix;
                 FillNotes();
-                ShowStatus("Вариант «" + name + "». Он выбран.");
+                ShowStatus("Копия «" + suffix + "». Правьте блок и нажмите «Поставить на листы».");
             }
             catch (System.Exception ex)
             {
-                ShowStatus("Примечание: " + ex.Message);
+                ShowStatus("Копия: " + ex.Message);
+            }
+        }
+
+        void PlaceSheetBlocks()
+        {
+            try
+            {
+                SaveToState();
+                ShowStatus(WellSheetNotes.ReplaceAll());
+            }
+            catch (System.Exception ex)
+            {
+                ShowStatus("Лист: " + ex.Message);
             }
         }
 

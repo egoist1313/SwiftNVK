@@ -239,7 +239,7 @@ namespace Nvk.Cad
                 double titleY, titleH;
                 PutTitle(tr, ps, out titleY, out titleH);
                 WriteVolume(ps, tr, VolumeText(sheet, facts));
-                WriteNote(ps, tr);
+                WellSheetNotes.PlaceMissing(db, tr, ps, sheet);
                 bool stampTol, stampLeg;
                 FillStamp(tr, ps, sheet, out stampTol, out stampLeg);
                 if (!stampTol || !stampLeg)
@@ -727,6 +727,7 @@ namespace Nvk.Cad
                 string layer = ent.Layer ?? "";
                 if (string.Equals(layer, AlbumLayer, StringComparison.OrdinalIgnoreCase)) continue;
                 if (string.Equals(layer, TitleLayer, StringComparison.OrdinalIgnoreCase)) continue;
+                if (string.Equals(layer, WellSheetBlock.Layer, StringComparison.OrdinalIgnoreCase)) continue;
                 kill.Add(id);
             }
             EraseIds(tr, kill);
@@ -802,7 +803,7 @@ namespace Nvk.Cad
             top = yTop;
         }
 
-        /// <summary>Чужое примечание снимка труб. Своё пишет WriteNote.</summary>
+        /// <summary>Чужое примечание снимка труб. Разобранный блок листа не трогает.</summary>
         static void DropTemplateNote(Transaction tr, BlockTableRecord ps)
         {
             var kill = new List<ObjectId>();
@@ -812,6 +813,7 @@ namespace Nvk.Cad
                 if (mt == null || mt.IsErased) continue;
                 if (string.Equals(mt.Layer, AlbumLayer, StringComparison.OrdinalIgnoreCase)) continue;
                 if (string.Equals(mt.Layer, TitleLayer, StringComparison.OrdinalIgnoreCase)) continue;
+                if (string.Equals(mt.Layer, WellSheetBlock.Layer, StringComparison.OrdinalIgnoreCase)) continue;
                 string body = mt.Contents ?? "";
                 if (body.IndexOf("Примечание", StringComparison.OrdinalIgnoreCase) < 0) continue;
                 kill.Add(id);
@@ -942,17 +944,6 @@ namespace Nvk.Cad
             Paper(ps, tr, x, y, text, h, w, AttachmentPoint.BottomRight);
         }
 
-        /// <summary>Примечание низ-лево, как на листе 111.pdf. Текст из выбранного варианта.</summary>
-        static void WriteNote(BlockTableRecord ps, Transaction tr)
-        {
-            string body = WellNoteStore.ActiveBody();
-            string text = WellNotes.ToMText(body);
-            if (string.IsNullOrWhiteSpace(text)) return;
-            double x, y, w, h;
-            WellSheetLayout.NoteOnSheet(out x, out y, out w, out h);
-            Paper(ps, tr, x, y, text, h, w, AttachmentPoint.TopLeft);
-        }
-
         /// <summary>Внешний контур основного штампа: 185×55 мм.</summary>
         static bool TryStamp(BlockTableRecord ps, Transaction tr,
             out double left, out double right, out double top)
@@ -1003,6 +994,7 @@ namespace Nvk.Cad
                 if (mt == null || mt.IsErased) continue;
                 if (string.Equals(mt.Layer, AlbumLayer, StringComparison.OrdinalIgnoreCase)) continue;
                 if (string.Equals(mt.Layer, TitleLayer, StringComparison.OrdinalIgnoreCase)) continue;
+                if (string.Equals(mt.Layer, WellSheetBlock.Layer, StringComparison.OrdinalIgnoreCase)) continue;
                 string body = mt.Contents ?? "";
                 string tpl = "";
                 try { tpl = NvkTag.Get1000(mt, NvkTag.TplKey) ?? ""; }
