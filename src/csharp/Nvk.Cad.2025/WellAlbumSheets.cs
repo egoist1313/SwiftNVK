@@ -242,15 +242,14 @@ namespace Nvk.Cad
                     && !WellSheetNotes.HasSheetPieces(tr, ps))
                     SheetSnapStore.Spawn(db, tr, ps, kind);
                 DropTemplateNote(tr, ps);
-                double titleY, titleH;
-                PutTitle(tr, ps, out titleY, out titleH);
+                DropSheetTitle(tr, ps);
                 WriteVolume(ps, tr, VolumeText(sheet, facts));
                 WellSheetNotes.PlaceMissing(db, tr, ps, sheet);
                 bool stampTol, stampLeg;
                 FillStamp(tr, ps, sheet, out stampTol, out stampLeg);
                 if (!stampTol || !stampLeg)
                     NvkLog.Write("[НВК] альбом " + name + " штамп без допуска или легенды");
-                FixPlanScale(tr, ps, nPlan, titleY, titleH);
+                FixPlanScale(tr, ps, nPlan);
                 foreach (var kv in have) keep[kv.Key] = kv.Value;
                 tr.Commit();
             }
@@ -787,63 +786,6 @@ namespace Nvk.Cad
             }
         }
 
-        /// <summary>
-        /// Внутренняя рамка листа: прямоугольник около 395×287
-        /// или верхняя линия длиннее 370 мм. Иначе поле 20…415, верх 292.
-        /// </summary>
-        static void FrameOf(BlockTableRecord ps, Transaction tr,
-            out double left, out double right, out double top)
-        {
-            left = 20.0;
-            right = 415.0;
-            top = 292.0;
-            bool hit = false;
-            foreach (ObjectId id in ps)
-            {
-                var ent = tr.GetObject(id, OpenMode.ForRead) as Entity;
-                if (ent == null || ent.IsErased) continue;
-                var pl = ent as Polyline;
-                if (pl != null && pl.NumberOfVertices >= 4)
-                {
-                    double minX = double.MaxValue, minY = double.MaxValue;
-                    double maxX = double.MinValue, maxY = double.MinValue;
-                    int n = pl.NumberOfVertices;
-                    for (int i = 0; i < n; i++)
-                    {
-                        var p = pl.GetPoint2dAt(i);
-                        if (p.X < minX) minX = p.X;
-                        if (p.Y < minY) minY = p.Y;
-                        if (p.X > maxX) maxX = p.X;
-                        if (p.Y > maxY) maxY = p.Y;
-                    }
-                    TakeFrame(minX, maxX, maxY - minY, maxY, ref hit, ref left, ref right, ref top);
-                    continue;
-                }
-                var ln = ent as Line;
-                if (ln == null) continue;
-                if (Math.Abs(ln.EndPoint.Y - ln.StartPoint.Y) > 1.0) continue;
-                double len = Math.Abs(ln.EndPoint.X - ln.StartPoint.X);
-                double y = (ln.StartPoint.Y + ln.EndPoint.Y) * 0.5;
-                double a = Math.Min(ln.StartPoint.X, ln.EndPoint.X);
-                double b = Math.Max(ln.StartPoint.X, ln.EndPoint.X);
-                TakeFrame(a, b, len > 0.0 ? 287.0 : 0.0, y, ref hit, ref left, ref right, ref top);
-            }
-        }
-
-        static void TakeFrame(double minX, double maxX, double height, double yTop,
-            ref bool hit, ref double left, ref double right, ref double top)
-        {
-            double w = maxX - minX;
-            if (w < 370.0 || w > 410.0) return;
-            if (height < 260.0 || height > 295.0) return;
-            if (yTop < 250.0) return;
-            if (hit && yTop <= top) return;
-            hit = true;
-            left = minX;
-            right = maxX;
-            top = yTop;
-        }
-
         /// <summary>Чужое примечание снимка труб. Разобранный блок листа не трогает.</summary>
         static void DropTemplateNote(Transaction tr, BlockTableRecord ps)
         {
@@ -862,44 +804,17 @@ namespace Nvk.Cad
             EraseIds(tr, kill);
         }
 
-        static void PutTitle(Transaction tr, BlockTableRecord ps, out double titleY, out double titleH)
+        static void DropSheetTitle(Transaction tr, BlockTableRecord ps)
         {
-            double left, right, top;
-            FrameOf(ps, tr, out left, out right, out top);
-            double x, y, w, h;
-            WellSheetLayout.TitleOnFrame(left, right, top, out x, out y, out w, out h);
-            titleY = y;
-            titleH = h;
-            string text = WellAlbum.SheetHead(WellAlbumSession.Net);
-            MText title = null;
+            var kill = new List<ObjectId>();
             foreach (ObjectId id in ps)
             {
-                var mt = tr.GetObject(id, OpenMode.ForRead) as MText;
-                if (mt == null || mt.IsErased) continue;
-                if (!string.Equals(mt.Layer, TitleLayer, StringComparison.OrdinalIgnoreCase)) continue;
-                title = mt;
-                break;
+                var ent = tr.GetObject(id, OpenMode.ForRead) as Entity;
+                if (ent == null || ent.IsErased) continue;
+                if (string.Equals(ent.Layer, TitleLayer, StringComparison.OrdinalIgnoreCase))
+                    kill.Add(id);
             }
-            if (title == null)
-            {
-                title = new MText();
-                title.SetDatabaseDefaults();
-                title.Layer = TitleLayer;
-                title.TextHeight = h;
-                title.Width = w;
-                title.Attachment = AttachmentPoint.TopCenter;
-                title.Location = new Point3d(x, y, 0.0);
-                title.Contents = text;
-                ps.AppendEntity(title);
-                tr.AddNewlyCreatedDBObject(title, true);
-                return;
-            }
-            if (!title.IsWriteEnabled) title.UpgradeOpen();
-            title.Contents = text;
-            title.TextHeight = h;
-            title.Width = w;
-            title.Attachment = AttachmentPoint.TopCenter;
-            try { title.Location = new Point3d(x, y, 0.0); } catch (Exc) { }
+            EraseIds(tr, kill);
         }
 
         static string WellNames()
@@ -924,8 +839,7 @@ namespace Nvk.Cad
             return n;
         }
 
-        static void FixPlanScale(Transaction tr, BlockTableRecord ps, int nPlan,
-            double titleY, double titleH)
+        static void FixPlanScale(Transaction tr, BlockTableRecord ps, int nPlan)
         {
             foreach (ObjectId id in ps)
             {
@@ -936,12 +850,11 @@ namespace Nvk.Cad
                     if (ScaleText.IsPlanScaleLabel(old))
                     {
                         string neu = ScaleText.SubstPlan(old, nPlan);
-                        if (!mt.IsWriteEnabled) mt.UpgradeOpen();
                         if (!string.Equals(old, neu, StringComparison.Ordinal))
+                        {
+                            if (!mt.IsWriteEnabled) mt.UpgradeOpen();
                             mt.Contents = neu;
-                        double y = WellSheetLayout.PlanCaptionY(mt.Location.Y, titleY, titleH);
-                        try { mt.Location = new Point3d(mt.Location.X, y, mt.Location.Z); }
-                        catch (Exc) { }
+                        }
                     }
                 }
                 var tx = tr.GetObject(id, OpenMode.ForRead) as DBText;
@@ -950,12 +863,9 @@ namespace Nvk.Cad
                     string old = tx.TextString ?? "";
                     if (!ScaleText.IsPlanScaleLabel(old)) continue;
                     string neu = ScaleText.SubstPlan(old, nPlan);
+                    if (string.Equals(old, neu, StringComparison.Ordinal)) continue;
                     if (!tx.IsWriteEnabled) tx.UpgradeOpen();
-                    if (!string.Equals(old, neu, StringComparison.Ordinal))
-                        tx.TextString = neu;
-                    double y = WellSheetLayout.PlanCaptionY(tx.Position.Y, titleY, titleH);
-                    try { tx.Position = new Point3d(tx.Position.X, y, tx.Position.Z); }
-                    catch (Exc) { }
+                    tx.TextString = neu;
                 }
             }
         }
