@@ -1479,6 +1479,12 @@ namespace Nvk.Cad
 
             public override LayoutEngine LayoutEngine => Eng;
 
+            protected override void OnControlAdded(ControlEventArgs e)
+            {
+                base.OnControlAdded(e);
+                e.Control.SizeChanged += (s, ev) => { if (!_inLayout) StackChildren(); };
+            }
+
             public override Size GetPreferredSize(Size proposedSize)
             {
                 int w = Width > 0 ? Width : 252;
@@ -1488,7 +1494,7 @@ namespace Nvk.Cad
                     if (!c.Visible) continue;
                     int h = Math.Max(c.Height, c.MinimumSize.Height);
                     if (c is Button) h = Math.Max(h, 30);
-                    if (c is ComboBox) h = Math.Max(h, 32);
+                    if (c is ComboBox) h = Math.Max(h, 36);
                     if (c is CheckBox) h = Math.Max(h, 26);
                     if (c is Label) h = Math.Max(h, TextHeight(c.Text, c.Font, Math.Max(40, w - Padding.Horizontal)));
                     if (h < 1) h = 16;
@@ -1516,16 +1522,17 @@ namespace Nvk.Cad
                         if (w < 40 || w > maxW) w = maxW;
                         int h = Math.Max(c.Height, c.MinimumSize.Height);
                         if (c is Button) h = Math.Max(h, 30);
-                        if (c is ComboBox) h = Math.Max(h, 32);
-                        if (c is CheckBox) h = Math.Max(h, 26);
+                        if (c is ComboBox) h = Math.Max(h, 36);
+                        if (c is CheckBox) h = Math.Max(h, 28);
                         if (c is Label)
                         {
                             c.AutoSize = false;
                             h = Math.Max(h, TextHeight(c.Text, c.Font, w));
                         }
                         if (h < 1) h = 16;
-                        c.SetBounds(Padding.Left + c.Margin.Left, y + c.Margin.Top, w, h);
-                        y = c.Bottom + c.Margin.Bottom;
+                        int top = y + c.Margin.Top;
+                        c.SetBounds(Padding.Left + c.Margin.Left, top, w, h);
+                        y = top + h + c.Margin.Bottom;
                     }
                     if (placed == 0) return;
                     int need = y + Padding.Bottom + 6;
