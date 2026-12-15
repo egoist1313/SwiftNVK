@@ -648,7 +648,7 @@ namespace Nvk.Cad
             if (g.InManhole)
             {
                 DrawManholeShaft(btr, tr, g, sc, osh, ox, oy);
-                DrawL0L6(btr, tr, g, sc, osh, ox, oy, mL, mR, level);
+                DrawL0L6(btr, tr, g, sc, osh, ox, oy, mL, mR, level, wellStage);
                 DrawAnnot(btr, tr, g, kind, sc, mL, mR, idx, ox, oy, hw, null, true, floorSpan, wellStage);
                 return;
             }
@@ -716,7 +716,7 @@ namespace Nvk.Cad
             if (layerHatch && level >= 5)
                 DrawBackfillHatches(btr, tr, g, mL, mR, sc, osh, ox, oy, cur);
 
-            DrawL0L6(btr, tr, g, sc, osh, ox, oy, mL, mR, level);
+            DrawL0L6(btr, tr, g, sc, osh, ox, oy, mL, mR, level, wellStage);
             if (withDims)
                 DrawDims(btr, tr, g, kind, sc, mL, mR, ox, oy);
             DrawLineTags(btr, tr, g, sc, osh, ox, oy, mL, mR, level, hw);
@@ -796,13 +796,14 @@ namespace Nvk.Cad
         }
 
         /// <summary>
-        /// L6 синяя: разрыв в котловане только на L2–L4 (как pc-draw-surface).
-        /// L1 и L5 — сплошная. L0 красный пунктир без разрыва.
+        /// L6 синяя, на сечении песка чёрная.
+        /// Разрыв в котловане только на L2–L4. L1 и L5 — сплошная. L0 красный пунктир без разрыва.
         /// </summary>
-        static void DrawL0L6(BlockTableRecord btr, Transaction tr, SectionGeom g, double sc, double osh, double ox, double oy, double mL, double mR, int level)
+        static void DrawL0L6(BlockTableRecord btr, Transaction tr, SectionGeom g, double sc, double osh, double ox, double oy, double mL, double mR, int level, int wellStage)
         {
             bool gapL6 = TrenchGeom.GapSurface(level);
-            DrawSurfWings(btr, tr, g, false, sc, osh, ox, oy, mL, mR, gapL6, Aci(5), 18, null);
+            bool sand = wellStage == 2 || (wellStage <= 0 && level == (int)ProfileKind.Pesok);
+            DrawSurfWings(btr, tr, g, false, sc, osh, ox, oy, mL, mR, gapL6, Aci(sand ? (short)7 : (short)5), 18, null);
             if (g.Pavement > 1e-6)
                 DrawSurfWings(btr, tr, g, true, sc, osh, ox, oy, mL, mR, false, Aci(1), 18, "DASHED");
         }
