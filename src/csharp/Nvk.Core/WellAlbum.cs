@@ -479,6 +479,12 @@ namespace Nvk.Core
         public const string LayerWellDash = "NVK-MH-КРУГ";
         /// <summary>Круг колодца на плане колодца, сплошная, вес 0,30.</summary>
         public const string LayerWellSolid = "NVK-MH-КРУГ-К";
+        /// <summary>Выноска точки отбора на плане песка.</summary>
+        public const string LayerSampSand = "NVK-MH-ПРОБ-П";
+        /// <summary>Выноска точки отбора на плане разработки.</summary>
+        public const string LayerSampPit = "NVK-MH-ПРОБ-Р";
+        /// <summary>Полка выноски отбора за контуром, м.</summary>
+        public const double SampShelfOut = 0.5;
         /// <summary>Видовые таблиц характерных точек и отбора проб.</summary>
         public const int TableScale = 1000;
 
@@ -511,14 +517,14 @@ namespace Nvk.Core
                         || Eq(layer, "NVK-MH-TXT") || Eq(layer, "NVK-MH-BERM")
                         || Eq(layer, "NVK-MH-SLOPE")
                         || Eq(layer, "NVK-MH-КОЛ-ПЕСОК") || Eq(layer, "NVK-MH-В-ПЕСОК")
-                        || Eq(layer, LayerWellDash)
+                        || Eq(layer, LayerWellDash) || Eq(layer, LayerSampSand)
                         || Eq(layer, LayerDim) || Eq(layer, LayerSec);
                 case 1:
                     return Eq(layer, "NVK-MH-BERM") || Eq(layer, "NVK-MH-PIT")
                         || Eq(layer, "NVK-MH-SLOPE") || Eq(layer, "NVK-MH-TXT")
                         || Eq(layer, "NVK-MH-PIPE-C") || Eq(layer, "NVK-MH-PIPE-R")
                         || Eq(layer, "NVK-MH-В-РАЗР")
-                        || Eq(layer, LayerWellDash)
+                        || Eq(layer, LayerWellDash) || Eq(layer, LayerSampPit)
                         || Eq(layer, LayerDim) || Eq(layer, LayerSec);
                 case 2:
                     return Eq(layer, "NVK-MH-PIT") || Eq(layer, "NVK-MH-TXT")
@@ -770,6 +776,77 @@ namespace Nvk.Core
                 h = h * 31 + handle[i];
             if (h == 0) h = 1;
             return h < 0 ? -h : h;
+        }
+
+        /// <summary>Зерно точки отбора. Песок — лист 0, разработка — остальные.</summary>
+        public static int SampleSeed(string handle, int salt, int sheet)
+        {
+            int seed = SeedOf(handle);
+            if (salt != 0) seed ^= salt;
+            if (seed == 0) seed = 1;
+            if (seed < 0) seed = -seed;
+            return seed + (sheet == 0 ? 101 : 307);
+        }
+
+        /// <summary>Подпись выноски, та же, что строка таблицы: т1, т2.</summary>
+        public static string SampleLabel(int n)
+        {
+            if (n < 1) n = 1;
+            return "т" + n.ToString(CultureInfo.InvariantCulture);
+        }
+
+        /// <summary>
+        /// Полка за контуром. Луч из центра колодца через точку отбора,
+        /// затем outM после выхода из кольца.
+        /// </summary>
+        public static void SampleShelf(double wx, double wy, double sx, double sy,
+            IList<WellPt> ring, double outM, out double tx, out double ty)
+        {
+            if (outM < 0.0) outM = 0.0;
+            double dx = sx - wx;
+            double dy = sy - wy;
+            double len = Math.Sqrt(dx * dx + dy * dy);
+            double ux;
+            double uy;
+            if (len < 1e-6)
+            {
+                ux = 0.0;
+                uy = 1.0;
+                len = 0.0;
+            }
+            else
+            {
+                ux = dx / len;
+                uy = dy / len;
+            }
+            double exit = RayExit(wx, wy, ux, uy, ring);
+            double reach = exit > len ? exit : len;
+            tx = wx + ux * (reach + outM);
+            ty = wy + uy * (reach + outM);
+        }
+
+        static double RayExit(double ox, double oy, double ux, double uy, IList<WellPt> ring)
+        {
+            if (ring == null || ring.Count < 2) return 0.0;
+            double best = 0.0;
+            int n = ring.Count;
+            for (int i = 0; i < n; i++)
+            {
+                var a = ring[i];
+                var b = ring[(i + 1) % n];
+                double ex = b.X - a.X;
+                double ey = b.Y - a.Y;
+                double det = ux * ey - uy * ex;
+                if (Math.Abs(det) < 1e-12) continue;
+                double rx = a.X - ox;
+                double ry = a.Y - oy;
+                double t = (rx * ey - ry * ex) / det;
+                double u = (uy * rx - ux * ry) / det;
+                if (t < -1e-6) continue;
+                if (u < -1e-6 || u > 1.0 + 1e-6) continue;
+                if (t > best) best = t;
+            }
+            return best;
         }
 
         /// <summary>

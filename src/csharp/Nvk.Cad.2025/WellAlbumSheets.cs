@@ -59,7 +59,8 @@ namespace Nvk.Cad
             "NVK-MH-TXT", "NVK-MH-PIPE-C", "NVK-MH-PIPE-R",
             "NVK-MH-КОЛ-ПЕСОК", "NVK-MH-КОЛ-ЗАС", "NVK-MH-ЗАСЫПКА", "NVK-MH-КОЛ-S", "NVK-MH-КОЛ-Z",
             "NVK-MH-В-РАЗР", "NVK-MH-В-ПЕСОК", "NVK-MH-В-ЗАС",
-            "NVK-MH-HATCH-WELL"
+            "NVK-MH-HATCH-WELL",
+            WellAlbum.LayerSampSand, WellAlbum.LayerSampPit
         };
 
         public static string Build(Document doc)
@@ -416,7 +417,7 @@ namespace Nvk.Cad
                 f.Ex = WellAlbum.RoundedBermMinusTrench(r.SBermGross, r.TrenchArea, r.SFloor, r.HExc);
                 f.SandV = WellAlbum.RoundedPrism(r.SandTop, r.SandBot, r.HSand);
                 f.BfV = WellAlbum.RoundedPrism(r.BfTop, r.BfBot, r.HBf);
-                int sampleSeed = seed + (sheet == 0 ? 101 : 307);
+                int sampleSeed = WellAlbum.SampleSeed(r.Handle, salt, sheet);
                 double sx, sy;
                 bool ok = false;
                 if (sheet == 0)
@@ -1106,7 +1107,7 @@ namespace Nvk.Cad
                 var f = facts[i];
                 if (!f.HasSample) continue;
                 n++;
-                sb.Append("т").Append(n.ToString()).Append("  ")
+                sb.Append(WellAlbum.SampleLabel(n)).Append("  ")
                     .Append(f.Sy.ToString("0.000", ru)).Append("  ")
                     .Append(f.Sx.ToString("0.000", ru)).Append("\\P");
             }
@@ -1486,9 +1487,12 @@ namespace Nvk.Cad
                 NvkLayers.EnsureOne(db, tr, PlanView.LayerSit, 5, false, false);
                 NvkLayers.EnsureOne(db, tr, LayerChar, 7, false, false);
                 NvkLayers.EnsureOne(db, tr, LayerProbe, 7, false, false);
+                NvkLayers.EnsureOne(db, tr, WellAlbum.LayerSampSand, 7, false, false);
+                NvkLayers.EnsureOne(db, tr, WellAlbum.LayerSampPit, 7, false, false);
                 EraseModel(db, tr);
                 DrawSituation(db, tr);
                 DrawTables(db, tr);
+                DrawSampleLeaders(db, tr);
                 tr.Commit();
             }
         }
@@ -1505,7 +1509,9 @@ namespace Nvk.Cad
                 if (ent == null || ent.IsErased) continue;
                 string layer = ent.Layer ?? "";
                 if (string.Equals(layer, LayerChar, StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(layer, LayerProbe, StringComparison.OrdinalIgnoreCase))
+                    || string.Equals(layer, LayerProbe, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(layer, WellAlbum.LayerSampSand, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(layer, WellAlbum.LayerSampPit, StringComparison.OrdinalIgnoreCase))
                 {
                     kill.Add(id);
                     continue;
@@ -1684,6 +1690,85 @@ namespace Nvk.Cad
                 WellAlbum.SampTableTitle, SampleBody(1), NvkSession.WellSampPitWin);
         }
 
+        /// <summary>
+        /// Стрелка в точке отбора, полка за контуром. Номер как в таблице.
+        /// Песок и разработка — разные точки и разные слои.
+        /// </summary>
+        static void DrawSampleLeaders(Database db, Transaction tr)
+        {
+            var rows = WellAlbumSession.Rows;
+            if (db == null || tr == null || rows == null || rows.Count == 0) return;
+            var bt = (BlockTable)tr.GetObject(db.BlockTableId, OpenMode.ForRead);
+            var ms = (BlockTableRecord)tr.GetObject(bt[BlockTableRecord.ModelSpace], OpenMode.ForWrite);
+            int sand = PlaceSampleLeaders(ms, tr, 0, WellAlbum.LayerSampSand);
+            int pit = PlaceSampleLeaders(ms, tr, 1, WellAlbum.LayerSampPit);
+            if (sand + pit > 0)
+                NvkLog.Write("[НВК] выноска отбора  песок " + sand.ToString()
+                    + "  разработка " + pit.ToString());
+        }
+
+        static int PlaceSampleLeaders(BlockTableRecord ms, Transaction tr, int sheet, string layer)
+        {
+            var rows = WellAlbumSession.Rows;
+            if (rows == null) return 0;
+            int salt = WellAlbumSession.Salt;
+            double rot = WellPitDrawer.PlanTextRot();
+            int n = 0;
+            for (int i = 0; i < rows.Count; i++)
+            {
+                var r = rows[i];
+                if (r == null) continue;
+                int sampleSeed = WellAlbum.SampleSeed(r.Handle, salt, sheet);
+                double sx, sy;
+                IList<WellPt> ring;
+                bool ok;
+                if (sheet == 0)
+                {
+                    ring = r.Sand;
+                    ok = WellAlbum.SamplePoint(ring, null, sampleSeed, out sx, out sy);
+                }
+                else
+                {
+                    ring = r.Floor;
+                    ok = WellAlbum.SamplePoint(ring, WellAlbumSession.Trenches, sampleSeed, out sx, out sy);
+                }
+                if (!ok) continue;
+                n++;
+                double tx, ty;
+                WellAlbum.SampleShelf(r.X, r.Y, sx, sy, ring, WellAlbum.SampShelfOut, out tx, out ty);
+                var ml = NvkLeader.Make(ms, tr, layer, sx, sy, tx, ty, WellAlbum.SampleLabel(n), rot);
+                StyleSampleLeader(ml);
+            }
+            return n;
+        }
+
+        /// <summary>Как выноска площадей: 2.5 мм на листе плана, без аннотативности.</summary>
+        static void StyleSampleLeader(MLeader ml)
+        {
+            if (ml == null) return;
+            double n = NvkUiState.WellVpPlan;
+            if (n < 1.0) n = 200.0;
+            double h = PlanView.PaperMmToModel(WellPlanNote.TextMm, n);
+            if (h < 0.05) h = 0.5;
+            try { ml.Annotative = AnnotativeStates.False; } catch (Exc) { }
+            ml.Color = AcadColor.FromColorIndex(ColorMethod.ByAci, 7);
+            try { ml.ArrowSize = h; } catch (Exc) { }
+            try { ml.DoglegLength = Math.Max(0.15, h * 0.8); } catch (Exc) { }
+            try
+            {
+                var mt = ml.MText;
+                if (mt != null)
+                {
+                    mt.TextHeight = h;
+                    mt.Color = AcadColor.FromColorIndex(ColorMethod.ByAci, 7);
+                    mt.Rotation = WellPitDrawer.PlanTextRot();
+                    ml.MText = mt;
+                }
+            }
+            catch (Exc) { }
+            try { ml.TextHeight = h; } catch (Exc) { }
+        }
+
         static List<string[]> SampleBody(int sheet)
         {
             var body = new List<string[]>();
@@ -1694,7 +1779,7 @@ namespace Nvk.Cad
                 var f = facts[i];
                 if (f == null || !f.HasSample) continue;
                 n++;
-                body.Add(TableLayout.CoordRow("т" + n.ToString(), f.Sx, f.Sy));
+                body.Add(TableLayout.CoordRow(WellAlbum.SampleLabel(n), f.Sx, f.Sy));
             }
             return body;
         }

@@ -162,6 +162,34 @@ namespace Nvk.Core.Tests
             Assert.False(WellAlbum.PlanLayerOn(1, WellAlbum.LayerWellSolid));
             Assert.True(WellAlbum.PlanLayerOn(2, WellAlbum.LayerWellSolid));
             Assert.False(WellAlbum.PlanLayerOn(3, WellAlbum.LayerWellSolid));
+            Assert.True(WellAlbum.PlanLayerOn(0, WellAlbum.LayerSampSand));
+            Assert.False(WellAlbum.PlanLayerOn(1, WellAlbum.LayerSampSand));
+            Assert.False(WellAlbum.PlanLayerOn(2, WellAlbum.LayerSampSand));
+            Assert.False(WellAlbum.PlanLayerOn(3, WellAlbum.LayerSampSand));
+            Assert.False(WellAlbum.PlanLayerOn(0, WellAlbum.LayerSampPit));
+            Assert.True(WellAlbum.PlanLayerOn(1, WellAlbum.LayerSampPit));
+            Assert.False(WellAlbum.PlanLayerOn(2, WellAlbum.LayerSampPit));
+            Assert.False(WellAlbum.PlanLayerOn(3, WellAlbum.LayerSampPit));
+        }
+
+        [Fact]
+        public void SampleShelfSitsOutsideTheRing()
+        {
+            var ring = Square(-2, 2);
+            double tx, ty;
+            WellAlbum.SampleShelf(0, 0, 1, 0, ring, WellAlbum.SampShelfOut, out tx, out ty);
+            Assert.Equal(2.5, tx, 6);
+            Assert.Equal(0.0, ty, 6);
+            Assert.False(WellPitGeom.PointInPoly(ring, tx, ty));
+            WellAlbum.SampleShelf(0, 0, 0, 0, ring, 0.5, out tx, out ty);
+            Assert.Equal(0.0, tx, 6);
+            Assert.Equal(2.5, ty, 6);
+            Assert.Equal("т1", WellAlbum.SampleLabel(1));
+            Assert.Equal("т12", WellAlbum.SampleLabel(12));
+            int a = WellAlbum.SampleSeed("1A2B", 5, 0);
+            Assert.Equal(a, WellAlbum.SampleSeed("1A2B", 5, 0));
+            Assert.NotEqual(a, WellAlbum.SampleSeed("1A2B", 5, 1));
+            Assert.NotEqual(a, WellAlbum.SampleSeed("1A2B", 9, 0));
         }
 
         [Fact]

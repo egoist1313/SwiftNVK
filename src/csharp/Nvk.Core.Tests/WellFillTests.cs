@@ -50,6 +50,14 @@ namespace Nvk.Core.Tests
             Assert.True(WellCutStage.PlanLayerOn(ProfileKind.Truba, WellAlbum.LayerWellSolid));
             Assert.False(WellCutStage.PlanLayerOn(ProfileKind.Pesok, WellAlbum.LayerWellSolid));
             Assert.False(WellCutStage.PlanLayerOn(ProfileKind.Zasypka, WellAlbum.LayerWellDash));
+            Assert.True(WellCutStage.PlanLayerOn(ProfileKind.Pesok, WellAlbum.LayerSampSand));
+            Assert.False(WellCutStage.PlanLayerOn(ProfileKind.Razrabotka, WellAlbum.LayerSampSand));
+            Assert.False(WellCutStage.PlanLayerOn(ProfileKind.Truba, WellAlbum.LayerSampSand));
+            Assert.False(WellCutStage.PlanLayerOn(ProfileKind.Zasypka, WellAlbum.LayerSampSand));
+            Assert.True(WellCutStage.PlanLayerOn(ProfileKind.Razrabotka, WellAlbum.LayerSampPit));
+            Assert.False(WellCutStage.PlanLayerOn(ProfileKind.Pesok, WellAlbum.LayerSampPit));
+            Assert.False(WellCutStage.PlanLayerOn(ProfileKind.Truba, WellAlbum.LayerSampPit));
+            Assert.False(WellCutStage.PlanLayerOn(ProfileKind.Zasypka, WellAlbum.LayerSampPit));
         }
 
         [Fact]

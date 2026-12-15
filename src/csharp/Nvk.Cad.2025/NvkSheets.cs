@@ -394,7 +394,8 @@ namespace Nvk.Cad
             "NVK-MH-PIPE-C", "NVK-MH-PIPE-R",
             "NVK-MH-HATCH-TR", "NVK-MH-HATCH-WELL", "NVK-MH-HATCH-BF",
             "NVK-MH-РАЗРАБОТКА", "NVK-MH-ЗАСЫПКА",
-            "NVK-MH-TXT"
+            "NVK-MH-TXT",
+            WellAlbum.LayerSampSand, WellAlbum.LayerSampPit
         };
 
         /// <summary>План колодцев отдельно от NVK-PLAN труб.</summary>
