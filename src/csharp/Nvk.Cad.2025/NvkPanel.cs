@@ -50,6 +50,8 @@ namespace Nvk.Cad
         readonly CheckBox _mhJoin, _mhSheets;
         readonly Label _mhFenceLbl, _mhPlanRotLbl;
         readonly ComboBox _mhCsMode, _mhBody, _mhNeckSide, _mhShaft, _mhNeck, _mhSeries;
+        readonly TextBox _mhDn;
+        bool _mhDnLock;
         readonly ComboBox _mhNote;
         readonly Button[] _sheetEdit = new Button[4];
         bool _noteLock;
@@ -362,11 +364,14 @@ namespace Nvk.Cad
             mhFill.Controls.Add(_mhConc);
             _mhPlas = MhSub();
             _mhShaft = Combo(_mhPlas, "Типоразмер", WellCatalog.PlasticSeriesUi);
+            _mhShaft.SelectedIndexChanged += (s, e) => SyncPlasDn();
+            _mhDn = Num(_mhPlas, "DN, мм", "");
+            _mhDn.TextChanged += (s, e) => DnTyped();
             _mhNeck = Combo(_mhPlas, "Верх", WellCatalog.PlasticConeUi);
             _mhNeck.SelectedIndexChanged += (s, e) => SyncPlasTop();
             _mhNeckSide = Combo(_mhPlas, "Смещение горловины", new[] { "По центру", "Влево", "Вправо" });
             _mhAutoPlas = Chk(_mhPlas, "Авто по высоте колодца", true);
-            _mhPlas.Controls.Add(Hint("Шахты 1,00 / 0,50 / 0,25 м. Авто — по высоте каждого колодца. Числа ниже — шаблон, если авто снято."));
+            _mhPlas.Controls.Add(Hint("Шахты 1,00 / 0,50 / 0,25 м. Типоразмер 600, 1000, 1500, 2000 или свой DN в поле ниже. Авто берёт диаметр колодца. Числа колец — шаблон, если авто снято."));
             _mhPlasParts = MakePlasShaftGrid(_mhPlas);
             _mhPlas.Controls.Add(FitBtn(Btn("Подобрать шахты (H=3 м)", AutoPlasParts, 240)));
             mhFill.Controls.Add(_mhPlas);
@@ -610,7 +615,12 @@ namespace Nvk.Cad
             if (_mhSeries != null && string.IsNullOrEmpty(NvkUiState.WellParts))
                 _mhSeries.SelectedIndex = 1;
             FillMhParts(NvkUiState.WellParts);
+            _mhDnLock = true;
             PickItem(_mhShaft, WellCatalog.PlasticSeriesUiOf(NvkUiState.WellShaftCode), 0);
+            int plasMm = WellCatalog.PlasticMmOf(NvkUiState.WellShaftCode);
+            if (_mhDn != null && plasMm >= 200)
+                _mhDn.Text = plasMm.ToString();
+            _mhDnLock = false;
             PickItem(_mhNeck, WellCatalog.PlasticConeUiOf(NvkUiState.WellNeckCode), 0);
             if (_mhNeckSide != null)
             {
@@ -833,8 +843,8 @@ namespace Nvk.Cad
             if (_mhHatch != null) NvkUiState.WellShowHatch = _mhHatch.Checked;
             NvkUiState.WellParts = ReadMhParts();
             NvkUiState.WellPlasParts = ReadPlasParts();
-            if (_mhShaft != null && _mhShaft.SelectedItem != null)
-                NvkUiState.WellShaftCode = _mhShaft.SelectedItem.ToString();
+            if (_mhShaft != null)
+                NvkUiState.WellShaftCode = ShaftCodeFromUi();
             if (_mhNeck != null && _mhNeck.SelectedItem != null)
                 NvkUiState.WellNeckCode = _mhNeck.SelectedItem.ToString();
             if (_mhNeckSide != null) NvkUiState.WellNeckSide = Math.Max(0, _mhNeckSide.SelectedIndex);
@@ -1984,9 +1994,53 @@ namespace Nvk.Cad
 
         int PlasSeriesMm()
         {
-            string code = _mhShaft != null && _mhShaft.SelectedItem != null
+            return WellCatalog.PlasticSeriesMm(ShaftCodeFromUi(), 1.0);
+        }
+
+        string ShaftCodeFromUi()
+        {
+            string item = _mhShaft != null && _mhShaft.SelectedItem != null
                 ? _mhShaft.SelectedItem.ToString() : "Авто";
-            return WellCatalog.PlasticSeriesMm(code, 1.0);
+            if (item.IndexOf("авто", StringComparison.OrdinalIgnoreCase) >= 0)
+                return "Авто";
+            int mm = 0;
+            if (_mhDn != null)
+                int.TryParse((_mhDn.Text ?? "").Trim(), out mm);
+            if (mm < 200 || mm > 4000)
+                mm = WellCatalog.PlasticMmOf(item);
+            if (mm < 200 || mm > 4000)
+                return "Авто";
+            if (mm == 1000) return "Тридэвелл DN1000";
+            if (mm == 1500) return "Тридэвелл DN1500";
+            return "DN" + mm.ToString();
+        }
+
+        void SyncPlasDn()
+        {
+            if (_mhDnLock || _mhDn == null || _mhShaft == null || _mhShaft.SelectedItem == null)
+                return;
+            int mm = WellCatalog.PlasticMmOf(_mhShaft.SelectedItem.ToString());
+            if (mm < 200) return;
+            string text = mm.ToString();
+            if (_mhDn.Text == text) return;
+            _mhDnLock = true;
+            _mhDn.Text = text;
+            _mhDnLock = false;
+        }
+
+        void DnTyped()
+        {
+            if (_mhDnLock || _mhShaft == null || _mhDn == null) return;
+            int mm;
+            if (!int.TryParse((_mhDn.Text ?? "").Trim(), out mm)) return;
+            string want = WellCatalog.PlasticUiForMm(mm);
+            if (want == "Авто") return;
+            if (_mhShaft.SelectedItem != null
+                && string.Equals(_mhShaft.SelectedItem.ToString(), want, StringComparison.Ordinal))
+                return;
+            _mhDnLock = true;
+            PickItem(_mhShaft, want, 0);
+            _mhDnLock = false;
         }
 
         DataGridView MakePlasShaftGrid(Control parent)

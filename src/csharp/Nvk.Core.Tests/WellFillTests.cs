@@ -288,6 +288,69 @@ namespace Nvk.Core.Tests
         }
 
         [Fact]
+        public void PlasticSeriesKeeps600And2000AndCustom()
+        {
+            Assert.Equal(600, WellCatalog.PlasticSeriesMm("DN600", 1.0));
+            Assert.Equal(2000, WellCatalog.PlasticSeriesMm("DN2000", 1.5));
+            Assert.Equal(800, WellCatalog.PlasticSeriesMm("DN800", 1.0));
+            Assert.Equal(1000, WellCatalog.PlasticSeriesMm("Авто", 1.0));
+            Assert.Equal(1500, WellCatalog.PlasticSeriesMm("Авто", 1.5));
+            Assert.Equal("DN600", WellCatalog.PlasticSeriesUiOf("DN600"));
+            Assert.Equal("DN2000", WellCatalog.PlasticSeriesUiOf("DN2000"));
+            Assert.Equal("Свой", WellCatalog.PlasticSeriesUiOf("DN800"));
+            Assert.Equal("Тридэвелл DN1000", WellCatalog.PlasticSeriesUiOf("DN1000"));
+            Assert.Equal("Тридэвелл DN1500", WellCatalog.PlasticSeriesUiOf("Тридэвелл DN1500"));
+            Assert.Equal("DN600", WellCatalog.PlasticUiForMm(600));
+            Assert.Equal(800, WellCatalog.PlasticMmOf("DN800"));
+            Assert.Equal(0, WellCatalog.PlasticMmOf("Авто"));
+
+            var narrow = WellCatalog.Place(new WellFill
+            {
+                Body = WellBodyKind.Plastic,
+                ShaftCode = "DN600",
+                BaseCode = "Прямопроходная",
+                NeckCode = "Конус"
+            }, 1.0, 3.0);
+            Assert.Contains("DN600", narrow[0].Code);
+            Assert.Equal(0.30, narrow[0].InnerR, 3);
+            bool nShaft = false;
+            for (int i = 0; i < narrow.Count; i++)
+            {
+                if (narrow[i].Kind != WellPartKind.Shaft) continue;
+                nShaft = true;
+                Assert.Equal(0.30, narrow[i].InnerR, 3);
+                Assert.Equal(0.345, narrow[i].OuterR, 3);
+            }
+            Assert.True(nShaft);
+
+            var wide = WellCatalog.Place(new WellFill
+            {
+                Body = WellBodyKind.Plastic,
+                ShaftCode = "DN2000",
+                BaseCode = "Прямопроходная",
+                NeckCode = "Конус"
+            }, 1.0, 5.0);
+            Assert.Contains("DN2000", wide[0].Code);
+            bool wShaft = false;
+            for (int i = 0; i < wide.Count; i++)
+            {
+                if (wide[i].Kind != WellPartKind.Shaft) continue;
+                wShaft = true;
+                Assert.Equal(1.00, wide[i].InnerR, 3);
+                Assert.Equal(1.045, wide[i].OuterR, 3);
+            }
+            Assert.True(wShaft);
+
+            var own = WellCatalog.Find("Шахта DN600×500");
+            Assert.NotNull(own);
+            Assert.Equal(0.60, own.InnerD, 3);
+            Assert.Equal(0.690, own.OuterD, 3);
+            Assert.Equal(0.50, own.Height, 3);
+            var custom = WellCatalog.PlasticShaftParts(800, 3.0, "Прямопроходная", "Конус");
+            Assert.Contains("DN800", custom[0].Code);
+        }
+
+        [Fact]
         public void PlasticBothSeriesUseQuarterMeterRing()
         {
             var narrow = WellCatalog.PlasticShaftParts(1000, 2.04, "Прямопроходная", "Конус");

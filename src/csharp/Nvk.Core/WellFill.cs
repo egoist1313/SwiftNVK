@@ -206,7 +206,10 @@ namespace Nvk.Core
         };
 
         public static readonly string[] PlasticDn = { "DN400", "DN600", "DN800", "DN1000", "DN1200" };
-        public static readonly string[] PlasticSeriesUi = { "Авто", "Тридэвелл DN1000", "Тридэвелл DN1500" };
+        public static readonly string[] PlasticSeriesUi =
+        {
+            "Авто", "DN600", "Тридэвелл DN1000", "Тридэвелл DN1500", "DN2000", "Свой"
+        };
         public static readonly string[] PlasticBaseUi =
         {
             "Прямопроходная", "Угловая", "Тройниковая", "Крестовинная", "Двойная стенка"
@@ -470,31 +473,43 @@ namespace Nvk.Core
             return dst;
         }
 
-        /// <summary>Типоразмер Тридэвелл: 1000 или 1500. «Авто» — по Ø колодца Civil.</summary>
+        /// <summary>Типоразмер шахты, мм. «Авто» — 1000 или 1500 по Ø колодца Civil.</summary>
         public static int PlasticSeriesMm(string shaftCode, double innerD)
         {
-            if (!string.IsNullOrEmpty(shaftCode))
-            {
-                string s = shaftCode.Trim();
-                if (Has(s, "авто")) { /* по innerD */ }
-                else if (Has(s, "1500")) return 1500;
-                else if (Has(s, "1000")) return 1000;
-                else
-                {
-                    double d = DnMeters(s);
-                    if (d >= 1.25) return 1500;
-                    if (d >= 0.30) return 1000;
-                }
-            }
+            int mm = PlasticMmOf(shaftCode);
+            if (mm >= 200) return ClampSer(mm);
             return innerD < 1.25 ? 1000 : 1500;
+        }
+
+        /// <summary>Число из подписи типоразмера. 0 — «Авто» или подписи без DN.</summary>
+        public static int PlasticMmOf(string shaftCode)
+        {
+            if (string.IsNullOrEmpty(shaftCode) || Has(shaftCode, "авто")) return 0;
+            int mm = (int)Math.Round(DnMeters(shaftCode) * 1000.0);
+            if (mm < 200 || mm > 4000) return 0;
+            return mm;
         }
 
         public static string PlasticSeriesUiOf(string shaftCode)
         {
-            if (string.IsNullOrEmpty(shaftCode) || Has(shaftCode, "авто")) return PlasticSeriesUi[0];
-            if (Has(shaftCode, "1500")) return PlasticSeriesUi[2];
-            if (Has(shaftCode, "1000") || DnMeters(shaftCode) >= 0.30) return PlasticSeriesUi[1];
+            return PlasticUiForMm(PlasticMmOf(shaftCode));
+        }
+
+        public static string PlasticUiForMm(int mm)
+        {
+            if (mm == 600) return "DN600";
+            if (mm == 1000) return "Тридэвелл DN1000";
+            if (mm == 1500) return "Тридэвелл DN1500";
+            if (mm == 2000) return "DN2000";
+            if (mm >= 200 && mm <= 4000) return "Свой";
             return PlasticSeriesUi[0];
+        }
+
+        static int ClampSer(int ser)
+        {
+            if (ser < 200) return 200;
+            if (ser > 4000) return 4000;
+            return ser;
         }
 
         public static string PlasticBaseUiOf(string baseCode)
@@ -599,33 +614,58 @@ namespace Nvk.Core
         static PlasGeom PlasOf(int ser, string baseUi, string coneUi)
         {
             var g = new PlasGeom();
-            if (ser != 1500) ser = 1000;
+            ser = ClampSer(ser);
             g.Box = Has(coneUi, "прямоуг");
             g.Rain = !g.Box && ser == 1000 && Has(coneUi, "дожд");
             g.Steps = !g.Box && Has(coneUi, "ступ");
             g.Dbl = ser == 1500 && Has(baseUi, "двойн");
+            // 1000 и 1500 совпадают с каталогом Тридэвелл. Остальные DN — та же стенка 45 мм
+            // и те же пропорции базы и конуса, горловина 680 мм, если шахта её вмещает.
+            double t = (ser - 1000) / 500.0;
             g.ShaftIn = ser * 0.001;
-            g.ShaftOut = ser == 1000 ? 1.090 : 1.590;
+            g.ShaftOut = g.ShaftIn + 0.090;
             g.NeckIn = 0.680;
+            if (g.ShaftIn < g.NeckIn + 0.12)
+                g.NeckIn = Math.Max(0.30, g.ShaftIn - 0.10);
             g.NeckWall = 0.015;
-            g.FlangeIn = ser == 1000 ? 0.927 : 1.417;
-            g.ConeH = g.Rain ? 0.720 : (ser == 1000 ? 0.750 : 1.000);
-            g.NeckCylH = g.Rain ? 0.0 : (ser == 1000 ? 0.432 : 0.398);
+            double inset = 0.073 + t * 0.010;
+            if (inset < 0.04) inset = 0.04;
+            if (inset > 0.12) inset = 0.12;
+            g.FlangeIn = g.ShaftIn - inset;
+            if (g.FlangeIn < g.NeckIn) g.FlangeIn = g.NeckIn;
+            g.ConeH = 0.750 + t * 0.250;
+            if (g.ConeH < 0.35) g.ConeH = 0.35;
+            if (g.ConeH > 1.60) g.ConeH = 1.60;
+            g.NeckCylH = 0.432 + t * (0.398 - 0.432);
+            if (g.NeckCylH < 0.20) g.NeckCylH = 0.20;
+            if (g.NeckCylH > 0.55) g.NeckCylH = 0.55;
+            if (g.Rain)
+            {
+                g.ConeH = 0.720;
+                g.NeckCylH = 0.0;
+            }
             g.TaperH = g.ConeH - g.NeckCylH;
-            if (g.TaperH < 0.15) g.TaperH = g.ConeH;
+            if (g.TaperH < 0.15)
+            {
+                g.TaperH = Math.Min(g.ConeH, 0.15);
+                g.NeckCylH = g.ConeH - g.TaperH;
+                if (g.NeckCylH < 0.0) g.NeckCylH = 0.0;
+            }
             if (g.Box)
             {
                 g.ConeH = 0;
                 g.NeckCylH = 0;
                 g.TaperH = 0;
             }
-            g.BaseH = ser == 1000 ? 0.750 : 1.200;
+            g.BaseH = 0.750 + t * 0.450;
+            if (g.BaseH < 0.35) g.BaseH = 0.35;
+            if (g.BaseH > 1.80) g.BaseH = 1.80;
             g.FormH = 0.200;
             var hatch = Find("Люк-Т");
             g.HatchH = hatch != null ? hatch.Height : 0.09;
             g.Cap = g.BaseH + g.ConeH + g.FormH + g.HatchH;
-            g.FormIn = 0.750;
-            g.FormOut = ser == 1000 ? 1.250 : 1.750;
+            g.FormIn = ser >= 900 ? 0.750 : Math.Max(0.40, g.ShaftIn - 0.05);
+            g.FormOut = g.ShaftOut + 0.160;
             return g;
         }
 
@@ -642,13 +682,13 @@ namespace Nvk.Core
 
         public static WellPart MakePlasticShaft(int ser, double heightM)
         {
-            if (ser != 1500) ser = 1000;
+            ser = ClampSer(ser);
             double h = 1.00;
             if (heightM < 0.375) h = 0.25;
             else if (heightM < 0.75) h = 0.50;
             int mm = (int)Math.Round(h * 1000.0);
             double id = ser * 0.001;
-            double od = ser == 1000 ? 1.090 : 1.590;
+            double od = id + 0.090;
             return new WellPart
             {
                 Code = "Шахта DN" + ser.ToString(CultureInfo.InvariantCulture)
@@ -670,7 +710,7 @@ namespace Nvk.Core
             if (i < 0) return false;
             i += 2;
             ser = ReadDigits(code, ref i);
-            if (ser != 1000 && ser != 1500) return false;
+            if (ser < 200 || ser > 4000) return false;
             while (i < code.Length && (code[i] < '0' || code[i] > '9')) i++;
             int mm = ReadDigits(code, ref i);
             if (mm == 250) height = 0.25;
@@ -727,7 +767,7 @@ namespace Nvk.Core
 
         public static int[] PlasticShaftQty(int ser, double wellHeight, string baseCode, string neckCode, WellFill fill)
         {
-            if (ser != 1500) ser = 1000;
+            ser = ClampSer(ser);
             var g = PlasOf(ser, PlasticBaseUiOf(baseCode), PlasticConeUiOf(neckCode));
             double need = wellHeight - CapOf(g, fill);
             if (need < 0.20) need = 0.20;
@@ -741,7 +781,7 @@ namespace Nvk.Core
 
         public static List<WellPart> PlasticShaftParts(int ser, double wellHeight, string baseCode, string neckCode, WellFill fill)
         {
-            if (ser != 1500) ser = 1000;
+            ser = ClampSer(ser);
             var rings = TridevellRingHeights(ser);
             var qty = PlasticShaftQty(ser, wellHeight, baseCode, neckCode, fill);
             var list = new List<WellPart>();
@@ -775,8 +815,8 @@ namespace Nvk.Core
                 if (!any) found = ps;
                 any = true;
             }
-            if (!any) return null;
-            ser = found == 1500 ? 1500 : 1000;
+            if (!any || found < 200 || found > 4000) return null;
+            ser = found;
             var rings = TridevellRingHeights(ser);
             var qty = new int[rings.Length];
             for (int i = 0; i < fill.Parts.Count; i++)
