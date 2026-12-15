@@ -252,7 +252,7 @@ namespace Nvk.Core.Tests
             Assert.Equal(0.2, slice.HSand, 6);
             Assert.Equal(1.1, slice.HBf, 6);
             string sand = WellAlbum.SandFormula(new[] { 2.0 }, new[] { 1.0 }, new[] { 0.50 });
-            Assert.Contains("a*b*h=2,00*1,00*0,50", sand);
+            Assert.Contains("V=a*b*H=2,00*1,00*0,50", sand);
             Assert.Contains("=1,00 м3", sand);
             Assert.Contains("Объем песчаного основания", sand);
             string pit = WellAlbum.ExcavationFormula(

@@ -474,12 +474,14 @@ namespace Nvk.Core
             return dst;
         }
 
-        /// <summary>Типоразмер шахты, мм. «Авто» — 1000 или 1500 по Ø колодца Civil.</summary>
+        /// <summary>Типоразмер шахты, мм. «Авто» — диаметр колодца Civil, в мм.</summary>
         public static int PlasticSeriesMm(string shaftCode, double innerD)
         {
             int mm = PlasticMmOf(shaftCode);
             if (mm >= 200) return ClampSer(mm);
-            return innerD < 1.25 ? 1000 : 1500;
+            int fromWell = (int)Math.Round(innerD * 1000.0);
+            if (fromWell < 200) return 1000;
+            return ClampSer(fromWell);
         }
 
         /// <summary>Число из подписи типоразмера. 0 — «Авто» или подписи без DN.</summary>

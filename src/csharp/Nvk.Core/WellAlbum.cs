@@ -32,7 +32,7 @@ namespace Nvk.Core
     /// Площади альбома колодца. Три горизонтали: бровка котлована,
     /// поверхность песка, подошва.
     /// Разработка — бровка и подошва минус траншея (колодец остаётся в выемке).
-    /// Песок — прямоугольник подушки: объём a*b*h, стороны контура и толщина.
+    /// Песок — прямоугольник подушки: объём V=a*b*H, стороны контура и толщина.
     /// Засыпка — бровка и поверхность песка минус траншея и минус часть
     /// колодца, которая шире траншеи.
     /// Засыпка: (S1+S2)/2*Hср. Разработка печатает (Sбр+Sпод)/2*Hср.
@@ -221,7 +221,7 @@ namespace Nvk.Core
             return Num(design) + "\\XД" + Num(fact);
         }
 
-        /// <summary>Объём подушки: сторона a * сторона b * толщина h.</summary>
+        /// <summary>Объём подушки: V = a * b * H.</summary>
         public static string SandFormula(IList<double> sideA, IList<double> sideB, IList<double> thick)
         {
             var parts = new StringBuilder();
@@ -241,7 +241,7 @@ namespace Nvk.Core
             }
             sum = Math.Round(sum, 2);
             if (parts.Length == 0) parts.Append("0,00");
-            return "Объем песчаного основания: a*b*h=" + parts + "=" + Num(sum) + " м3";
+            return "Объем песчаного основания: V=a*b*H=" + parts + "=" + Num(sum) + " м3";
         }
 
         /// <summary>Две соседние стороны прямоугольника. a — первое ребро, b — следующее.</summary>
@@ -305,7 +305,7 @@ namespace Nvk.Core
             return ThreeLines(berm, floor, h);
         }
 
-        /// <summary>Песок: две стороны подушки и толщина. Объём на листе — a*b*h.</summary>
+        /// <summary>Песок: две стороны подушки и толщина. Объём на листе — V=a*b*H.</summary>
         public static string LeaderSand(double a, double b, double h)
         {
             return SideLine("a", a) + "\\P" + SideLine("b", b) + "\\P" + SideLine("h", h);

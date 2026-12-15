@@ -309,6 +309,8 @@ namespace Nvk.Core.Tests
             Assert.Equal(800, WellCatalog.PlasticSeriesMm("DN800", 1.0));
             Assert.Equal(1000, WellCatalog.PlasticSeriesMm("Авто", 1.0));
             Assert.Equal(1500, WellCatalog.PlasticSeriesMm("Авто", 1.5));
+            Assert.Equal(2000, WellCatalog.PlasticSeriesMm("Авто", 2.0));
+            Assert.Equal(600, WellCatalog.PlasticSeriesMm("Авто", 0.6));
             Assert.Equal("DN600", WellCatalog.PlasticSeriesUiOf("DN600"));
             Assert.Equal("DN2000", WellCatalog.PlasticSeriesUiOf("DN2000"));
             Assert.Equal("Свой", WellCatalog.PlasticSeriesUiOf("DN800"));
@@ -327,6 +329,14 @@ namespace Nvk.Core.Tests
             }, 1.0, 3.0);
             Assert.Contains("DN600", narrow[0].Code);
             Assert.Equal(0.30, narrow[0].InnerR, 3);
+            var wideAuto = WellCatalog.Place(new WellFill
+            {
+                Body = WellBodyKind.Plastic,
+                ShaftCode = "Авто",
+                BaseCode = "Прямопроходная",
+                NeckCode = "Конус"
+            }, 2.0, 3.0);
+            Assert.Contains("DN2000", wideAuto[0].Code);
             bool nShaft = false;
             for (int i = 0; i < narrow.Count; i++)
             {
