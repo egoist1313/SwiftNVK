@@ -814,9 +814,8 @@ namespace Nvk.Cad
                         continue;
                     }
                     try { vp.Locked = false; } catch { }
-                    bool keep = !_forcePlan
-                        && keepPaper.Contains(s.Key)
-                        && !KeepLivePaper(s.Key);
+                    bool keep = keepPaper.Contains(s.Key)
+                        && (NvkUiState.WellKeepVp || (!_forcePlan && !KeepLivePaper(s.Key)));
                     if (!keep)
                     {
                         try { vp.Width = s.W; } catch { }
@@ -833,7 +832,7 @@ namespace Nvk.Cad
                     if (s.Win != null && s.Win.Valid)
                     {
                         double twist = SheetSnap.IsSitKey(s.Key) ? 0.0 : s.TwistDeg;
-                        AimVp(vp, s.Win, s.ScaleN, s.Key, twist, px0, py0, px1, py1);
+                        AimVp(vp, s.Win, s.ScaleN, s.Key, twist, px0, py0, px1, py1, !keep);
                     }
                     else if (s.HasView && !SheetSnap.IsSitKey(s.Key))
                         AimStored(vp, s);
@@ -1576,14 +1575,15 @@ namespace Nvk.Cad
         }
 
         static void AimVp(Viewport vp, SheetWin win, int scaleN, string key, double twistDeg,
-            double sheetX0, double sheetY0, double sheetX1, double sheetY1)
+            double sheetX0, double sheetY0, double sheetX1, double sheetY1, bool growFrame)
         {
             if (vp == null || win == null || !win.Valid) return;
             double cx = (win.MinX + win.MaxX) * 0.5;
             double cy = (win.MinY + win.MaxY) * 0.5;
             double twist = PlanView.TwistRad(twistDeg);
             try { vp.Locked = false; } catch { }
-            GrowContentFrame(vp, key, win.Width, win.Height, scaleN, sheetX0, sheetY0, sheetX1, sheetY1);
+            if (growFrame)
+                GrowContentFrame(vp, key, win.Width, win.Height, scaleN, sheetX0, sheetY0, sheetX1, sheetY1);
             double viewH = SheetSnap.ViewHeightAtScale(vp.Height, scaleN);
             try { vp.On = true; } catch { }
             try { vp.PerspectiveOn = false; } catch { }

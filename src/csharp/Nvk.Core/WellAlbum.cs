@@ -820,6 +820,36 @@ namespace Nvk.Core
             return design + u * amp;
         }
 
+        /// <summary>Зерно факта альбома: соль, ноль становится 1, знак снимается.</summary>
+        public static int FactSeed(string handle, int salt)
+        {
+            int seed = SeedOf(handle);
+            if (salt != 0) seed ^= salt;
+            if (seed == 0) seed = 1;
+            if (seed < 0) seed = -seed;
+            return seed;
+        }
+
+        /// <summary>
+        /// Толщина подушки от сдвига дна. Сдвиг больше нуля — дно выше, песка меньше.
+        /// Низ песка и дно котлована — одна отметка.
+        /// sandAmp больше нуля ограничивает изменение толщины. Ноль ограничение снимает.
+        /// </summary>
+        public static void SandFromBottom(double designThick, double designBot, double bottomDelta,
+            double sandAmp, out double thick, out double bottom)
+        {
+            if (designThick < 0.0) designThick = 0.0;
+            double dThick = -bottomDelta;
+            if (sandAmp > 1e-12)
+            {
+                if (dThick > sandAmp) dThick = sandAmp;
+                if (dThick < -sandAmp) dThick = -sandAmp;
+            }
+            thick = designThick + dThick;
+            if (thick < 0.0) thick = 0.0;
+            bottom = designBot + bottomDelta;
+        }
+
         public static int SeedOf(string handle)
         {
             if (string.IsNullOrEmpty(handle)) return 1;

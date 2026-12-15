@@ -80,6 +80,33 @@ namespace Nvk.Core.Tests
         }
 
         [Fact]
+        public void SandThicknessFollowsThePitBottom()
+        {
+            double thick, bot;
+            WellAlbum.SandFromBottom(0.10, 50.0, -0.04, 0.0, out thick, out bot);
+            Assert.Equal(0.14, thick, 6);
+            Assert.Equal(49.96, bot, 6);
+            WellAlbum.SandFromBottom(0.10, 50.0, 0.04, 0.0, out thick, out bot);
+            Assert.Equal(0.06, thick, 6);
+            Assert.Equal(50.04, bot, 6);
+            WellAlbum.SandFromBottom(0.10, 50.0, 0.40, 0.0, out thick, out bot);
+            Assert.Equal(0.0, thick, 6);
+            Assert.Equal(50.40, bot, 6);
+            WellAlbum.SandFromBottom(0.10, 50.0, -0.08, 0.02, out thick, out bot);
+            Assert.Equal(0.12, thick, 6);
+            Assert.Equal(49.92, bot, 6);
+            int seed = WellAlbum.FactSeed("1A2B", 3);
+            Assert.Equal(seed, WellAlbum.FactSeed("1A2B", 3));
+            double d1 = WellAlbum.Fact(0.0, 0.05, seed, 16);
+            double d2 = WellAlbum.Fact(0.0, 0.05, seed, 16);
+            Assert.Equal(d1, d2, 9);
+            Assert.InRange(d1, -0.05, 0.05);
+            WellAlbum.SandFromBottom(0.10, 50.0, d1, 0.05, out thick, out bot);
+            Assert.Equal(50.0 + d1, bot, 9);
+            Assert.Equal(0.10 - d1, thick, 9);
+        }
+
+        [Fact]
         public void AlbumLayoutsAreNotPipeSheets()
         {
             Assert.Equal(4, WellAlbum.LayoutNames.Length);

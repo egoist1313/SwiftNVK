@@ -206,6 +206,7 @@ namespace Nvk.Cad
                 : 0;
 
             var keep = new Dictionary<string, ObjectId>(StringComparer.OrdinalIgnoreCase);
+            var lived = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             using (var tr = db.TransactionManager.StartTransaction())
             {
                 NvkLayers.EnsureAll(db);
@@ -229,15 +230,16 @@ namespace Nvk.Cad
                     if (csWins[i] != null && csWins[i].Valid)
                         want["WELL:CS:" + i.ToString()] = true;
                 DropOther(tr, have, want);
+                foreach (var kv in have) lived.Add(kv.Key);
                 if (plan.Valid)
-                    PutVp(tr, ps, have, "WELL:PLAN", planBox.Cx, planBox.Cy, planBox.W, planBox.H);
+                    PutVp(tr, ps, have, lived, "WELL:PLAN", planBox.Cx, planBox.Cy, planBox.W, planBox.H);
                 if (sit.Valid)
-                    PutVp(tr, ps, have, "WELL:SIT", sitBox.Cx, sitBox.Cy, sitBox.W, sitBox.H);
+                    PutVp(tr, ps, have, lived, "WELL:SIT", sitBox.Cx, sitBox.Cy, sitBox.W, sitBox.H);
                 if (charWin != null && charWin.Valid)
-                    PutVp(tr, ps, have, "WELL:COORD", catBox.Cx, catBox.Cy, catBox.W, catBox.H);
+                    PutVp(tr, ps, have, lived, "WELL:COORD", catBox.Cx, catBox.Cy, catBox.W, catBox.H);
                 if (sampWin != null && sampWin.Valid)
-                    PutVp(tr, ps, have, "WELL:SAMP", sampBox.Cx, sampBox.Cy, sampBox.W, sampBox.H);
-                PlaceCutVps(tr, ps, have, csWins, band);
+                    PutVp(tr, ps, have, lived, "WELL:SAMP", sampBox.Cx, sampBox.Cy, sampBox.W, sampBox.H);
+                PlaceCutVps(tr, ps, have, lived, csWins, band);
                 // Блок уже держит рамку. Снимок поверх неё даёт второе оформление.
                 if (!WellSheetNotes.BlockCoversSheet(db, tr, sheet)
                     && !WellSheetNotes.HasSheetPieces(tr, ps))
@@ -263,7 +265,7 @@ namespace Nvk.Cad
                     var vp = tr.GetObject(planId, OpenMode.ForWrite) as Viewport;
                     if (vp != null && !vp.IsErased)
                     {
-                        Aim(vp, plan, nPlan, "WELL:PLAN", twistDeg, fw, fh);
+                        Aim(vp, plan, nPlan, "WELL:PLAN", twistDeg, fw, fh, !KeepPaper(lived, "WELL:PLAN"));
                         FreezePlan(tr, vp, sheet, kind);
                     }
                 }
@@ -273,7 +275,7 @@ namespace Nvk.Cad
                     var vp = tr.GetObject(sitId, OpenMode.ForWrite) as Viewport;
                     if (vp != null && !vp.IsErased)
                     {
-                        Aim(vp, sit, nSit, "WELL:SIT", 0.0, fw, fh);
+                        Aim(vp, sit, nSit, "WELL:SIT", 0.0, fw, fh, !KeepPaper(lived, "WELL:SIT"));
                         FreezeSit(tr, vp);
                     }
                 }
@@ -283,7 +285,7 @@ namespace Nvk.Cad
                     var vp = tr.GetObject(coordId, OpenMode.ForWrite) as Viewport;
                     if (vp != null && !vp.IsErased)
                     {
-                        Aim(vp, charWin, WellAlbum.TableScale, "WELL:COORD", 0.0, fw, fh);
+                        Aim(vp, charWin, WellAlbum.TableScale, "WELL:COORD", 0.0, fw, fh, !KeepPaper(lived, "WELL:COORD"));
                         FreezeOnly(tr, vp, "COORD", LayerChar);
                     }
                 }
@@ -293,7 +295,7 @@ namespace Nvk.Cad
                     var vp = tr.GetObject(sampId, OpenMode.ForWrite) as Viewport;
                     if (vp != null && !vp.IsErased)
                     {
-                        Aim(vp, sampWin, WellAlbum.TableScale, "WELL:SAMP", 0.0, fw, fh);
+                        Aim(vp, sampWin, WellAlbum.TableScale, "WELL:SAMP", 0.0, fw, fh, !KeepPaper(lived, "WELL:SAMP"));
                         FreezeOnly(tr, vp, "SAMP", LayerProbe);
                     }
                 }
@@ -306,7 +308,7 @@ namespace Nvk.Cad
                     if (!keep.TryGetValue(key, out id) || id.IsNull) continue;
                     var vp = tr.GetObject(id, OpenMode.ForWrite) as Viewport;
                     if (vp == null || vp.IsErased) continue;
-                    Aim(vp, csWins[i], nCs, key, 0.0, fw, fh);
+                    Aim(vp, csWins[i], nCs, key, 0.0, fw, fh, !KeepPaper(lived, key));
                 }
                 if (plan.Valid && keep.TryGetValue("WELL:PLAN", out planId) && !planId.IsNull)
                 {
@@ -357,8 +359,12 @@ namespace Nvk.Cad
         {
             double ampS = NvkUiState.WellDSize;
             double ampZ = NvkUiState.WellDZ;
+            double ampSand = NvkUiState.WellDSand;
+            double ampPit = NvkUiState.WellDPit;
             if (ampS < 0.0) ampS = 0.0;
             if (ampZ < 0.0) ampZ = 0.0;
+            if (ampSand < 0.0) ampSand = 0.0;
+            if (ampPit < 0.0) ampPit = 0.0;
             int salt = WellAlbumSession.Salt;
             var list = new List<FactWell>();
             var rows = WellAlbumSession.Rows;
@@ -366,18 +372,17 @@ namespace Nvk.Cad
             {
                 var r = rows[i];
                 if (r == null) continue;
-                int seed = WellAlbum.SeedOf(r.Handle);
-                if (salt != 0) seed ^= salt;
-                if (seed == 0) seed = 1;
-                if (seed < 0) seed = -seed;
+                int seed = WellAlbum.FactSeed(r.Handle, salt);
                 var f = new FactWell();
                 f.Name = string.IsNullOrWhiteSpace(r.Name) ? (i + 1).ToString() : r.Name.Trim();
                 f.X = r.X;
                 f.Y = r.Y;
                 f.Diam = r.Diam;
                 f.Thick = r.Thick;
-                f.ThickFact = WellAlbum.Fact(r.Thick, ampS, seed, 6);
-                if (f.ThickFact < 0.0) f.ThickFact = 0.0;
+                double delta = WellAlbum.Fact(0.0, ampPit, seed, 16);
+                double thick, botZ;
+                WellAlbum.SandFromBottom(r.Thick, r.BottomZ, delta, ampSand, out thick, out botZ);
+                f.ThickFact = thick;
                 f.SandW0 = r.SandW;
                 f.SandW = r.SandW;
                 double sa, sb;
@@ -392,7 +397,7 @@ namespace Nvk.Cad
                 f.SideL = sandBox.Left;
                 f.SideR = sandBox.Right;
                 f.SandArea = r.SandArea;
-                f.SandBot = WellAlbum.Fact(r.BottomZ, ampZ, seed, 12);
+                f.SandBot = botZ;
                 f.SBerm = r.SBerm;
                 f.SBermGross = r.SBermGross;
                 f.SFloor = r.SFloor;
@@ -410,7 +415,7 @@ namespace Nvk.Cad
                 f.BermW0 = r.BermW;
                 f.BermL = WellAlbum.Fact(r.BermL, ampZ, seed, 10);
                 f.BermR = WellAlbum.Fact(r.BermR, ampZ, seed, 11);
-                f.PitBot = WellAlbum.Fact(r.BottomZ, ampZ, seed, 16);
+                f.PitBot = botZ;
                 f.DepthL = f.BermL - f.PitBot;
                 f.DepthR = f.BermR - f.PitBot;
                 if (f.DepthL < 0.0) f.DepthL = 0.0;
@@ -514,8 +519,13 @@ namespace Nvk.Cad
             return list;
         }
 
+        static bool KeepPaper(HashSet<string> lived, string key)
+        {
+            return NvkUiState.WellKeepVp && lived != null && !string.IsNullOrEmpty(key) && lived.Contains(key);
+        }
+
         static void PutVp(Transaction tr, BlockTableRecord ps, Dictionary<string, ObjectId> have,
-            string key, double cx, double cy, double w, double h)
+            HashSet<string> lived, string key, double cx, double cy, double w, double h)
         {
             if (string.IsNullOrEmpty(key)) return;
             if (!have.ContainsKey(key))
@@ -528,14 +538,19 @@ namespace Nvk.Cad
             }
             var old = tr.GetObject(have[key], OpenMode.ForWrite) as Viewport;
             if (old == null) return;
-            try { old.CenterPoint = new Point3d(cx, cy, 0.0); } catch (Exc) { }
-            try { old.Width = w; } catch (Exc) { }
-            try { old.Height = h; } catch (Exc) { }
+            if (KeepPaper(lived, key))
+                NvkLog.Write("[НВК] альбом VP бумага как стоит " + key);
+            else
+            {
+                try { old.CenterPoint = new Point3d(cx, cy, 0.0); } catch (Exc) { }
+                try { old.Width = w; } catch (Exc) { }
+                try { old.Height = h; } catch (Exc) { }
+            }
             Style(old);
         }
 
         static void PlaceCutVps(Transaction tr, BlockTableRecord ps,
-            Dictionary<string, ObjectId> have, List<SheetWin> wins, WellPaper band)
+            Dictionary<string, ObjectId> have, HashSet<string> lived, List<SheetWin> wins, WellPaper band)
         {
             int n = 0;
             int total = wins == null ? 0 : wins.Count;
@@ -551,7 +566,7 @@ namespace Nvk.Cad
             {
                 if (wins[i] == null || !wins[i].Valid) continue;
                 double cx = x + k * (w + gap) + w * 0.5;
-                PutVp(tr, ps, have, "WELL:CS:" + i.ToString(), cx, band.Cy, w, band.H);
+                PutVp(tr, ps, have, lived, "WELL:CS:" + i.ToString(), cx, band.Cy, w, band.H);
                 k++;
             }
         }
@@ -578,11 +593,11 @@ namespace Nvk.Cad
 
         static void Aim(Viewport vp, SheetWin win, int scaleN, string key, double twistDeg)
         {
-            Aim(vp, win, scaleN, key, twistDeg, 0.0, 0.0);
+            Aim(vp, win, scaleN, key, twistDeg, 0.0, 0.0, true);
         }
 
         static void Aim(Viewport vp, SheetWin win, int scaleN, string key, double twistDeg,
-            double sheetW, double sheetH)
+            double sheetW, double sheetH, bool growFrame)
         {
             if (vp == null || win == null || !win.Valid) return;
             double cx = (win.MinX + win.MaxX) * 0.5;
@@ -590,7 +605,8 @@ namespace Nvk.Cad
             double twist = PlanView.TwistRad(twistDeg);
             var target = new Point3d(cx, cy, 0.0);
             try { vp.Locked = false; } catch (Exc) { }
-            NvkSheets.GrowContentFrame(vp, key, win.Width, win.Height, scaleN, 0.0, 0.0, sheetW, sheetH);
+            if (growFrame)
+                NvkSheets.GrowContentFrame(vp, key, win.Width, win.Height, scaleN, 0.0, 0.0, sheetW, sheetH);
             double viewH = SheetSnap.ViewHeightAtScale(vp.Height, scaleN);
             try { vp.On = true; } catch (Exc) { }
             try { vp.PerspectiveOn = false; } catch (Exc) { }

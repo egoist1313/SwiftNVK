@@ -45,9 +45,9 @@ namespace Nvk.Cad
         readonly CheckBox _useBe, _l1mh;
         readonly Button _btnRoad, _btnEarth, _btnBot, _btnHat, _btnPav, _btnCs;
         readonly ComboBox _cL0, _cL6;
-        readonly TextBox _mhGap, _mhSand, _mhSlope, _mhBed, _mhTrL, _mhTrR, _mhVpPlan, _mhVpCs, _mhSitW, _mhSitH, _mhDSize, _mhDZ;
+        readonly TextBox _mhGap, _mhSand, _mhSlope, _mhBed, _mhTrL, _mhTrR, _mhVpPlan, _mhVpCs, _mhSitW, _mhSitH, _mhDSize, _mhDZ, _mhDSand, _mhDPit;
         readonly ComboBox _mhSurf, _mhBf, _mhCorners, _mhScale, _mhJoint;
-        readonly CheckBox _mhJoin, _mhSheets;
+        readonly CheckBox _mhJoin, _mhSheets, _mhKeepVp;
         readonly Label _mhFenceLbl, _mhPlanRotLbl;
         readonly ComboBox _mhCsMode, _mhBody, _mhNeckSide, _mhShaft, _mhNeck, _mhSeries;
         readonly TextBox _mhDn;
@@ -407,13 +407,16 @@ namespace Nvk.Cad
             mhPit.Controls.Add(Btn("Сбросить ограничение", ClearMhFence, 240));
 
             var mhFact = WellCard(pMhSet, "Исполнительная");
-            mhFact.Controls.Add(Hint("Отклонения размеров и отметок. Новый набор берёт следующее «Обновить»."));
+            mhFact.Controls.Add(Hint("Толщина песка повторяет сдвиг дна: дно ниже — слой толще, дно выше — тоньше. «Д песок» ограничивает этот сдвиг. Новый набор берёт следующее «Обновить»."));
             _mhDSize = Num(mhFact, "Д размеры, ± м", "0.15");
             _mhDZ = Num(mhFact, "Д отметки, ± м", "0.05");
+            _mhDSand = Num(mhFact, "Д песок, ± м", "0.05");
+            _mhDPit = Num(mhFact, "Д дно, ± м", "0.05");
             mhFact.Controls.Add(Btn("Пересчитать рандом", FreshWells, 240));
 
             var mhSheet = WellCard(pMhSet, "Лист");
             _mhSheets = Chk(mhSheet, "Листы + видовые экраны", true);
+            _mhKeepVp = Chk(mhSheet, "Не двигать видовые", false);
             _mhVpPlan = Num(mhSheet, "План 1:", "200");
             _mhPlanRotLbl = new Label
             {
@@ -588,10 +591,13 @@ namespace Nvk.Cad
             if (_mhTrR != null) _mhTrR.Text = NvkUiState.WellTrenchRight.ToString("0.###");
             Pick(_mhJoint, string.IsNullOrEmpty(NvkUiState.WellJoint) ? "SOCKET" : NvkUiState.WellJoint);
             if (_mhSheets != null) _mhSheets.Checked = NvkUiState.WellDoSheets;
+            if (_mhKeepVp != null) _mhKeepVp.Checked = NvkUiState.WellKeepVp;
             if (_mhVpPlan != null) _mhVpPlan.Text = NvkUiState.WellVpPlan.ToString("0");
             SetMhPlanRotLbl();
             if (_mhDSize != null) _mhDSize.Text = NvkUiState.WellDSize.ToString("0.###");
             if (_mhDZ != null) _mhDZ.Text = NvkUiState.WellDZ.ToString("0.###");
+            if (_mhDSand != null) _mhDSand.Text = NvkUiState.WellDSand.ToString("0.###");
+            if (_mhDPit != null) _mhDPit.Text = NvkUiState.WellDPit.ToString("0.###");
             if (_mhVpCs != null) _mhVpCs.Text = NvkUiState.WellVpCs.ToString("0");
             if (_mhSitW != null) _mhSitW.Text = NvkUiState.WellSitW.ToString("0.#");
             if (_mhSitH != null) _mhSitH.Text = NvkUiState.WellSitH.ToString("0.#");
@@ -810,6 +816,7 @@ namespace Nvk.Cad
             if (_mhJoint != null && _mhJoint.SelectedItem != null)
                 NvkUiState.WellJoint = _mhJoint.SelectedItem.ToString();
             if (_mhSheets != null) NvkUiState.WellDoSheets = _mhSheets.Checked;
+            if (_mhKeepVp != null) NvkUiState.WellKeepVp = _mhKeepVp.Checked;
             if (_mhVpPlan != null)
             {
                 NvkUiState.WellVpPlan = Parse(_mhVpPlan, 200);
@@ -824,6 +831,8 @@ namespace Nvk.Cad
             if (_mhSitH != null) NvkUiState.WellSitH = Parse(_mhSitH, PlanGeom.SitPaperH);
             if (_mhDSize != null) NvkUiState.WellDSize = Math.Max(0.0, Parse(_mhDSize, 0.15));
             if (_mhDZ != null) NvkUiState.WellDZ = Math.Max(0.0, Parse(_mhDZ, 0.05));
+            if (_mhDSand != null) NvkUiState.WellDSand = Math.Max(0.0, Parse(_mhDSand, 0.05));
+            if (_mhDPit != null) NvkUiState.WellDPit = Math.Max(0.0, Parse(_mhDPit, 0.05));
             if (_mhNote != null && _mhNote.SelectedItem != null)
                 NvkUiState.WellBlockVer = WellSheetBlock.SuffixFromLabel(_mhNote.SelectedItem.ToString());
             PlanGeom.ClampSitPaper(ref NvkUiState.WellSitW, ref NvkUiState.WellSitH);

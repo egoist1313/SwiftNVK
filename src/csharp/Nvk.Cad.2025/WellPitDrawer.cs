@@ -2650,16 +2650,22 @@ namespace Nvk.Cad
             return m;
         }
 
-        /// <summary>Толщина подушки с тем же Д, что на схеме альбома.</summary>
+        /// <summary>Толщина подушки от сдвига дна, та же, что на схеме альбома.</summary>
         static double SandThick(WellItem it)
         {
             double bed = 0.0;
             if (it != null && it.Cfg != null && it.Cfg.Bedding > 0.0) bed = it.Cfg.Bedding;
-            int seed = PlanSeed(ItemHandle(it));
-            if (seed == 0) seed = 1;
-            if (seed < 0) seed = -seed;
-            double h = WellAlbum.Fact(bed, SizeAmp(), seed, 6);
-            return h < 0.0 ? 0.0 : h;
+            int salt = WellAlbumSession.Salt;
+            if (salt == 0) salt = NvkUiState.WellFactSalt;
+            int seed = WellAlbum.FactSeed(ItemHandle(it), salt);
+            double ampSand = NvkUiState.WellDSand;
+            double ampPit = NvkUiState.WellDPit;
+            if (ampSand < 0.0) ampSand = 0.0;
+            if (ampPit < 0.0) ampPit = 0.0;
+            double delta = WellAlbum.Fact(0.0, ampPit, seed, 16);
+            double thick, bot;
+            WellAlbum.SandFromBottom(bed, 0.0, delta, ampSand, out thick, out bot);
+            return thick;
         }
 
         static double SandSide(WellItem it)

@@ -189,6 +189,12 @@ namespace Nvk.Cad
         public static double WellDSize = 0.15;
         /// <summary>Случайный Д отметок схемы, ± м.</summary>
         public static double WellDZ = 0.05;
+        /// <summary>Допуск изменения толщины песка, ± м. 0 — толщина повторяет сдвиг дна целиком.</summary>
+        public static double WellDSand = 0.05;
+        /// <summary>Случайный Д отметки дна котлована, ± м. Толщина песка берётся от этого сдвига.</summary>
+        public static double WellDPit = 0.05;
+        /// <summary>Уже стоящие видовые не сдвигать и не менять в размере.</summary>
+        public static bool WellKeepVp;
         /// <summary>Зерно Д альбома. Меняется по Рандом, Обновить его не трогает.</summary>
         public static int WellFactSalt = 1;
         public static double WellVpCs = 200;
@@ -557,6 +563,9 @@ namespace Nvk.Cad
             Pair(rb, "MH_SIT_RING", WellSitRing ?? "");
             Pair(rb, "MH_D_SIZE", F(WellDSize, 3));
             Pair(rb, "MH_D_Z", F(WellDZ, 3));
+            Pair(rb, "MH_D_SAND", F(WellDSand, 3));
+            Pair(rb, "MH_D_PIT", F(WellDPit, 3));
+            Pair(rb, "MH_KEEP_VP", WellKeepVp ? "1" : "0");
             Pair(rb, "MH_D_SALT", WellFactSalt.ToString());
             Pair(rb, "MH_VP_CS", F(WellVpCs, 0));
             Pair(rb, "MH_SIT_W", F(WellSitW, 1));
@@ -846,6 +855,9 @@ namespace Nvk.Cad
             WellSitRing = "";
             WellDSize = 0.15;
             WellDZ = 0.05;
+            WellDSand = 0.05;
+            WellDPit = 0.05;
+            WellKeepVp = false;
             WellFactSalt = 1;
             WellVpCs = 200;
             WellSitW = PlanGeom.SitPaperW;
@@ -1071,6 +1083,9 @@ namespace Nvk.Cad
                 case "MH_SIT_RING": WellSitRing = v ?? ""; break;
                 case "MH_D_SIZE": WellDSize = D(v, WellDSize); if (WellDSize < 0) WellDSize = 0; break;
                 case "MH_D_Z": WellDZ = D(v, WellDZ); if (WellDZ < 0) WellDZ = 0; break;
+                case "MH_D_SAND": WellDSand = D(v, WellDSand); if (WellDSand < 0) WellDSand = 0; break;
+                case "MH_D_PIT": WellDPit = D(v, WellDPit); if (WellDPit < 0) WellDPit = 0; break;
+                case "MH_KEEP_VP": WellKeepVp = v == "1"; break;
                 case "MH_D_SALT":
                     WellFactSalt = (int)Math.Round(D(v, WellFactSalt));
                     if (WellFactSalt == 0) WellFactSalt = 1;
