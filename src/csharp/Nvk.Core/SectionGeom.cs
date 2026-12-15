@@ -181,6 +181,11 @@ namespace Nvk.Core
         public double? FactInvert { get; set; }
         public double? FactZash { get; set; }
         public double? FactSurf { get; set; }
+        public double? DesignBottom { get; set; }
+        public double? DesignSand { get; set; }
+        public double? DesignInvert { get; set; }
+        public double? DesignZash { get; set; }
+        public double? DesignSurf { get; set; }
         /// <summary>Толщина дорожного покрытия. SurfPts уже вычтены (TIN - Pavement). SurfaceRaw = Surface + Pavement.</summary>
         public double Pavement { get; set; }
 
@@ -230,8 +235,20 @@ namespace Nvk.Core
         /// L6 остаётся TIN−одежда и не поднимается к L1/L4 — иначе песок
         /// на L2 и котлован на L1 рисуются на разных отметках.
         /// </summary>
+        /// <summary>Запомнить проектные отметки до подстановки факта.</summary>
+        public void RememberDesign()
+        {
+            if (Elev == null || DesignSand.HasValue) return;
+            DesignBottom = Elev.TrenchBottom;
+            DesignSand = Elev.SandTop;
+            DesignInvert = Elev.Invert;
+            DesignZash = Elev.ZashTop;
+            DesignSurf = Elev.Surface;
+        }
+
         public void ApplyDrawnScatter(bool singleScatter)
         {
+            RememberDesign();
             if (!singleScatter || Elev == null) return;
             double trench = FactBottom ?? Elev.TrenchBottom;
             double sand = FactSand ?? Elev.SandTop;

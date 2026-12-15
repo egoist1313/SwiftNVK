@@ -69,6 +69,8 @@ namespace Nvk.Cad
         public static bool BlockCs = true;
         public static bool BlockEp = false;
         public static bool ShowLineTags = false;
+        /// <summary>Таблица сечения: отдельные строки «проект» и «факт».</summary>
+        public static bool CsProject;
         public static string Stations = "AUTO";
         public static bool DoCs = true;
         public static bool DoEp = true;
@@ -465,6 +467,7 @@ namespace Nvk.Cad
             Pair(rb, "BLOCK_CS", BlockCs ? "1" : "0");
             Pair(rb, "BLOCK_EP", BlockEp ? "1" : "0");
             Pair(rb, "SHOW_TAGS", ShowLineTags ? "1" : "0");
+            Pair(rb, "CS_PROJECT", CsProject ? "1" : "0");
             Pair(rb, "STATIONS", string.IsNullOrEmpty(Stations) ? "AUTO" : Stations);
             Pair(rb, "DO_CS", DoCs ? "1" : "0");
             Pair(rb, "DO_EP", DoEp ? "1" : "0");
@@ -771,6 +774,7 @@ namespace Nvk.Cad
             BlockCs = true;
             BlockEp = false;
             ShowLineTags = false;
+            CsProject = false;
             Stations = "AUTO";
             DoCs = true;
             DoEp = true;
@@ -971,6 +975,7 @@ namespace Nvk.Cad
                 case "BLOCK_CS": BlockCs = v != "0"; break;
                 case "BLOCK_EP": BlockEp = v != "0"; break;
                 case "SHOW_TAGS": ShowLineTags = v != "0"; break;
+                case "CS_PROJECT": CsProject = v != "0"; break;
                 case "STATIONS": Stations = v; break;
                 case "DO_CS": DoCs = v != "0"; break;
                 case "DO_EP": DoEp = v != "0"; break;

@@ -176,6 +176,11 @@ namespace Nvk.Core
             var rows = new List<CsTableRow>();
             if (tbl == null) tbl = new TableCfg();
             bool pf = cfg != null && cfg.ProjFact && !cfg.SingleScatter;
+            double projBot = g.DesignBottom ?? e.TrenchBottom;
+            double projSand = g.DesignSand ?? e.SandTop;
+            double projInv = g.DesignInvert ?? e.Invert;
+            double projZash = g.DesignZash ?? e.ZashTop;
+            double projSurf = g.DesignSurf ?? e.Surface;
             rows.Add(new CsTableRow
             {
                 Label = "Отметка земли, м",
@@ -189,40 +194,40 @@ namespace Nvk.Core
             switch (kind)
             {
                 case ProfileKind.Razrabotka:
-                    rows.Add(Mid(pf ? "Отметка дна\\Pтраншеи, проект, м" : "Отметка дна\\Pтраншеи, м", e.TrenchBottom));
+                    rows.Add(Mid(pf ? "Отметка дна\\Pтраншеи, проект, м" : "Отметка дна\\Pтраншеи, м", pf ? projBot : e.TrenchBottom));
                     if (pf)
                         rows.Add(Mid("Отметка дна\\Pтраншеи, факт, м", g.FactBottom ?? e.TrenchBottom));
                     break;
                 case ProfileKind.Pesok:
-                    rows.Add(Mid(pf ? "Отметка верха\\Pпостели из песка, проект, м" : "Отметка верха\\Pпостели из песка, м", e.SandTop));
+                    rows.Add(Mid(pf ? "Отметка верха\\Pпостели из песка, проект, м" : "Отметка верха\\Pпостели из песка, м", pf ? projSand : e.SandTop));
                     if (pf)
                         rows.Add(Mid("Отметка верха\\Pпостели из песка, факт, м", g.FactSand ?? e.SandTop));
-                    rows.Add(Mid(pf ? "Отметка дна\\Pтраншеи, проект, м" : "Отметка дна\\Pтраншеи, м", e.TrenchBottom));
+                    rows.Add(Mid(pf ? "Отметка дна\\Pтраншеи, проект, м" : "Отметка дна\\Pтраншеи, м", pf ? projBot : e.TrenchBottom));
                     if (pf)
                         rows.Add(Mid("Отметка дна\\Pтраншеи, факт, м", g.FactPesokBot ?? g.FactBottom ?? e.TrenchBottom));
                     break;
                 case ProfileKind.Truba:
-                    rows.Add(Mid(pf ? "Отметка низа\\Pили лотка трубы, проект, м" : "Отметка низа\\Pили лотка трубы, м", e.Invert));
+                    rows.Add(Mid(pf ? "Отметка низа\\Pили лотка трубы, проект, м" : "Отметка низа\\Pили лотка трубы, м", pf ? projInv : e.Invert));
                     if (pf)
                         rows.Add(Mid("Отметка низа\\Pили лотка трубы, факт, м", g.FactInvert ?? e.Invert));
                     break;
                 case ProfileKind.Zashita:
-                    rows.Add(Mid(pf ? "Отметка верха\\Pзащитного слоя, проект, м" : "Отметка верха\\Pзащитного слоя, м", e.ZashTop));
+                    rows.Add(Mid(pf ? "Отметка верха\\Pзащитного слоя, проект, м" : "Отметка верха\\Pзащитного слоя, м", pf ? projZash : e.ZashTop));
                     if (pf)
                         rows.Add(Mid("Отметка верха\\Pзащитного слоя, факт, м", g.FactZash ?? e.ZashTop));
                     if (string.Equals(g.ZoneType, "ASPH", StringComparison.OrdinalIgnoreCase))
                         rows.Add(Mid("Подошва дорожной\\Pодежды (низ песка), м", e.Surface));
-                    rows.Add(Mid(pf ? "Отметка верха\\Pпостели из песка, проект, м" : "Отметка верха\\Pпостели из песка, м", e.SandTop));
+                    rows.Add(Mid(pf ? "Отметка верха\\Pпостели из песка, проект, м" : "Отметка верха\\Pпостели из песка, м", pf ? projSand : e.SandTop));
                     if (pf)
                         rows.Add(Mid("Отметка верха\\Pпостели из песка, факт, м", g.FactSand ?? e.SandTop));
                     break;
                 case ProfileKind.Zasypka:
                     if (e.HasBackfill)
                     {
-                        rows.Add(Mid(pf ? "Отметка обратной\\Pзасыпки, проект, м" : "Отметка обратной\\Pзасыпки, м", e.Surface));
+                        rows.Add(Mid(pf ? "Отметка обратной\\Pзасыпки, проект, м" : "Отметка обратной\\Pзасыпки, м", pf ? projSurf : e.Surface));
                         if (pf)
                             rows.Add(Mid("Отметка обратной\\Pзасыпки, факт, м", g.FactSurf ?? e.Surface));
-                        rows.Add(Mid(pf ? "Отметка верха\\Pзащитного слоя, проект, м" : "Отметка верха\\Pзащитного слоя, м", e.ZashTop));
+                        rows.Add(Mid(pf ? "Отметка верха\\Pзащитного слоя, проект, м" : "Отметка верха\\Pзащитного слоя, м", pf ? projZash : e.ZashTop));
                         if (pf)
                             rows.Add(Mid("Отметка верха\\Pзащитного слоя, факт, м", g.FactZash ?? e.ZashTop));
                     }

@@ -31,7 +31,7 @@ namespace Nvk.Cad
         readonly TextBox _bedding, _zash, _asph, _gazn, _trot, _slopeL, _slopeR, _trenchL, _trenchR, _hwidth, _ygap, _cols;
         readonly ComboBox _joint, _slopeU;
         readonly TextBox _hSc, _lSc, _csSc, _csTh, _textH, _textOff, _stations, _labW, _labH, _vpEp, _vpCs, _vpPlan;
-        readonly CheckBox _blockCs, _showTags, _doCs, _doEp, _doPoper, _doVol, _volJoin, _mhStrip, _doPlan, _doSheets;
+        readonly CheckBox _blockCs, _showTags, _csProject, _doCs, _doEp, _doPoper, _doVol, _volJoin, _mhStrip, _doPlan, _doSheets;
         readonly CheckBox _showPerm;
         readonly CheckBox _projFact, _singleSc;
         readonly TextBox _annGap, _zones, _planInt, _planMin, _sitHalf, _sitPapW, _sitPapH;
@@ -195,6 +195,7 @@ namespace Nvk.Cad
             pPar.Controls.Add(Head("Графика"));
             _blockCs  = Chk(pPar, "Сечения блоками", true);
             _showTags = Chk(pPar, "Подписи L0–L6", false);
+            _csProject = Chk(pPar, "Проект", false);
 
             pTbl.Controls.Add(Head("PoperSwift"));
             _textH   = Num(pTbl, "Текст профиля", "2.5");
@@ -551,6 +552,7 @@ namespace Nvk.Cad
             _showPerm.Checked  = NvkUiState.ShowPermille;
             _blockCs.Checked   = NvkUiState.BlockCs;
             _showTags.Checked  = NvkUiState.ShowLineTags;
+            _csProject.Checked = NvkUiState.CsProject;
             _stations.Text     = NvkUiState.Stations ?? "AUTO";
             _doCs.Checked      = NvkUiState.DoCs;
             _doEp.Checked      = NvkUiState.DoEp;
@@ -761,6 +763,7 @@ namespace Nvk.Cad
             NvkUiState.BlockCs      = _blockCs.Checked;
             NvkUiState.BlockEp      = false;
             NvkUiState.ShowLineTags = _showTags.Checked;
+            NvkUiState.CsProject = _csProject.Checked;
             NvkUiState.Stations     = string.IsNullOrWhiteSpace(_stations.Text) ? "AUTO" : _stations.Text.Trim();
             NvkUiState.DoCs         = _doCs.Checked;
             NvkUiState.DoEp         = _doEp.Checked;

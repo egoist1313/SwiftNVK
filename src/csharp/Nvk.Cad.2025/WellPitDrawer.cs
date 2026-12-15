@@ -2457,6 +2457,7 @@ namespace Nvk.Cad
                 }
                 double floorZ, topZ;
                 draw.SandThick = SandLayerOf(it, draw.Geom, out floorZ, out topZ);
+                draw.Geom.RememberDesign();
                 TrenchGeom.SeatSand(draw.Geom.Elev, floorZ, topZ);
                 double depth = 0.0;
                 if (draw.Geom.Elev != null)

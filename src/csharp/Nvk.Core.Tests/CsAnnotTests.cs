@@ -290,6 +290,25 @@ namespace Nvk.Core.Tests
         }
 
         [Fact]
+        public void ProjectCheckboxSplitsSandIntoDesignAndFact()
+        {
+            var g = G();
+            g.RememberDesign();
+            double design = g.DesignSand.Value;
+            g.FactSand = design - 0.02;
+            g.ApplyDrawnScatter(true);
+            var plain = CsAnnot.Rows(g, ProfileKind.Pesok, 3.0, 0.0);
+            Assert.Contains(plain, r => r.Label == "Отметка верха\\Pпостели из песка, м");
+            Assert.DoesNotContain(plain, r => r.Label != null && r.Label.IndexOf("проект") >= 0);
+            var cfg = new SectionConfig { ProjFact = true, SingleScatter = false };
+            var rows = CsAnnot.Rows(g, ProfileKind.Pesok, 3.0, 0.0, new TableCfg(), cfg);
+            Assert.Contains(rows, r => r.Label == "Отметка верха\\Pпостели из песка, проект, м"
+                && r.C2.HasValue && Math.Abs(r.C2.Value - design) < 1e-9);
+            Assert.Contains(rows, r => r.Label == "Отметка верха\\Pпостели из песка, факт, м"
+                && r.C2.HasValue && Math.Abs(r.C2.Value - g.FactSand.Value) < 1e-9);
+        }
+
+        [Fact]
         public void L4FactSandUsesFactNotCatalog()
         {
             var g = G();
