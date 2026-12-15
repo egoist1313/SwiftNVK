@@ -1119,6 +1119,75 @@ namespace Nvk.Cad
             DrawSandBerm(ms, tr, grp, s);
             DrawPitDims(ms, tr, grp, s);
             DrawPlanAxis(ms, tr, grp, s);
+            DrawWellCircles(ms, tr, grp);
+        }
+
+        /// <summary>
+        /// Круг шахты на плане. Разработка и песок — DASHED.
+        /// Колодец — сплошная, вес 0,30. Засыпка круг не показывает.
+        /// </summary>
+        static void DrawWellCircles(BlockTableRecord ms, Transaction tr, List<WellItem> grp)
+        {
+            if (grp == null || grp.Count == 0) return;
+            Ensure(ms.Database, tr, WellAlbum.LayerWellDash, 7, "Круг колодца, штрих", true);
+            Ensure(ms.Database, tr, WellAlbum.LayerWellSolid, 7, "Круг колодца", true);
+            EnsureLineType(ms.Database, tr, "DASHED");
+            PaintLayerLine(ms.Database, tr, WellAlbum.LayerWellDash, "DASHED", LineWeight.ByLineWeightDefault);
+            PaintLayerLine(ms.Database, tr, WellAlbum.LayerWellSolid, "Continuous", LineWeight.LineWeight030);
+            int n = 0;
+            for (int i = 0; i < grp.Count; i++)
+            {
+                var it = grp[i];
+                if (it == null || it.W == null) continue;
+                double r = WellPitGeom.Radius(it.W);
+                if (r < 0.05) continue;
+                AddWellCircle(ms, tr, it.W.X, it.W.Y, r, WellAlbum.LayerWellDash, "DASHED",
+                    LineWeight.ByLineWeightDefault);
+                AddWellCircle(ms, tr, it.W.X, it.W.Y, r, WellAlbum.LayerWellSolid, "Continuous",
+                    LineWeight.LineWeight030);
+                n++;
+            }
+            if (n > 0)
+                NvkLog.Write("[НВК] круг колодца  " + n);
+        }
+
+        static void AddWellCircle(BlockTableRecord ms, Transaction tr,
+            double x, double y, double r, string layer, string ltype, LineWeight lw)
+        {
+            var c = new Circle(new Point3d(x, y, 0.0), Vector3d.ZAxis, r);
+            c.SetDatabaseDefaults();
+            c.Layer = layer;
+            c.Color = Aci(7);
+            c.LineWeight = lw;
+            c.LinetypeScale = 1.0;
+            if (!string.IsNullOrEmpty(ltype))
+            {
+                try { c.Linetype = ltype; }
+                catch (Exc) { }
+            }
+            ms.AppendEntity(c);
+            tr.AddNewlyCreatedDBObject(c, true);
+            NvkTag.Stamp(tr, c);
+        }
+
+        static void PaintLayerLine(Database db, Transaction tr, string name, string ltype, LineWeight lw)
+        {
+            if (db == null || string.IsNullOrEmpty(name)) return;
+            var lt = (LayerTable)tr.GetObject(db.LayerTableId, OpenMode.ForRead);
+            if (!lt.Has(name)) return;
+            ObjectId ltId = ObjectId.Null;
+            if (!string.IsNullOrEmpty(ltype))
+            {
+                var tt = (LinetypeTable)tr.GetObject(db.LinetypeTableId, OpenMode.ForRead);
+                if (tt.Has(ltype)) ltId = tt[ltype];
+            }
+            var rec = (LayerTableRecord)tr.GetObject(lt[name], OpenMode.ForWrite);
+            rec.LineWeight = lw;
+            if (!ltId.IsNull)
+            {
+                try { rec.LinetypeObjectId = ltId; }
+                catch (Exc) { }
+            }
         }
 
         /// <summary>

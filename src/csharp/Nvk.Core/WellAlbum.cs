@@ -475,6 +475,10 @@ namespace Nvk.Core
         public const string LayerSec = "NVK-MH-СЕЧ";
         /// <summary>Ось котлована на плане, CENTER2.</summary>
         public const string LayerAxis = "NVK-MH-ОСЬ";
+        /// <summary>Круг колодца на плане разработки и песка, DASHED.</summary>
+        public const string LayerWellDash = "NVK-MH-КРУГ";
+        /// <summary>Круг колодца на плане колодца, сплошная, вес 0,30.</summary>
+        public const string LayerWellSolid = "NVK-MH-КРУГ-К";
         /// <summary>Видовые таблиц характерных точек и отбора проб.</summary>
         public const int TableScale = 1000;
 
@@ -507,17 +511,20 @@ namespace Nvk.Core
                         || Eq(layer, "NVK-MH-TXT") || Eq(layer, "NVK-MH-BERM")
                         || Eq(layer, "NVK-MH-SLOPE")
                         || Eq(layer, "NVK-MH-КОЛ-ПЕСОК") || Eq(layer, "NVK-MH-В-ПЕСОК")
+                        || Eq(layer, LayerWellDash)
                         || Eq(layer, LayerDim) || Eq(layer, LayerSec);
                 case 1:
                     return Eq(layer, "NVK-MH-BERM") || Eq(layer, "NVK-MH-PIT")
                         || Eq(layer, "NVK-MH-SLOPE") || Eq(layer, "NVK-MH-TXT")
                         || Eq(layer, "NVK-MH-PIPE-C") || Eq(layer, "NVK-MH-PIPE-R")
                         || Eq(layer, "NVK-MH-В-РАЗР")
+                        || Eq(layer, LayerWellDash)
                         || Eq(layer, LayerDim) || Eq(layer, LayerSec);
                 case 2:
                     return Eq(layer, "NVK-MH-PIT") || Eq(layer, "NVK-MH-TXT")
                         || Eq(layer, "NVK-MH-BERM") || Eq(layer, "NVK-MH-SLOPE")
                         || Eq(layer, "NVK-MH-HATCH-WELL") || Eq(layer, "NVK-MH-PIPE-C")
+                        || Eq(layer, LayerWellSolid)
                         || Eq(layer, LayerDim) || Eq(layer, LayerSec);
                 default:
                     return Eq(layer, LayerBermBlue) || Eq(layer, "NVK-MH-PIT")

@@ -44,6 +44,12 @@ namespace Nvk.Core.Tests
             Assert.True(WellCutStage.PlanLayerOn(ProfileKind.Zashita, "NVK-MH-HATCH-TR"));
             Assert.False(WellCutStage.PlanLayerOn(ProfileKind.Zashita, "NVK-MH-РАЗРАБОТКА"));
             Assert.True(WellCutStage.PlanLayerOn(ProfileKind.Razrabotka, "NVK-MH-TXT"));
+            Assert.True(WellCutStage.PlanLayerOn(ProfileKind.Razrabotka, WellAlbum.LayerWellDash));
+            Assert.True(WellCutStage.PlanLayerOn(ProfileKind.Pesok, WellAlbum.LayerWellDash));
+            Assert.False(WellCutStage.PlanLayerOn(ProfileKind.Truba, WellAlbum.LayerWellDash));
+            Assert.True(WellCutStage.PlanLayerOn(ProfileKind.Truba, WellAlbum.LayerWellSolid));
+            Assert.False(WellCutStage.PlanLayerOn(ProfileKind.Pesok, WellAlbum.LayerWellSolid));
+            Assert.False(WellCutStage.PlanLayerOn(ProfileKind.Zasypka, WellAlbum.LayerWellDash));
         }
 
         [Fact]

@@ -154,6 +154,14 @@ namespace Nvk.Core.Tests
             Assert.Contains("засыпка", WellAlbum.TitleOf(3, "3", ""));
             for (int i = 0; i < 4; i++)
                 Assert.True(WellAlbum.PlanLayerOn(i, WellAlbum.LayerAxis));
+            Assert.True(WellAlbum.PlanLayerOn(0, WellAlbum.LayerWellDash));
+            Assert.True(WellAlbum.PlanLayerOn(1, WellAlbum.LayerWellDash));
+            Assert.False(WellAlbum.PlanLayerOn(2, WellAlbum.LayerWellDash));
+            Assert.False(WellAlbum.PlanLayerOn(3, WellAlbum.LayerWellDash));
+            Assert.False(WellAlbum.PlanLayerOn(0, WellAlbum.LayerWellSolid));
+            Assert.False(WellAlbum.PlanLayerOn(1, WellAlbum.LayerWellSolid));
+            Assert.True(WellAlbum.PlanLayerOn(2, WellAlbum.LayerWellSolid));
+            Assert.False(WellAlbum.PlanLayerOn(3, WellAlbum.LayerWellSolid));
         }
 
         [Fact]

@@ -130,12 +130,13 @@ namespace Nvk.Core
                 case ProfileKind.Razrabotka:
                     return Mh(layer, "NVK-MH-PIT", "NVK-MH-SLOPE", "NVK-MH-BERM",
                         "NVK-MH-PIPE-C", "NVK-MH-PIPE-R", "NVK-MH-РАЗРАБОТКА", "NVK-MH-TXT",
-                        "NVK-MH-ОСЬ");
+                        "NVK-MH-ОСЬ", WellAlbum.LayerWellDash);
                 case ProfileKind.Pesok:
-                    return Mh(layer, "NVK-MH-SAND", "NVK-MH-PIT", "NVK-MH-TXT", "NVK-MH-ОСЬ");
+                    return Mh(layer, "NVK-MH-SAND", "NVK-MH-PIT", "NVK-MH-TXT", "NVK-MH-ОСЬ",
+                        WellAlbum.LayerWellDash);
                 case ProfileKind.Truba:
                     return Mh(layer, "NVK-MH-HATCH-WELL", "NVK-MH-PIPE-C", "NVK-MH-PIPE-R",
-                        "NVK-MH-PIT", "NVK-MH-TXT", "NVK-MH-ОСЬ");
+                        "NVK-MH-PIT", "NVK-MH-TXT", "NVK-MH-ОСЬ", WellAlbum.LayerWellSolid);
                 case ProfileKind.Zashita:
                     return Mh(layer, "NVK-MH-PIPE-C", "NVK-MH-PIPE-R", "NVK-MH-HATCH-TR",
                         "NVK-MH-HATCH-WELL", "NVK-MH-TXT");
