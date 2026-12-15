@@ -514,14 +514,25 @@ namespace Nvk.Core
 
         public static SandPad SandPadOf(SectionGeom g, double sandHalf, double mLeft, double mRight)
         {
+            return SandPadOf(g, sandHalf, mLeft, mRight, double.NaN);
+        }
+
+        /// <summary>
+        /// thick — высота из V=a*b*H. Верх подушки остаётся на проектной отметке.
+        /// NaN — высота из настроек, низ на подошве.
+        /// </summary>
+        public static SandPad SandPadOf(SectionGeom g, double sandHalf, double mLeft, double mRight, double thick)
+        {
             var pad = new SandPad();
             if (g == null || g.Elev == null) return pad;
-            double bed = g.Elev.Bedding;
+            double design = g.Elev.Bedding;
+            double bed = double.IsNaN(thick) ? design : thick;
+            if (bed < 0.0) bed = 0.0;
             if (bed < 1e-4) return pad;
             if (mLeft < 0.0) mLeft = 0.0;
             if (mRight < 0.0) mRight = 0.0;
-            double z0 = g.Elev.TrenchBottom;
-            double z1 = z0 + bed;
+            double z1 = g.Elev.TrenchBottom + (double.IsNaN(thick) ? bed : design);
+            double z0 = z1 - bed;
             double bL = BottomLeft(g);
             double bR = BottomRight(g);
             double half = sandHalf > 1e-6 ? sandHalf : Math.Max(bL, bR);

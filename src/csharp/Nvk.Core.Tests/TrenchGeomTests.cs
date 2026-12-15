@@ -305,6 +305,10 @@ namespace Nvk.Core.Tests
             Assert.Equal(0.7, pad.Half, 6);
             Assert.Equal(g.Elev.TrenchBottom, pad.Z0, 6);
             Assert.Equal(0.15, pad.Z1 - pad.Z0, 6);
+            var fact = TrenchGeom.SandPadOf(g, 0.7, 0.0, 0.0, 0.22);
+            Assert.True(fact.Ok);
+            Assert.Equal(0.22, fact.Z1 - fact.Z0, 6);
+            Assert.Equal(g.Elev.TrenchBottom + 0.15, fact.Z1, 6);
             var wide = TrenchGeom.SandPadOf(g, 5.0, 0.0);
             Assert.True(wide.Ok);
             Assert.Equal(1.2, wide.Half, 6);

@@ -216,7 +216,7 @@ namespace Nvk.Cad
                         if (stage <= 1)
                             DrawDims(ms, tr, it.Geom, WellCutStage.KindOf(stage), scale, mL, mR, ins.X, ins.Y, null);
                         else
-                            DrawSandPadDims(ms, tr, it.Geom, it.SandHalf, scale, mL, mR, ins.X, ins.Y);
+                            DrawSandPadDims(ms, tr, it.Geom, it.SandHalf, scale, mL, mR, ins.X, ins.Y, it.SandThick);
                     }
                     finally { _wellDim = false; }
                     double oshCs = TrenchGeom.Osh(it.Geom.Elev);
@@ -270,7 +270,7 @@ namespace Nvk.Cad
                 if (parts[i].OuterR > wellR) wellR = parts[i].OuterR;
             if (stage >= 2)
                 DrawWellFill(btr, tr, it.Geom, wellR, scale, osh, 0, 0, mL, mR,
-                    WellCutStage.ShowsBackfill(stage), sandH);
+                    WellCutStage.ShowsBackfill(stage), sandH, it.SandThick);
             if (WellCutStage.ShowsWell(stage))
                 DrawWellBody(btr, tr, parts, zSeat, scale, osh, 0, 0, WellCutStage.ShowsPartCallout(stage));
             if (!string.IsNullOrEmpty(it.Name))
@@ -358,11 +358,11 @@ namespace Nvk.Cad
         }
 
         /// <summary>
-        /// С песка и до засыпки подсыпка всегда высотой из настроек.
+        /// Подушка высотой из формулы V=a*b*H. NaN — проектная подсыпка.
         /// На засыпке песок штрихуется до поверхности земли, без подписей элементов.
         /// </summary>
         static void DrawWellFill(BlockTableRecord btr, Transaction tr, SectionGeom g,
-            double wellR, double sc, double osh, double ox, double oy, double mL, double mR, bool soil, double sandHalf)
+            double wellR, double sc, double osh, double ox, double oy, double mL, double mR, bool soil, double sandHalf, double sandThick)
         {
             if (g == null) return;
             if (wellR < 0.1) wellR = 0.5;
@@ -380,14 +380,14 @@ namespace Nvk.Cad
                 DrawOneBand(btr, tr, bands.SoilLeft, null, sc, osh, ox, oy, Aci(5), soilFill);
                 DrawOneBand(btr, tr, bands.SoilRight, null, sc, osh, ox, oy, Aci(5), soilFill);
             }
-            DrawSandPad(btr, tr, g, sandHalf, sc, osh, ox, oy, mL, mR, !poured);
+            DrawSandPad(btr, tr, g, sandHalf, sc, osh, ox, oy, mL, mR, !poured, sandThick);
         }
 
         /// <summary>Прямоугольник подсыпки: те же полуширина и отметки, что у размера.</summary>
         static void DrawSandPad(BlockTableRecord btr, Transaction tr, SectionGeom g,
-            double sandHalf, double sc, double osh, double ox, double oy, double mL, double mR, bool hatch)
+            double sandHalf, double sc, double osh, double ox, double oy, double mL, double mR, bool hatch, double sandThick)
         {
-            var pad = TrenchGeom.SandPadOf(g, sandHalf, mL, mR);
+            var pad = TrenchGeom.SandPadOf(g, sandHalf, mL, mR, sandThick);
             if (!pad.Ok) return;
             var d = ToDraw(new[]
             {
@@ -399,9 +399,9 @@ namespace Nvk.Cad
 
         /// <summary>Размер толщины и ширины сидит на рёбрах нарисованной подушки.</summary>
         static void DrawSandPadDims(BlockTableRecord btr, Transaction tr, SectionGeom g,
-            double sandHalf, double sc, double mL, double mR, double ox, double oy)
+            double sandHalf, double sc, double mL, double mR, double ox, double oy, double sandThick)
         {
-            var pad = TrenchGeom.SandPadOf(g, sandHalf, mL, mR);
+            var pad = TrenchGeom.SandPadOf(g, sandHalf, mL, mR, sandThick);
             if (!pad.Ok || g == null || g.Elev == null) return;
             double osh = TrenchGeom.Osh(g.Elev);
             double th = NvkSession.Tbl().ForCs().TextH;

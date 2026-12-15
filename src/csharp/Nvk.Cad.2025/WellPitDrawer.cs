@@ -27,6 +27,8 @@ namespace Nvk.Cad
         public double ShaftR;
         public double Slope;
         public double SandHalf;
+        /// <summary>Высота подушки из V=a*b*H. NaN — проектная подсыпка.</summary>
+        public double SandThick = double.NaN;
         public bool CutFromMark;
         public double CutDx;
         public double CutDy;
@@ -2472,6 +2474,7 @@ namespace Nvk.Cad
                 var sand = SandOf(it);
                 if (WellPlanNote.Chord(it.W.X, it.W.Y, px, py, sand, out sandL, out sandR))
                     draw.SandHalf = (sandL + sandR) * 0.5;
+                draw.SandThick = SandThick(it);
                 double reach = left > right ? left : right;
                 if (!double.IsNaN(bermL) && bermL > reach) reach = bermL;
                 if (!double.IsNaN(bermR) && bermR > reach) reach = bermR;
