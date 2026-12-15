@@ -184,6 +184,16 @@ namespace Nvk.Core.Tests
             WellAlbum.SampleShelf(0, 0, 0, 0, ring, 0.5, out tx, out ty);
             Assert.Equal(0.0, tx, 6);
             Assert.Equal(2.5, ty, 6);
+            var pad = new List<WellPt>
+            {
+                new WellPt(1.0, 0.7, 0), new WellPt(1.0, -0.7, 0),
+                new WellPt(-1.0, -0.7, 0), new WellPt(-1.0, 0.7, 0)
+            };
+            double sideA, sideB;
+            Assert.True(WellAlbum.RectSides(pad, out sideA, out sideB));
+            Assert.Equal(1.4, sideA, 6);
+            Assert.Equal(2.0, sideB, 6);
+            Assert.Equal(0.28, WellAlbum.BoxVolume(sideA, sideB, 0.10), 6);
             Assert.Equal("т1", WellAlbum.SampleLabel(1));
             Assert.Equal("т12", WellAlbum.SampleLabel(12));
             int a = WellAlbum.SampleSeed("1A2B", 5, 0);
@@ -215,10 +225,8 @@ namespace Nvk.Core.Tests
             Assert.Equal(0.2, slice.HSand, 6);
             Assert.Equal(1.1, slice.HBf, 6);
             string sand = WellAlbum.SandFormula(new[] { 2.0 }, new[] { 1.0 }, new[] { 0.50 });
-            Assert.Contains("2,00", sand);
-            Assert.Contains("1,00", sand);
-            Assert.Contains("0,50", sand);
-            Assert.Contains("0,75", sand);
+            Assert.Contains("a*b*h=2,00*1,00*0,50", sand);
+            Assert.Contains("=1,00 м3", sand);
             Assert.Contains("Объем песчаного основания", sand);
             string pit = WellAlbum.ExcavationFormula(
                 new[] { 6.0 }, new[] { 1.0 }, new[] { 2.0 }, new[] { 2.0 });
@@ -230,10 +238,13 @@ namespace Nvk.Core.Tests
             Assert.DoesNotContain("−", lead);
             Assert.Contains("Hср=1,85м", lead);
             Assert.DoesNotContain("м2, м", lead);
-            string sandLead = WellAlbum.LeaderSand(4.60, 3.20, 0.20);
-            Assert.Contains("Sбровка=4,60м2", sandLead);
-            Assert.Contains("Sподошва=3,20м2", sandLead);
-            Assert.Contains("Hср=0,20м", sandLead);
+            string sandLead = WellAlbum.LeaderSand(1.40, 1.60, 0.20);
+            Assert.Contains("a=1,40м", sandLead);
+            Assert.Contains("b=1,60м", sandLead);
+            Assert.Contains("h=0,20м", sandLead);
+            Assert.DoesNotContain("Sбровка", sandLead);
+            Assert.DoesNotContain("Sподошва", sandLead);
+            Assert.DoesNotContain("Hср", sandLead);
             Assert.DoesNotContain("Песок:", sandLead);
             Assert.DoesNotContain("Sоснования", sandLead);
             Assert.DoesNotContain("Sверх", sandLead);

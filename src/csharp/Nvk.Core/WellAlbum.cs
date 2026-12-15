@@ -32,10 +32,10 @@ namespace Nvk.Core
     /// Площади альбома колодца. Три горизонтали: бровка котлована,
     /// поверхность песка, подошва.
     /// Разработка — бровка и подошва минус траншея (колодец остаётся в выемке).
-    /// Песок — поверхность песка и подошва минус колодец.
+    /// Песок — прямоугольник подушки: объём a*b*h, стороны контура и толщина.
     /// Засыпка — бровка и поверхность песка минус траншея и минус часть
     /// колодца, которая шире траншеи.
-    /// Песок и засыпка: (S1+S2)/2*Hср. Разработка печатает (Sбр+Sпод)/2*Hср.
+    /// Засыпка: (S1+S2)/2*Hср. Разработка печатает (Sбр+Sпод)/2*Hср.
     /// Штриховка песка на плане — прямоугольник подушки, его контур не режется.
     /// </summary>
     public static class WellAlbum
@@ -221,9 +221,58 @@ namespace Nvk.Core
             return Num(design) + "\\XД" + Num(fact);
         }
 
-        public static string SandFormula(IList<double> tops, IList<double> bots, IList<double> hs)
+        /// <summary>Объём подушки: сторона a * сторона b * толщина h.</summary>
+        public static string SandFormula(IList<double> sideA, IList<double> sideB, IList<double> thick)
         {
-            return PrismText("Объем песчаного основания: (Sпов+Sпод)/2*Hср=", tops, bots, hs);
+            var parts = new StringBuilder();
+            double sum = 0.0;
+            int n = sideA == null ? 0 : sideA.Count;
+            for (int i = 0; i < n; i++)
+            {
+                double a = Math.Round(sideA[i], 2);
+                double b = sideB != null && i < sideB.Count ? Math.Round(sideB[i], 2) : 0.0;
+                double z = thick != null && i < thick.Count ? Math.Round(thick[i], 2) : 0.0;
+                if (a < 0.0) a = 0.0;
+                if (b < 0.0) b = 0.0;
+                if (z < 0.0) z = 0.0;
+                sum += Math.Round(a * b * z, 2);
+                if (parts.Length > 0) parts.Append("+");
+                parts.Append(Num(a)).Append("*").Append(Num(b)).Append("*").Append(Num(z));
+            }
+            sum = Math.Round(sum, 2);
+            if (parts.Length == 0) parts.Append("0,00");
+            return "Объем песчаного основания: a*b*h=" + parts + "=" + Num(sum) + " м3";
+        }
+
+        /// <summary>Две соседние стороны прямоугольника. a — первое ребро, b — следующее.</summary>
+        public static bool RectSides(IList<WellPt> ring, out double a, out double b)
+        {
+            a = 0.0;
+            b = 0.0;
+            if (ring == null || ring.Count < 3) return false;
+            int n = ring.Count;
+            double dx = ring[n - 1].X - ring[0].X;
+            double dy = ring[n - 1].Y - ring[0].Y;
+            if (n > 3 && dx * dx + dy * dy < 1e-8) n--;
+            if (n < 3) return false;
+            a = Edge(ring[0], ring[1]);
+            b = Edge(ring[1], ring[2]);
+            return a > 1e-4 && b > 1e-4;
+        }
+
+        static double Edge(WellPt p, WellPt q)
+        {
+            double dx = q.X - p.X;
+            double dy = q.Y - p.Y;
+            return Math.Sqrt(dx * dx + dy * dy);
+        }
+
+        public static double BoxVolume(double a, double b, double h)
+        {
+            if (a < 0.0) a = 0.0;
+            if (b < 0.0) b = 0.0;
+            if (h < 0.0) h = 0.0;
+            return Math.Round(Math.Round(a, 2) * Math.Round(b, 2) * Math.Round(h, 2), 2);
         }
 
         public static string ExcavationFormula(
@@ -256,13 +305,16 @@ namespace Nvk.Core
             return ThreeLines(berm, floor, h);
         }
 
-        /// <summary>
-        /// Песок теми же тремя строками: бровка поверхности песка, подошва подушки, Hср.
-        /// Без заголовка и без вычета колодца — числа не повторяют котлован.
-        /// </summary>
-        public static string LeaderSand(double berm, double floor, double h)
+        /// <summary>Песок: две стороны подушки и толщина. Объём на листе — a*b*h.</summary>
+        public static string LeaderSand(double a, double b, double h)
         {
-            return ThreeLines(berm, floor, h);
+            return SideLine("a", a) + "\\P" + SideLine("b", b) + "\\P" + SideLine("h", h);
+        }
+
+        static string SideLine(string name, double v)
+        {
+            if (v < 0.0) v = 0.0;
+            return name + "=" + Num(v) + "м";
         }
 
         static string ThreeLines(double berm, double floor, double h)

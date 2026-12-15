@@ -1924,8 +1924,7 @@ namespace Nvk.Cad
         static void DrawAlbumMarks(BlockTableRecord ms, Transaction tr, WellItem it)
         {
             if (it == null || it.W == null || it.S == null) return;
-            double sandDesign;
-            var m = Measured(it, out sandDesign);
+            var m = Measured(it, out _);
             double reach = 2.0;
             if (it.S.BermAcross > 0.2) reach = it.S.BermAcross;
             double px = it.S.Px;
@@ -1936,13 +1935,13 @@ namespace Nvk.Cad
             double rot = PlanTextRot();
             PlainLeader(NvkLeader.Make(ms, tr, LayerLeadRazr, ax, ay, ax + px * 3.5, ay + py * 2.2,
                 WellAlbum.LeaderRazr(m.SBermGross, m.STrenchBerm, m.SFloorGross, m.STrenchFloor, m.HExc), rot));
-            if (m.SCapGross > 0.05)
+            double sideA, sideB;
+            if (WellAlbum.RectSides(SandOf(it), out sideA, out sideB) && sideA * sideB > 0.01)
             {
-                double sandFloor = sandDesign >= 0.05 ? sandDesign : m.SCapGross;
                 double sx = it.W.X - px * reach;
                 double sy = it.W.Y - py * reach;
                 PlainLeader(NvkLeader.Make(ms, tr, LayerLeadSand, sx, sy, sx - px * 3.5, sy - py * 2.2,
-                    WellAlbum.LeaderSand(m.SCapGross, sandFloor, m.HSand), rot));
+                    WellAlbum.LeaderSand(sideA, sideB, SandThick(it)), rot));
             }
         }
 
@@ -2649,6 +2648,18 @@ namespace Nvk.Cad
             }
             sandDesign = raw >= 0.05 ? raw * k : 0.0;
             return m;
+        }
+
+        /// <summary>Толщина подушки с тем же Д, что на схеме альбома.</summary>
+        static double SandThick(WellItem it)
+        {
+            double bed = 0.0;
+            if (it != null && it.Cfg != null && it.Cfg.Bedding > 0.0) bed = it.Cfg.Bedding;
+            int seed = PlanSeed(ItemHandle(it));
+            if (seed == 0) seed = 1;
+            if (seed < 0) seed = -seed;
+            double h = WellAlbum.Fact(bed, SizeAmp(), seed, 6);
+            return h < 0.0 ? 0.0 : h;
         }
 
         static double SandSide(WellItem it)

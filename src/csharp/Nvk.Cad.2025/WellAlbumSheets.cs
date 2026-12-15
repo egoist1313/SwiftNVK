@@ -380,7 +380,15 @@ namespace Nvk.Cad
                 if (f.ThickFact < 0.0) f.ThickFact = 0.0;
                 f.SandW0 = r.SandW;
                 f.SandW = r.SandW;
-                var sandBox = WellAlbum.SandBox(f.SandW, f.ThickFact);
+                double sa, sb;
+                if (!WellAlbum.RectSides(r.Sand, out sa, out sb))
+                {
+                    sa = r.SandW > 0.0 ? r.SandW : 0.0;
+                    sb = sa;
+                }
+                f.SandA = sa;
+                f.SandB = sb;
+                var sandBox = WellAlbum.SandBox(sa > 0.01 ? sa : f.SandW, f.ThickFact);
                 f.SideL = sandBox.Left;
                 f.SideR = sandBox.Right;
                 f.SandArea = r.SandArea;
@@ -415,7 +423,7 @@ namespace Nvk.Cad
                 f.HalfL = WellAlbum.Fact(r.OuterR, ampS, seed, 4);
                 f.HalfR = WellAlbum.Fact(r.OuterR, ampS, seed, 5);
                 f.Ex = WellAlbum.RoundedBermMinusTrench(r.SBermGross, r.TrenchArea, r.SFloor, r.HExc);
-                f.SandV = WellAlbum.RoundedPrism(r.SandTop, r.SandBot, r.HSand);
+                f.SandV = WellAlbum.BoxVolume(f.SandA, f.SandB, f.ThickFact);
                 f.BfV = WellAlbum.RoundedPrism(r.BfTop, r.BfBot, r.HBf);
                 int sampleSeed = WellAlbum.SampleSeed(r.Handle, salt, sheet);
                 double sx, sy;
@@ -1058,9 +1066,9 @@ namespace Nvk.Cad
                 var f = facts[i];
                 if (sheet == 0)
                 {
-                    a.Add(f.SandTopA);
-                    b.Add(f.SandBotA);
-                    h.Add(f.HSand);
+                    a.Add(f.SandA);
+                    b.Add(f.SandB);
+                    h.Add(f.ThickFact > 0.0 ? f.ThickFact : f.Thick);
                 }
                 else if (sheet == 1)
                 {
@@ -1139,7 +1147,7 @@ namespace Nvk.Cad
         static void SchemeSand(BlockTableRecord ps, Transaction tr, FactWell f,
             double x, double y, double w, double h)
         {
-            double factW = f.SandW > 0.01 ? f.SandW : f.SandW0;
+            double factW = f.SandA > 0.01 ? f.SandA : (f.SandW > 0.01 ? f.SandW : f.SandW0);
             double factH = f.ThickFact > 0.005 ? f.ThickFact : f.Thick;
             var box = WellAlbum.SandBox(factW, factH);
             double ox, oy, sc;
@@ -1807,7 +1815,7 @@ namespace Nvk.Cad
         {
             public string Name;
             public double X, Y, Diam, Thick, ThickFact;
-            public double SandW0, SandW, SideL, SideR, SandArea, SandBot, SandV;
+            public double SandW0, SandW, SandA, SandB, SideL, SideR, SandArea, SandBot, SandV;
             public double SandTopA, SandBotA, HSand, BfTop, BfBot, HBf, BfV;
             public double SBerm, SBermGross, SFloor, SFloorGross, STrenchFloor, FloorW0, FloorW, BermW0, HExc;
             public double BermL, BermR, PitBot, DepthL, DepthR, Trench, Ex;
