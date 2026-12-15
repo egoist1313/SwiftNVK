@@ -312,6 +312,14 @@ namespace Nvk.Core.Tests
             var wide = TrenchGeom.SandPadOf(g, 5.0, 0.0);
             Assert.True(wide.Ok);
             Assert.Equal(1.2, wide.Half, 6);
+            double top = g.Elev.SandTop;
+            TrenchGeom.SeatOnPit(g.Elev, 0.22);
+            Assert.Equal(top, g.Elev.SandTop, 6);
+            Assert.Equal(top - 0.22, g.Elev.TrenchBottom, 6);
+            var seated = TrenchGeom.SandPadOf(g, 0.7, 0.0, 0.0, 0.22);
+            Assert.True(seated.Ok);
+            Assert.Equal(g.Elev.TrenchBottom, seated.Z0, 6);
+            Assert.Equal(g.Elev.SandTop, seated.Z1, 6);
         }
 
         [Fact]

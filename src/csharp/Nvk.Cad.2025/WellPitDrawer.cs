@@ -2455,6 +2455,8 @@ namespace Nvk.Cad
                     bermL = double.NaN;
                     bermR = double.NaN;
                 }
+                draw.SandThick = SandThick(it);
+                TrenchGeom.SeatOnPit(draw.Geom.Elev, draw.SandThick);
                 double depth = 0.0;
                 if (draw.Geom.Elev != null)
                     depth = draw.Geom.Elev.Surface + draw.Geom.Pavement - draw.Geom.Elev.TrenchBottom;
@@ -2474,7 +2476,6 @@ namespace Nvk.Cad
                 var sand = SandOf(it);
                 if (WellPlanNote.Chord(it.W.X, it.W.Y, px, py, sand, out sandL, out sandR))
                     draw.SandHalf = (sandL + sandR) * 0.5;
-                draw.SandThick = SandThick(it);
                 double reach = left > right ? left : right;
                 if (!double.IsNaN(bermL) && bermL > reach) reach = bermL;
                 if (!double.IsNaN(bermR) && bermR > reach) reach = bermR;

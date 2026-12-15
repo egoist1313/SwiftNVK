@@ -518,7 +518,18 @@ namespace Nvk.Core
         }
 
         /// <summary>
-        /// thick — высота из V=a*b*H. Верх подушки остаётся на проектной отметке.
+        /// Верх песка остаётся с чертежа, низ садится на дно котлована.
+        /// Меняется только высота разработки.
+        /// </summary>
+        public static void SeatOnPit(StationElevations e, double thick)
+        {
+            if (e == null) return;
+            if (double.IsNaN(thick) || thick < 0.0) thick = 0.0;
+            e.SetDrawn(e.SandTop - thick, e.SandTop, e.Invert, e.PipeTop, e.ZashTop, e.Surface);
+        }
+
+        /// <summary>
+        /// thick — высота из V=a*b*H. Верх подушки — отметка с чертежа, низ на дне котлована.
         /// NaN — высота из настроек, низ на подошве.
         /// </summary>
         public static SandPad SandPadOf(SectionGeom g, double sandHalf, double mLeft, double mRight, double thick)
@@ -531,7 +542,7 @@ namespace Nvk.Core
             if (bed < 1e-4) return pad;
             if (mLeft < 0.0) mLeft = 0.0;
             if (mRight < 0.0) mRight = 0.0;
-            double z1 = g.Elev.TrenchBottom + (double.IsNaN(thick) ? bed : design);
+            double z1 = double.IsNaN(thick) ? g.Elev.TrenchBottom + bed : g.Elev.SandTop;
             double z0 = z1 - bed;
             double bL = BottomLeft(g);
             double bR = BottomRight(g);

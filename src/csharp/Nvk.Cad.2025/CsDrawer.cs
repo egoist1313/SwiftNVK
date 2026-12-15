@@ -358,8 +358,8 @@ namespace Nvk.Cad
         }
 
         /// <summary>
-        /// Подушка высотой из формулы V=a*b*H. NaN — проектная подсыпка.
-        /// На засыпке песок штрихуется до поверхности земли, без подписей элементов.
+        /// Подушка от дна котлована до верха песка с чертежа. NaN — проектная подсыпка.
+        /// На засыпке песок штрихуется от этого верха до поверхности земли.
         /// </summary>
         static void DrawWellFill(BlockTableRecord btr, Transaction tr, SectionGeom g,
             double wellR, double sc, double osh, double ox, double oy, double mL, double mR, bool soil, double sandHalf, double sandThick)
@@ -370,6 +370,11 @@ namespace Nvk.Cad
             if (soil)
             {
                 double bed = g.Elev != null ? g.Elev.Bedding : 0.0;
+                if (g.Elev != null && !double.IsNaN(sandThick))
+                {
+                    bed = g.Elev.SandTop - g.Elev.TrenchBottom;
+                    if (bed < 0.0) bed = 0.0;
+                }
                 var bands = TrenchGeom.WellFillBands(g, mL, mR, wellR, bed);
                 if (bands.Sand != null && bands.Sand.Count >= 3)
                 {
