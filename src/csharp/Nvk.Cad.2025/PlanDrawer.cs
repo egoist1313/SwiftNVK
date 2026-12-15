@@ -503,7 +503,9 @@ namespace Nvk.Cad
                     Ax = ax, Ay = ay, HasArrow = true
                 };
             }
-            NvkLeader.Make(ms, tr, layer, ax, ay, tx, ty, key, rot);
+            var ml = NvkLeader.Make(ms, tr, layer, ax, ay, tx, ty, key, rot);
+            if (ml != null && PlanView.IsSit(layer))
+                NvkLeader.BakeScale(ml, PlanView.SitScale, NvkLeader.TextH);
         }
 
         static void AddMhSpanDims(BlockTableRecord ms, Transaction tr, Chain chain)

@@ -244,6 +244,24 @@ namespace Nvk.Core
             return mm * scaleN / 1000.0;
         }
 
+        /// <summary>Видовой ситуационного плана, 1:N.</summary>
+        public const int SitScale = 5000;
+
+        /// <summary>Высота текста «Предъявляемый участок» в метрах модели при SitScale.</summary>
+        public static double SitPaperM(double textMm)
+        {
+            return PaperMmToModel(textMm, SitScale);
+        }
+
+        /// <summary>
+        /// Подъём середины текста над остриём, м.
+        /// 0,8 высоты: при 2,5 мм и 1:1000 это была полка +2 м.
+        /// </summary>
+        public static double SitShelfM(double textMm)
+        {
+            return SitPaperM(textMm) * 0.8;
+        }
+
         public const string LayerMh = "NVK-PLAN-MH";
         public const string LayerSamp = "NVK-PLAN-SAMP";
         /// <summary>Размеры между колодцами. На ситуационном ВЭ заморожен.</summary>

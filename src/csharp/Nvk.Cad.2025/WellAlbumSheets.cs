@@ -201,9 +201,7 @@ namespace Nvk.Cad
             var band = WellSheetLayout.Band(sheet, fw, fh);
             var catBox = WellSheetLayout.Catalog();
             var sampBox = WellSheetLayout.Samples();
-            int nSit = sit.Valid
-                ? SheetSnap.FitScale(sit.Width, sit.Height, sitBox.W, sitBox.H)
-                : 0;
+            int nSit = sit.Valid ? PlanView.SitScale : 0;
 
             var keep = new Dictionary<string, ObjectId>(StringComparer.OrdinalIgnoreCase);
             var lived = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -1583,7 +1581,7 @@ namespace Nvk.Cad
             }
             if (!any) return;
             double tx = nx;
-            double ty = ny + 2.0;
+            double ty = ny + PlanView.SitShelfM(WellPlanNote.TextMm);
             var ml = NvkLeader.Make(ms, tr, PlanView.LayerSit, nx, ny, tx, ty, PlanView.SitLabel, 0.0);
             if (ml != null)
             {
@@ -1595,22 +1593,8 @@ namespace Nvk.Cad
         static void SitLeader(MLeader ml)
         {
             if (ml == null) return;
-            double h = PlanView.PaperMmToModel(WellPlanNote.TextMm, 1000.0);
-            try { ml.Annotative = AnnotativeStates.False; } catch (Exc) { }
+            NvkLeader.BakeScale(ml, PlanView.SitScale, WellPlanNote.TextMm);
             ml.Color = AcadColor.FromColorIndex(ColorMethod.ByAci, 5);
-            try { ml.ArrowSize = h; } catch (Exc) { }
-            try { ml.DoglegLength = Math.Max(0.3, h * 0.8); } catch (Exc) { }
-            try
-            {
-                var mt = ml.MText;
-                if (mt != null)
-                {
-                    mt.TextHeight = h;
-                    ml.MText = mt;
-                }
-            }
-            catch (Exc) { }
-            try { ml.TextHeight = h; } catch (Exc) { }
         }
 
         static void HatchSituation(BlockTableRecord ms, Transaction tr, Polyline pl)

@@ -1051,7 +1051,7 @@ namespace Nvk.Cad
                 bool sit = SheetSnap.IsSitKey(v.Key);
                 if (sit)
                 {
-                    if (scaleN < 2500) scaleN = 5000;
+                    scaleN = PlanView.SitScale;
                     if (NvkSession.SitWin != null && NvkSession.SitWin.Valid)
                         win = NvkSession.SitWin;
                     else if (NvkSession.PlanWin != null && NvkSession.PlanWin.Valid)
@@ -1125,7 +1125,7 @@ namespace Nvk.Cad
                 SheetWin sit = NvkSession.SitWin != null && NvkSession.SitWin.Valid
                     ? NvkSession.SitWin
                     : plan;
-                place(sit, 5000, "SIT:" + ((int)kind).ToString(), 0.0);
+                place(sit, PlanView.SitScale, "SIT:" + ((int)kind).ToString(), 0.0);
             }
 
             if (cells != null && cells.Count > 0)

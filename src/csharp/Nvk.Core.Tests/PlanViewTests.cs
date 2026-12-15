@@ -177,6 +177,14 @@ namespace Nvk.Core.Tests
         }
 
         [Fact]
+        public void SituationLeaderSizedAt5000()
+        {
+            Assert.Equal(5000, PlanView.SitScale);
+            Assert.Equal(12.5, PlanView.SitPaperM(WellPlanNote.TextMm), 6);
+            Assert.Equal(10.0, PlanView.SitShelfM(WellPlanNote.TextMm), 6);
+        }
+
+        [Fact]
         public void SampLayerOffOnPipePlan()
         {
             Assert.True(PlanView.IsSampLeader(PlanView.LayerSamp));
