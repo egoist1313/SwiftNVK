@@ -850,6 +850,20 @@ namespace Nvk.Core
             bottom = designBot + bottomDelta;
         }
 
+        /// <summary>
+        /// Низ песка — дно котлована. Верх — проект плюс разбег отметки.
+        /// «Д песок» ограничивает только долю толщины от сдвига дна.
+        /// </summary>
+        public static void SandLayer(double designThick, double designBot, double bottomDelta,
+            double topDelta, double sandAmp, out double thick, out double bottom, out double top)
+        {
+            SandFromBottom(designThick, designBot, bottomDelta, sandAmp, out thick, out bottom);
+            if (double.IsNaN(topDelta)) topDelta = 0.0;
+            top = bottom + thick + topDelta;
+            if (top < bottom) top = bottom;
+            thick = top - bottom;
+        }
+
         public static int SeedOf(string handle)
         {
             if (string.IsNullOrEmpty(handle)) return 1;

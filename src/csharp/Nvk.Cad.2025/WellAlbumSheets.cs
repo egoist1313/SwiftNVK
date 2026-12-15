@@ -378,8 +378,9 @@ namespace Nvk.Cad
                 f.Diam = r.Diam;
                 f.Thick = r.Thick;
                 double delta = WellAlbum.Fact(0.0, ampPit, seed, 16);
+                double topDelta = WellAlbum.Fact(0.0, ampZ, seed, 15);
                 double thick, botZ;
-                WellAlbum.SandFromBottom(r.Thick, r.BottomZ, delta, ampSand, out thick, out botZ);
+                WellAlbum.SandLayer(r.Thick, r.BottomZ, delta, topDelta, ampSand, out thick, out botZ, out _);
                 f.ThickFact = thick;
                 f.SandW0 = r.SandW;
                 f.SandW = r.SandW;

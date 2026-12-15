@@ -104,6 +104,15 @@ namespace Nvk.Core.Tests
             WellAlbum.SandFromBottom(0.10, 50.0, d1, 0.05, out thick, out bot);
             Assert.Equal(50.0 + d1, bot, 9);
             Assert.Equal(0.10 - d1, thick, 9);
+            double layerT, layerB, layerTop;
+            WellAlbum.SandLayer(0.10, 50.0, -0.04, 0.03, 0.0, out layerT, out layerB, out layerTop);
+            Assert.Equal(49.96, layerB, 6);
+            Assert.Equal(50.13, layerTop, 6);
+            Assert.Equal(0.17, layerT, 6);
+            WellAlbum.SandLayer(0.10, 50.0, -0.08, 0.01, 0.02, out layerT, out layerB, out layerTop);
+            Assert.Equal(49.92, layerB, 6);
+            Assert.Equal(50.05, layerTop, 6);
+            Assert.Equal(0.13, layerT, 6);
         }
 
         [Fact]

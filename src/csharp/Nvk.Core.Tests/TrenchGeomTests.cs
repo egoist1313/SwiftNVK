@@ -320,6 +320,14 @@ namespace Nvk.Core.Tests
             Assert.True(seated.Ok);
             Assert.Equal(g.Elev.TrenchBottom, seated.Z0, 6);
             Assert.Equal(g.Elev.SandTop, seated.Z1, 6);
+            double designTop = g.Elev.SandTop;
+            double designBot = g.Elev.TrenchBottom;
+            TrenchGeom.SeatSand(g.Elev, designBot - 0.04, designTop + 0.03);
+            Assert.Equal(designTop + 0.03, g.Elev.SandTop, 6);
+            Assert.Equal(designBot - 0.04, g.Elev.TrenchBottom, 6);
+            var spread = TrenchGeom.SandPadOf(g, 0.7, 0.0, 0.0, g.Elev.SandTop - g.Elev.TrenchBottom);
+            Assert.Equal(g.Elev.TrenchBottom, spread.Z0, 6);
+            Assert.Equal(g.Elev.SandTop, spread.Z1, 6);
         }
 
         [Fact]

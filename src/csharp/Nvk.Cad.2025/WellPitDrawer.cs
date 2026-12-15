@@ -1943,7 +1943,7 @@ namespace Nvk.Cad
                 double sx = it.W.X - px * reach;
                 double sy = it.W.Y - py * reach;
                 PlainLeader(NvkLeader.Make(ms, tr, LayerLeadSand, sx, sy, sx - px * 3.5, sy - py * 2.2,
-                    WellAlbum.LeaderSand(sideA, sideB, SandThick(it)), rot));
+                    WellAlbum.LeaderSand(sideA, sideB, SandLayerOf(it, null, out _, out _)), rot));
             }
         }
 
@@ -2455,8 +2455,9 @@ namespace Nvk.Cad
                     bermL = double.NaN;
                     bermR = double.NaN;
                 }
-                draw.SandThick = SandThick(it);
-                TrenchGeom.SeatOnPit(draw.Geom.Elev, draw.SandThick);
+                double floorZ, topZ;
+                draw.SandThick = SandLayerOf(it, draw.Geom, out floorZ, out topZ);
+                TrenchGeom.SeatSand(draw.Geom.Elev, floorZ, topZ);
                 double depth = 0.0;
                 if (draw.Geom.Elev != null)
                     depth = draw.Geom.Elev.Surface + draw.Geom.Pavement - draw.Geom.Elev.TrenchBottom;
@@ -2654,21 +2655,36 @@ namespace Nvk.Cad
             return m;
         }
 
-        /// <summary>Толщина подушки от сдвига дна, та же, что на схеме альбома.</summary>
-        static double SandThick(WellItem it)
+        /// <summary>
+        /// Низ подушки на дне котлована, верх — проект плюс «Д отметки».
+        /// Та же толщина, что в формуле альбома.
+        /// </summary>
+        static double SandLayerOf(WellItem it, SectionGeom g, out double floor, out double top)
         {
-            double bed = 0.0;
-            if (it != null && it.Cfg != null && it.Cfg.Bedding > 0.0) bed = it.Cfg.Bedding;
+            double designBot = 0.0;
+            double designTop = 0.0;
+            if (g != null && g.Elev != null)
+            {
+                designBot = g.Elev.TrenchBottom;
+                designTop = g.Elev.SandTop;
+            }
+            else if (it != null && it.Cfg != null && it.Cfg.Bedding > 0.0)
+                designTop = it.Cfg.Bedding;
+            double bed = designTop - designBot;
+            if (bed < 0.0) bed = 0.0;
             int salt = WellAlbumSession.Salt;
             if (salt == 0) salt = NvkUiState.WellFactSalt;
             int seed = WellAlbum.FactSeed(ItemHandle(it), salt);
             double ampSand = NvkUiState.WellDSand;
             double ampPit = NvkUiState.WellDPit;
+            double ampZ = NvkUiState.WellDZ;
             if (ampSand < 0.0) ampSand = 0.0;
             if (ampPit < 0.0) ampPit = 0.0;
+            if (ampZ < 0.0) ampZ = 0.0;
             double delta = WellAlbum.Fact(0.0, ampPit, seed, 16);
-            double thick, bot;
-            WellAlbum.SandFromBottom(bed, 0.0, delta, ampSand, out thick, out bot);
+            double topDelta = WellAlbum.Fact(0.0, ampZ, seed, 15);
+            double thick;
+            WellAlbum.SandLayer(bed, designBot, delta, topDelta, ampSand, out thick, out floor, out top);
             return thick;
         }
 

@@ -528,6 +528,16 @@ namespace Nvk.Core
             e.SetDrawn(e.SandTop - thick, e.SandTop, e.Invert, e.PipeTop, e.ZashTop, e.Surface);
         }
 
+        /// <summary>Подставить факт дна котлована и факта верха песка.</summary>
+        public static void SeatSand(StationElevations e, double floor, double top)
+        {
+            if (e == null) return;
+            if (double.IsNaN(floor)) floor = e.TrenchBottom;
+            if (double.IsNaN(top)) top = e.SandTop;
+            if (top < floor) top = floor;
+            e.SetDrawn(floor, top, e.Invert, e.PipeTop, e.ZashTop, e.Surface);
+        }
+
         /// <summary>
         /// thick — высота из V=a*b*H. Верх подушки — отметка с чертежа, низ на дне котлована.
         /// NaN — высота из настроек, низ на подошве.
