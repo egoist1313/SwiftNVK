@@ -51,7 +51,7 @@ namespace Nvk.Cad
                 {
                     double osh = TrenchGeom.Osh(g.Elev);
                     double need = (g.Elev.Surface - osh + 0.3) * scale
-                        + CsAnnot.TableHeight(g, ProfileKind.Pesok, hw, mL0, mR0, tbl, AnnotCfg(run.Cfg))
+                        + CsAnnot.TableHeight(g, ProfileKind.Pesok, hw, mL0, mR0, tbl, run.Cfg)
                         + 3.5 * th;
                     if (need > rowGap) rowGap = need;
                 }
@@ -124,7 +124,7 @@ namespace Nvk.Cad
                         double osh = TrenchGeom.Osh(g.Elev);
                         double xTop = Math.Max(TrenchGeom.XTopLeft(g, mL), TrenchGeom.XTopRight(g, mR));
                         if (xTop < hw) xTop = hw;
-                        double tblH = CsAnnot.TableHeight(g, kind, hw, mL, mR, tbl, AnnotCfg(run.Cfg));
+                        double tblH = CsAnnot.TableHeight(g, kind, hw, mL, mR, tbl, run.Cfg);
                         double x0 = ins.X - xTop * scale - labW - 2.0 * th;
                         double x1 = ins.X + xTop * scale + 5.0 * th;
                         double y0 = ins.Y - tblH - 2.0 * th;
@@ -178,7 +178,7 @@ namespace Nvk.Cad
                 double mL0, mR0;
                 WellSlopes(it, out mL0, out mR0);
                 double osh = TrenchGeom.Osh(it.Geom.Elev);
-                double tblH = CsAnnot.TableHeight(it.Geom, ProfileKind.Razrabotka, hw, mL0, mR0, tbl, AnnotCfg(null));
+                double tblH = CsAnnot.TableHeight(it.Geom, ProfileKind.Razrabotka, hw, mL0, mR0, tbl, WellAnnotCfg());
                 double need = (it.Geom.Elev.Surface - osh + 0.3) * scale + tblH + 5.0 * th;
                 if (need > rowGap) rowGap = need;
             }
@@ -220,7 +220,7 @@ namespace Nvk.Cad
                     }
                     finally { _wellDim = false; }
                     double oshCs = TrenchGeom.Osh(it.Geom.Elev);
-                    double tblHcs = CsAnnot.TableHeight(it.Geom, WellCutStage.KindOf(stage), hw, mL, mR, tbl, AnnotCfg(null));
+                    double tblHcs = CsAnnot.TableHeight(it.Geom, WellCutStage.KindOf(stage), hw, mL, mR, tbl, WellAnnotCfg());
                     double x0 = ins.X - hw * scale - labW - 2.0 * th;
                     double x1 = ins.X + hw * scale + 5.0 * th;
                     double y0 = ins.Y - tblHcs - 2.0 * th;
@@ -1013,10 +1013,10 @@ namespace Nvk.Cad
                 th, AttachmentPoint.BottomLeft, 0.0, 6.0 * th, true);
         }
 
-        /// <summary>Галочка «Проект» делит строки сечения на проект и факт.</summary>
-        static SectionConfig AnnotCfg(SectionConfig src)
+        /// <summary>Галочка «Проект» на вкладке «Колодцы» делит строки сечения колодца.</summary>
+        static SectionConfig WellAnnotCfg()
         {
-            if (!NvkUiState.CsProject) return src;
+            if (!NvkUiState.CsProject) return null;
             return new SectionConfig { ProjFact = true, SingleScatter = false };
         }
 
@@ -1024,7 +1024,9 @@ namespace Nvk.Cad
             double sc, double mL, double mR, double ox, double oy, double hw, bool floorSpan = false, int wellStage = 0)
         {
             var tbl = NvkSession.Tbl().ForCs();
-            var cfg = AnnotCfg(NvkSession.Last != null ? NvkSession.Last.Cfg : null);
+            var cfg = wellStage > 0
+                ? WellAnnotCfg()
+                : (NvkSession.Last != null ? NvkSession.Last.Cfg : null);
             var rows = CsAnnot.Rows(g, kind, hw, mL, mR, tbl, cfg);
             double[] gaps;
             double xInL, xInR;

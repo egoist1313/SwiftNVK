@@ -195,7 +195,6 @@ namespace Nvk.Cad
             pPar.Controls.Add(Head("Графика"));
             _blockCs  = Chk(pPar, "Сечения блоками", true);
             _showTags = Chk(pPar, "Подписи L0–L6", false);
-            _csProject = Chk(pPar, "Проект", false);
 
             pTbl.Controls.Add(Head("PoperSwift"));
             _textH   = Num(pTbl, "Текст профиля", "2.5");
@@ -350,6 +349,8 @@ namespace Nvk.Cad
             mhBtns.Controls.Add(Btn("Обновить", UpdateWells, 114));
             mhBtns.Controls.Add(Btn("Очистить", () => { SaveToState(); Send("НВК-КОЛОДЦЫ-ОЧИСТИТЬ "); }, 114));
             mhAct.Controls.Add(mhBtns);
+            _csProject = Chk(mhAct, "Проект", false);
+            mhAct.Controls.Add(Hint("Таблица сечения колодца: отметка проекта и отметка факта."));
             mhAct.Controls.Add(Hint("Котлован, лист и отметки — вкладка «Кол. настройки»."));
 
             var mhFill = WellCard(pMh, "Наполнение");
