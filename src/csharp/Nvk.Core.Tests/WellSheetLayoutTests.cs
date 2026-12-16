@@ -51,6 +51,55 @@ namespace Nvk.Core.Tests
             Assert.True(wide.Cx + wide.W * 0.5 <= 416.0);
         }
 
+        [Fact]
+        public void PlaceInCentersContentOnTheAnchor()
+        {
+            var region = new WellPaper(200.0, 220.0, 192.0, 80.0);
+            var box = WellSheetLayout.PlaceIn(region, 60.0, 40.0, 420.0, 297.0);
+            Assert.Equal(200.0, box.Cx, 6);
+            Assert.Equal(220.0, box.Cy, 6);
+            Assert.Equal(60.0, box.W, 6);
+            Assert.Equal(40.0, box.H, 6);
+        }
+
+        [Fact]
+        public void PlaceInKeepsALargeFrameOnTheSheet()
+        {
+            var region = new WellPaper(200.0, 10.0, 20.0, 20.0);
+            var box = WellSheetLayout.PlaceIn(region, 100.0, 80.0, 420.0, 297.0);
+            Assert.Equal(100.0, box.W, 6);
+            Assert.Equal(80.0, box.H, 6);
+            Assert.True(box.Cx - box.W * 0.5 >= 3.9);
+            Assert.True(box.Cy - box.H * 0.5 >= 3.9);
+            Assert.True(box.Cy + box.H * 0.5 <= 293.1);
+        }
+
+        [Fact]
+        public void RowCentersOneCutInTheBand()
+        {
+            var band = new WellPaper(210.0, 150.0, 400.0, 80.0);
+            var boxes = WellSheetLayout.Row(band, new[] { 80.0 }, new[] { 50.0 }, 4.0, 420.0, 297.0);
+            Assert.Single(boxes);
+            Assert.Equal(210.0, boxes[0].Cx, 6);
+            Assert.Equal(150.0, boxes[0].Cy, 6);
+            Assert.Equal(80.0, boxes[0].W, 6);
+            Assert.Equal(50.0, boxes[0].H, 6);
+        }
+
+        [Fact]
+        public void RowKeepsGapBetweenTwoCuts()
+        {
+            var band = new WellPaper(210.0, 150.0, 400.0, 80.0);
+            var boxes = WellSheetLayout.Row(band, new[] { 80.0, 80.0 }, new[] { 50.0, 60.0 }, 4.0, 420.0, 297.0);
+            Assert.Equal(2, boxes.Length);
+            Assert.Equal(84.0, boxes[1].Cx - boxes[0].Cx, 6);
+            Assert.Equal(150.0, boxes[0].Cy, 6);
+            Assert.Equal(150.0, boxes[1].Cy, 6);
+            Assert.Equal(50.0, boxes[0].H, 6);
+            Assert.Equal(60.0, boxes[1].H, 6);
+            Assert.Equal(210.0, (boxes[0].Cx + boxes[1].Cx) * 0.5, 6);
+        }
+
         static void Inside(WellPaper b)
         {
             Assert.True(b.Cx - b.W * 0.5 >= 3.9);

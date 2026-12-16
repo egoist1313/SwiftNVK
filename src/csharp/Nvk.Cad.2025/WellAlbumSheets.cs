@@ -56,10 +56,13 @@ namespace Nvk.Cad
         static readonly string[] ExtentLayers =
         {
             "NVK-MH-PIT", "NVK-MH-SAND", "NVK-MH-BERM", "NVK-MH-SLOPE",
-            "NVK-MH-TXT", "NVK-MH-PIPE-C", "NVK-MH-PIPE-R",
+            "NVK-MH-TXT",
+            WellAlbum.LayerBermBlue, WellAlbum.LayerDim, WellAlbum.LayerAxis,
+            WellAlbum.LayerWellDash, WellAlbum.LayerWellSolid, WellAlbum.LayerSec,
             "NVK-MH-КОЛ-ПЕСОК", "NVK-MH-КОЛ-ЗАС", "NVK-MH-ЗАСЫПКА", "NVK-MH-КОЛ-S", "NVK-MH-КОЛ-Z",
             "NVK-MH-В-РАЗР", "NVK-MH-В-ПЕСОК", "NVK-MH-В-ЗАС",
-            "NVK-MH-HATCH-WELL",
+            "NVK-MH-HATCH-WELL", "NVK-MH-HATCH-TR", "NVK-MH-HATCH-BF",
+            "NVK-MH-РАЗРАБОТКА",
             WellAlbum.LayerSampSand, WellAlbum.LayerSampPit
         };
 
@@ -197,6 +200,12 @@ namespace Nvk.Cad
             var csWins = CutWins(sheet);
 
             var planBox = WellSheetLayout.Plan(sheet, fw, fh);
+            if (plan.Valid)
+            {
+                double planW, planH;
+                PaperOf(plan, nPlan, twistDeg, out planW, out planH);
+                planBox = WellSheetLayout.PlaceIn(planBox, planW, planH, fw, fh);
+            }
             var sitBox = WellSheetLayout.Sit(fw, fh);
             var band = WellSheetLayout.Band(sheet, fw, fh);
             var catBox = WellSheetLayout.Catalog();
@@ -237,7 +246,7 @@ namespace Nvk.Cad
                     PutVp(tr, ps, have, lived, "WELL:COORD", catBox.Cx, catBox.Cy, catBox.W, catBox.H);
                 if (sampWin != null && sampWin.Valid)
                     PutVp(tr, ps, have, lived, "WELL:SAMP", sampBox.Cx, sampBox.Cy, sampBox.W, sampBox.H);
-                PlaceCutVps(tr, ps, have, lived, csWins, band);
+                PlaceCutVps(tr, ps, have, lived, csWins, band, nCs, fw, fh);
                 // Блок уже держит рамку. Снимок поверх неё даёт второе оформление.
                 if (!WellSheetNotes.BlockCoversSheet(db, tr, sheet)
                     && !WellSheetNotes.HasSheetPieces(tr, ps))
@@ -483,6 +492,11 @@ namespace Nvk.Cad
                     win.Union(r.X - 8.0, r.Y - 8.0, r.X + 8.0, r.Y + 8.0);
                 }
             }
+            if (win.Valid)
+                NvkLog.Write("[НВК] альбом PLAN окно L=" + win.MinX.ToString("0.0")
+                    + " R=" + win.MaxX.ToString("0.0")
+                    + " B=" + win.MinY.ToString("0.0")
+                    + " T=" + win.MaxY.ToString("0.0"));
             return win;
         }
 
@@ -549,25 +563,45 @@ namespace Nvk.Cad
         }
 
         static void PlaceCutVps(Transaction tr, BlockTableRecord ps,
-            Dictionary<string, ObjectId> have, HashSet<string> lived, List<SheetWin> wins, WellPaper band)
+            Dictionary<string, ObjectId> have, HashSet<string> lived, List<SheetWin> wins, WellPaper band,
+            int scaleN, double fw, double fh)
         {
-            int n = 0;
             int total = wins == null ? 0 : wins.Count;
-            for (int i = 0; i < total; i++)
-                if (wins[i] != null && wins[i].Valid) n++;
-            if (n < 1 || band.W < 12.0) return;
-            double gap = 4.0;
-            double w = (band.W - gap * (n - 1)) / n;
-            if (w < 12.0) w = 12.0;
-            double x = band.Cx - band.W * 0.5;
-            int k = 0;
+            var ws = new List<double>();
+            var hs = new List<double>();
+            var idx = new List<int>();
             for (int i = 0; i < total; i++)
             {
                 if (wins[i] == null || !wins[i].Valid) continue;
-                double cx = x + k * (w + gap) + w * 0.5;
-                PutVp(tr, ps, have, lived, "WELL:CS:" + i.ToString(), cx, band.Cy, w, band.H);
-                k++;
+                double w, h;
+                PaperOf(wins[i], scaleN, 0.0, out w, out h);
+                ws.Add(w);
+                hs.Add(h);
+                idx.Add(i);
             }
+            if (idx.Count < 1 || band.W < 12.0) return;
+            var boxes = WellSheetLayout.Row(band, ws.ToArray(), hs.ToArray(), 4.0, fw, fh);
+            for (int k = 0; k < idx.Count; k++)
+            {
+                var box = boxes[k];
+                PutVp(tr, ps, have, lived, "WELL:CS:" + idx[k].ToString(), box.Cx, box.Cy, box.W, box.H);
+            }
+        }
+
+        static void PaperOf(SheetWin win, int scaleN, double twistDeg, out double w, out double h)
+        {
+            double modelW = 1.0, modelH = 1.0;
+            if (win != null && win.Valid)
+            {
+                if (Math.Abs(twistDeg) > 1e-9)
+                    PlanView.RotatedSize(win.MinX, win.MinY, win.MaxX, win.MaxY, twistDeg, out modelW, out modelH);
+                else
+                {
+                    modelW = win.Width;
+                    modelH = win.Height;
+                }
+            }
+            SheetSnap.PaperAtScale(modelW, modelH, scaleN, out w, out h);
         }
 
         static Viewport NewVp(Transaction tr, BlockTableRecord ps, double cx, double cy, double w, double h)

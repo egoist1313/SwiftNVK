@@ -114,6 +114,71 @@ namespace Nvk.Core
             return want < spawnedY ? want : spawnedY;
         }
 
+        /// <summary>
+        /// Рамка по содержимому: центр как у якоря, размер needW×needH.
+        /// Якорь только ставит место. Если рамка не влезает в лист — сдвиг
+        /// к полю, лишнее обрезается по краю листа.
+        /// </summary>
+        public static WellPaper PlaceIn(WellPaper region, double needW, double needH, double fw, double fh)
+        {
+            if (fw < 50.0) fw = 420.0;
+            if (fh < 50.0) fh = 297.0;
+            if (needW < 12.0) needW = 12.0;
+            if (needH < 12.0) needH = 12.0;
+            double x0 = Margin, y0 = Margin, x1 = fw - Margin, y1 = fh - Margin;
+            double cx = region.Cx;
+            double cy = region.Cy;
+            double left = cx - needW * 0.5;
+            double right = cx + needW * 0.5;
+            double bot = cy - needH * 0.5;
+            double top = cy + needH * 0.5;
+            if (left < x0) { right += x0 - left; left = x0; }
+            if (right > x1) { left -= right - x1; right = x1; }
+            if (bot < y0) { top += y0 - bot; bot = y0; }
+            if (top > y1) { bot -= top - y1; top = y1; }
+            if (left < x0) left = x0;
+            if (bot < y0) bot = y0;
+            if (right > x1) right = x1;
+            if (top > y1) top = y1;
+            if (right < left + 8.0) right = left + 8.0;
+            if (top < bot + 8.0) top = bot + 8.0;
+            return new WellPaper((left + right) * 0.5, (bot + top) * 0.5, right - left, top - bot);
+        }
+
+        /// <summary>
+        /// Ряд рамок в полосе. Каждая своего размера. Группа по центру
+        /// полосы, если влезает; иначе от левого края. Вертикаль — центр полосы.
+        /// </summary>
+        public static WellPaper[] Row(WellPaper band, double[] widths, double[] heights, double gap, double fw, double fh)
+        {
+            int nw = widths == null ? 0 : widths.Length;
+            int nh = heights == null ? 0 : heights.Length;
+            int n = nw < nh ? nw : nh;
+            var r = new WellPaper[n];
+            if (n == 0) return r;
+            if (gap < 0.0) gap = 0.0;
+            double total = 0.0;
+            for (int i = 0; i < n; i++)
+            {
+                double w = widths[i] < 12.0 ? 12.0 : widths[i];
+                total += w;
+                if (i > 0) total += gap;
+            }
+            double left = band.Cx - band.W * 0.5;
+            if (total <= band.W + 1e-6)
+                left = band.Cx - total * 0.5;
+            double x = left;
+            for (int i = 0; i < n; i++)
+            {
+                double w = widths[i] < 12.0 ? 12.0 : widths[i];
+                double h = heights[i] < 12.0 ? 12.0 : heights[i];
+                var slot = new WellPaper(x + w * 0.5, band.Cy, w, h);
+                r[i] = PlaceIn(slot, w, h, fw, fh);
+                x += w + gap;
+            }
+            return r;
+        }
+
         /// <summary>Каталог точек слева, выше примечания штампа.</summary>
         public static WellPaper Catalog()
         {
