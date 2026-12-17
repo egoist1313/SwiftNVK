@@ -310,6 +310,21 @@ namespace Nvk.Core
                 || Same(layer, WellAlbum.LayerSampPit);
         }
 
+        /// <summary>
+        /// Аннотативный масштаб размера плана: тот, что у видового плана.
+        /// Труба — масштаб плана трубы, колодец — масштаб плана колодца.
+        /// 0 — это не размер плана.
+        /// </summary>
+        public static int DimAnnoN(string layer, double pipePlan, double wellPlan)
+        {
+            if (string.IsNullOrEmpty(layer)) return 0;
+            if (Same(layer, LayerDim))
+                return NormScale(pipePlan, 500);
+            if (Same(layer, WellAlbum.LayerDim))
+                return NormScale(wellPlan, 200);
+            return 0;
+        }
+
         static int NormScale(double n, int fallback)
         {
             int v = (int)Math.Round(n);

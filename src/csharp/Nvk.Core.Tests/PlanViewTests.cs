@@ -199,6 +199,12 @@ namespace Nvk.Core.Tests
             Assert.Equal(500, PlanView.LeaderAnnoN(PlanView.LayerMh, 0, 200));
             Assert.Equal(0, PlanView.LeaderAnnoN("NVK-CS", 500, 200));
             Assert.Equal(0, PlanView.LeaderAnnoN("", 500, 200));
+            Assert.Equal(100, PlanView.DimAnnoN(WellAlbum.LayerDim, 500, 100));
+            Assert.Equal(200, PlanView.DimAnnoN(WellAlbum.LayerDim, 500, 0));
+            Assert.Equal(500, PlanView.DimAnnoN(PlanView.LayerDim, 500, 100));
+            Assert.Equal(100, PlanView.DimAnnoN(PlanView.LayerDim, 100, 200));
+            Assert.Equal(0, PlanView.DimAnnoN("NVK-CS", 500, 100));
+            Assert.Equal(0, PlanView.DimAnnoN("", 500, 100));
         }
 
         [Fact]

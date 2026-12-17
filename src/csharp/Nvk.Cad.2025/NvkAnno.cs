@@ -744,13 +744,26 @@ namespace Nvk.Cad
             var rec = (BlockTableRecord)tr.GetObject(spaceId, OpenMode.ForRead);
             foreach (ObjectId id in rec)
             {
-                MLeader ml = null;
-                try { ml = tr.GetObject(id, OpenMode.ForWrite) as MLeader; }
+                Entity e = null;
+                try { e = tr.GetObject(id, OpenMode.ForWrite) as Entity; }
                 catch (Exc) { continue; }
-                if (ml == null || ml.IsErased) continue;
-                int sc = PlanView.LeaderAnnoN(ml.Layer, NvkUiState.VpScalePlan, NvkUiState.WellVpPlan);
-                if (sc < 1) continue;
-                KeepLeaderScale(ml, sc);
+                if (e == null || e.IsErased) continue;
+                var ml = e as MLeader;
+                if (ml != null)
+                {
+                    int sc = PlanView.LeaderAnnoN(ml.Layer, NvkUiState.VpScalePlan, NvkUiState.WellVpPlan);
+                    if (sc < 1) continue;
+                    KeepLeaderScale(ml, sc);
+                    n++;
+                    continue;
+                }
+                var dim = e as Dimension;
+                if (dim == null) continue;
+                if (string.Equals(NvkTag.Get1000(dim, "MHCS="), "1", StringComparison.Ordinal))
+                    continue;
+                int dimN = PlanView.DimAnnoN(dim.Layer, NvkUiState.VpScalePlan, NvkUiState.WellVpPlan);
+                if (dimN < 1) continue;
+                KeepLeaderScale(dim, dimN);
                 n++;
             }
             return n;

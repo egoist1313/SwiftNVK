@@ -541,6 +541,8 @@ namespace Nvk.Cad
                     ms.AppendEntity(dim);
                     tr.AddNewlyCreatedDBObject(dim, true);
                     NvkAnno.ApplyDim(dim, tr);
+                    int planN = PlanView.DimAnnoN(dim.Layer, NvkUiState.VpScalePlan, NvkUiState.WellVpPlan);
+                    if (planN > 0) NvkAnno.KeepLeaderScale(dim, planN);
                     NvkTag.Stamp(tr, dim);
                 }
                 catch (Exc) { }

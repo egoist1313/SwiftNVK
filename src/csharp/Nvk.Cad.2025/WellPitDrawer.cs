@@ -2767,12 +2767,10 @@ namespace Nvk.Cad
                 dim.Rotation = d.Rotation;
                 ms.AppendEntity(dim);
                 tr.AddNewlyCreatedDBObject(dim, true);
-                int planN = (int)Math.Round(NvkUiState.WellVpPlan);
-                if (planN < 1) planN = 200;
-                NvkAnno.EnsureOne(ms.Database, planN);
                 NvkAnno.ApplyDim(dim, tr);
-                try { dim.Annotative = AnnotativeStates.True; } catch (Exc) { }
-                NvkAnno.EnsureVisible(dim);
+                int planN = PlanView.DimAnnoN(dim.Layer, NvkUiState.VpScalePlan, NvkUiState.WellVpPlan);
+                if (planN < 1) planN = 200;
+                NvkAnno.KeepLeaderScale(dim, planN);
                 dim.Color = Aci(7);
                 try { dim.Dimclrd = Aci(7); } catch (Exc) { }
                 try { dim.Dimclre = Aci(7); } catch (Exc) { }
