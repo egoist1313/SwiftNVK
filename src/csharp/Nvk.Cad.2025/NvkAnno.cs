@@ -243,7 +243,9 @@ namespace Nvk.Cad
         }
 
         /// <summary>
-        /// Одна шкала видового. Остальные снимаются: выноска видна только на своём листе.
+        /// Одна шкала видового — та, что с именем 1:N.
+        /// В метровом чертеже у неё отношение N/1000 (1:100 → 0.1), не само N.
+        /// Шкалу с отношением N не оставляем: текст на ней в тысячу раз крупнее.
         /// </summary>
         public static void KeepLeaderScale(Entity e, int scaleN)
         {
@@ -254,18 +256,42 @@ namespace Nvk.Cad
             EnsureOne(db, scaleN);
             var coll = ScaleColl(db);
             if (coll == null) return;
-            ObjectContext keep = ContextOf(coll, scaleN);
+            ObjectContext keep = LeaderContext(coll, scaleN);
             if (keep != null) Attach(e, keep);
+            string keepName = keep == null ? null : keep.Name;
             var drop = new System.Collections.Generic.List<ObjectContext>();
             foreach (ObjectContext oc in coll)
             {
                 var sc = oc as AnnotationScale;
                 if (sc == null) continue;
-                if (Near(DenOf(sc), scaleN)) continue;
+                if (keepName != null
+                    && string.Equals(sc.Name, keepName, StringComparison.OrdinalIgnoreCase))
+                    continue;
                 drop.Add(oc);
             }
             for (int i = 0; i < drop.Count; i++)
                 Detach(e, drop[i]);
+        }
+
+        /// <summary>Шкала 1:N видового. Сначала имя, затем отношение метров N/1000.</summary>
+        static ObjectContext LeaderContext(ObjectContextCollection coll, int scaleN)
+        {
+            if (coll == null || scaleN < 1) return null;
+            string name = AnnoScales.NameOf(scaleN);
+            try
+            {
+                var ctx = coll.GetContext(name);
+                if (ctx != null) return ctx;
+            }
+            catch (Exc) { }
+            double meter = AnnoScales.ModelPerPaper(scaleN);
+            foreach (ObjectContext oc in coll)
+            {
+                var sc = oc as AnnotationScale;
+                if (sc == null) continue;
+                if (CloseRatio(DenOf(sc), meter)) return oc;
+            }
+            return null;
         }
 
         /// <summary>
@@ -534,19 +560,20 @@ namespace Nvk.Cad
                 if (coll.HasContext(name)) return false;
             }
             catch (Exc) { }
+            double meter = AnnoScales.ModelPerPaper(den);
             foreach (ObjectContext oc in coll)
             {
                 var have = oc as AnnotationScale;
                 if (have == null) continue;
                 double d = DenOf(have);
-                if (d > 0.0 && Near(d, den)) return false;
+                if (d > 0.0 && CloseRatio(d, meter)) return false;
             }
             try
             {
                 var sc = new AnnotationScale();
                 sc.Name = name;
                 sc.PaperUnits = 1.0;
-                sc.DrawingUnits = den;
+                sc.DrawingUnits = meter;
                 coll.AddContext(sc);
                 return true;
             }
@@ -975,6 +1002,12 @@ namespace Nvk.Cad
         {
             if (b < 1.0) return false;
             return Math.Abs(a - b) < 0.6;
+        }
+
+        static bool CloseRatio(double a, double b)
+        {
+            double tol = Math.Max(1e-6, Math.Abs(b) * 0.02);
+            return Math.Abs(a - b) <= tol;
         }
 
         /// <summary>

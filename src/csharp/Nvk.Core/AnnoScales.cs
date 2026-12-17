@@ -18,6 +18,17 @@ namespace Nvk.Core
             return "1:" + n.ToString(System.Globalization.CultureInfo.InvariantCulture);
         }
 
+        /// <summary>
+        /// Единиц модели на одну единицу бумаги шкалы 1:N.
+        /// Модель в метрах, лист в миллиметрах: 1:100 → 0.1, 1:5000 → 5.
+        /// Само число N — миллиметровая шкала: текст на ней в тысячу раз крупнее.
+        /// </summary>
+        public static double ModelPerPaper(double den)
+        {
+            if (den < 1.0) return 0.001;
+            return den / 1000.0;
+        }
+
         public static bool IsDefault(double den)
         {
             if (den < 1.0) return false;

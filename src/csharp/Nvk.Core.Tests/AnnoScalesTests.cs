@@ -18,6 +18,11 @@ namespace Nvk.Core.Tests
             Assert.Equal("1:5000", AnnoScales.NameOf(5000));
             Assert.Equal("1:200", AnnoScales.NameOf(200));
             Assert.Equal("ACDB_ANNOTATIONSCALES", AnnoScales.CollName);
+            Assert.Equal(0.1, AnnoScales.ModelPerPaper(100), 6);
+            Assert.Equal(0.2, AnnoScales.ModelPerPaper(200), 6);
+            Assert.Equal(0.5, AnnoScales.ModelPerPaper(500), 6);
+            Assert.Equal(1.0, AnnoScales.ModelPerPaper(1000), 6);
+            Assert.Equal(5.0, AnnoScales.ModelPerPaper(5000), 6);
         }
     }
 }
