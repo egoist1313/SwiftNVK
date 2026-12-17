@@ -2168,31 +2168,29 @@ namespace Nvk.Cad
             try { ml.ArrowSize = paper; } catch (Exc) { }
             try { ml.DoglegLength = Math.Max(0.5, paper * 0.8); } catch (Exc) { }
             KeepTextRot(ml, PlanTextRot());
-            NvkAnno.EnsureVisible(ml);
+            int planN = PlanView.LeaderAnnoN(ml.Layer, NvkUiState.VpScalePlan, NvkUiState.WellVpPlan);
+            if (planN < 1) planN = 200;
+            NvkAnno.KeepLeaderScale(ml, planN);
         }
 
-        /// <summary>Площади: 2.5 мм на листе плана, без аннотативности.</summary>
+        /// <summary>Площади: 2,5 мм на листе плана, шкала видового плана.</summary>
         static void PlainLeader(MLeader ml)
         {
             if (ml == null) return;
-            double h = PlanText();
-            if (h < 0.05) h = 0.5;
-            try { ml.Annotative = AnnotativeStates.False; } catch (Exc) { }
+            int planN = PlanView.LeaderAnnoN(ml.Layer, NvkUiState.VpScalePlan, NvkUiState.WellVpPlan);
+            if (planN < 1) planN = 200;
+            NvkLeader.PaperAt(ml, planN);
             ml.Color = Aci(7);
-            try { ml.ArrowSize = h; } catch (Exc) { }
-            try { ml.DoglegLength = Math.Max(0.15, h * 0.8); } catch (Exc) { }
             try
             {
                 var mt = ml.MText;
                 if (mt != null)
                 {
-                    mt.TextHeight = h;
                     mt.Color = Aci(7);
                     ml.MText = mt;
                 }
             }
             catch (Exc) { }
-            try { ml.TextHeight = h; } catch (Exc) { }
             KeepTextRot(ml, PlanTextRot());
         }
 

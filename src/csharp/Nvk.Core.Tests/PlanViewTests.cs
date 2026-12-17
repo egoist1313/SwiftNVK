@@ -185,6 +185,23 @@ namespace Nvk.Core.Tests
         }
 
         [Fact]
+        public void PlanLeadersTakeTheirViewportScale()
+        {
+            Assert.Equal(5000, PlanView.LeaderAnnoN(PlanView.LayerSit, 500, 100));
+            Assert.Equal(500, PlanView.LeaderAnnoN(PlanView.LayerMh, 500, 200));
+            Assert.Equal(100, PlanView.LeaderAnnoN(PlanView.LayerSamp, 100, 200));
+            Assert.Equal(200, PlanView.LeaderAnnoN("NVK-MH-TXT", 500, 200));
+            Assert.Equal(100, PlanView.LeaderAnnoN("NVK-MH-В-РАЗР", 500, 100));
+            Assert.Equal(100, PlanView.LeaderAnnoN("NVK-MH-В-ПЕСОК", 500, 100));
+            Assert.Equal(200, PlanView.LeaderAnnoN("NVK-MH-В-ЗАС", 500, 200));
+            Assert.Equal(200, PlanView.LeaderAnnoN(WellAlbum.LayerSampSand, 500, 200));
+            Assert.Equal(200, PlanView.LeaderAnnoN(WellAlbum.LayerSampPit, 500, 0));
+            Assert.Equal(500, PlanView.LeaderAnnoN(PlanView.LayerMh, 0, 200));
+            Assert.Equal(0, PlanView.LeaderAnnoN("NVK-CS", 500, 200));
+            Assert.Equal(0, PlanView.LeaderAnnoN("", 500, 200));
+        }
+
+        [Fact]
         public void SampLayerOffOnPipePlan()
         {
             Assert.True(PlanView.IsSampLeader(PlanView.LayerSamp));

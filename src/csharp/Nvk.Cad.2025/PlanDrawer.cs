@@ -504,8 +504,11 @@ namespace Nvk.Cad
                 };
             }
             var ml = NvkLeader.Make(ms, tr, layer, ax, ay, tx, ty, key, rot);
-            if (ml != null && PlanView.IsSit(layer))
-                NvkLeader.BakeScale(ml, PlanView.SitScale, NvkLeader.TextH);
+            if (ml != null)
+            {
+                int anno = PlanView.LeaderAnnoN(layer, NvkUiState.VpScalePlan, NvkUiState.WellVpPlan);
+                if (anno > 0) NvkLeader.PaperAt(ml, anno);
+            }
         }
 
         static void AddMhSpanDims(BlockTableRecord ms, Transaction tr, Chain chain)

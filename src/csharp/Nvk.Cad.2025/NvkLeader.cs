@@ -15,27 +15,27 @@ namespace Nvk.Cad
         public const double ShelfLen = 0.5;
 
         /// <summary>
-        /// Размер выноски в метрах модели под 1:scaleN.
-        /// Аннотативность снята: на видовом текст не зависит от CANNOSCALE.
+        /// Аннотативная выноска: высота 2,5 мм на бумаге и одна шкала видового.
         /// </summary>
-        public static void BakeScale(MLeader ml, int scaleN, double textMm)
+        public static void PaperAt(MLeader ml, int scaleN)
         {
-            if (ml == null) return;
-            double h = PlanView.PaperMmToModel(textMm, scaleN);
-            try { ml.Annotative = AnnotativeStates.False; } catch (Exc) { }
-            try { ml.ArrowSize = h; } catch (Exc) { }
-            try { ml.DoglegLength = Math.Max(0.3, h * 0.8); } catch (Exc) { }
+            if (ml == null || scaleN < 1) return;
+            double paper = TextH;
+            try { ml.Annotative = AnnotativeStates.True; } catch (Exc) { }
+            try { ml.ArrowSize = paper; } catch (Exc) { }
+            try { ml.DoglegLength = Math.Max(0.5, paper * 0.8); } catch (Exc) { }
             try
             {
                 var mt = ml.MText;
                 if (mt != null)
                 {
-                    mt.TextHeight = h;
+                    mt.TextHeight = paper;
                     ml.MText = mt;
                 }
             }
             catch (Exc) { }
-            try { ml.TextHeight = h; } catch (Exc) { }
+            try { ml.TextHeight = paper; } catch (Exc) { }
+            NvkAnno.KeepLeaderScale(ml, scaleN);
         }
 
         static int _ok, _fail;

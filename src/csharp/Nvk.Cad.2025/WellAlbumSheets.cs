@@ -1665,7 +1665,7 @@ namespace Nvk.Cad
         static void SitLeader(MLeader ml)
         {
             if (ml == null) return;
-            NvkLeader.BakeScale(ml, PlanView.SitScale, WellPlanNote.TextMm);
+            NvkLeader.PaperAt(ml, PlanView.SitScale);
             ml.Color = AcadColor.FromColorIndex(ColorMethod.ByAci, 5);
         }
 
@@ -1822,31 +1822,25 @@ namespace Nvk.Cad
             return n;
         }
 
-        /// <summary>Как выноска площадей: 2.5 мм на листе плана, без аннотативности.</summary>
+        /// <summary>2,5 мм на листе плана. Аннотативная шкала — масштаб этого видового.</summary>
         static void StyleSampleLeader(MLeader ml)
         {
             if (ml == null) return;
-            double n = NvkUiState.WellVpPlan;
-            if (n < 1.0) n = 200.0;
-            double h = PlanView.PaperMmToModel(WellPlanNote.TextMm, n);
-            if (h < 0.05) h = 0.5;
-            try { ml.Annotative = AnnotativeStates.False; } catch (Exc) { }
+            int n = PlanView.LeaderAnnoN(ml.Layer, NvkUiState.VpScalePlan, NvkUiState.WellVpPlan);
+            if (n < 1) n = 200;
+            NvkLeader.PaperAt(ml, n);
             ml.Color = AcadColor.FromColorIndex(ColorMethod.ByAci, 7);
-            try { ml.ArrowSize = h; } catch (Exc) { }
-            try { ml.DoglegLength = Math.Max(0.15, h * 0.8); } catch (Exc) { }
             try
             {
                 var mt = ml.MText;
                 if (mt != null)
                 {
-                    mt.TextHeight = h;
                     mt.Color = AcadColor.FromColorIndex(ColorMethod.ByAci, 7);
                     mt.Rotation = WellPitDrawer.PlanTextRot();
                     ml.MText = mt;
                 }
             }
             catch (Exc) { }
-            try { ml.TextHeight = h; } catch (Exc) { }
         }
 
         static List<string[]> SampleBody(int sheet)

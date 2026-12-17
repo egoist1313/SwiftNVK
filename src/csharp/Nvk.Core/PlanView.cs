@@ -284,6 +284,44 @@ namespace Nvk.Core
                 && string.Equals(layer, LayerSit, StringComparison.OrdinalIgnoreCase);
         }
 
+        /// <summary>
+        /// Аннотативный масштаб выноски: тот, что у её видового.
+        /// Ситуация 1:5000, план трубы — масштаб плана трубы, план колодца — масштаб плана колодца.
+        /// 0 — это не выноска плана, шкалы не трогаем.
+        /// </summary>
+        public static int LeaderAnnoN(string layer, double pipePlan, double wellPlan)
+        {
+            if (string.IsNullOrEmpty(layer)) return 0;
+            if (IsSit(layer)) return SitScale;
+            if (Same(layer, LayerMh) || Same(layer, LayerSamp))
+                return NormScale(pipePlan, 500);
+            if (WellPlanLeader(layer))
+                return NormScale(wellPlan, 200);
+            return 0;
+        }
+
+        static bool WellPlanLeader(string layer)
+        {
+            return Same(layer, "NVK-MH-TXT")
+                || Same(layer, "NVK-MH-В-РАЗР")
+                || Same(layer, "NVK-MH-В-ПЕСОК")
+                || Same(layer, "NVK-MH-В-ЗАС")
+                || Same(layer, WellAlbum.LayerSampSand)
+                || Same(layer, WellAlbum.LayerSampPit);
+        }
+
+        static int NormScale(double n, int fallback)
+        {
+            int v = (int)Math.Round(n);
+            if (v < 1) return fallback;
+            return v;
+        }
+
+        static bool Same(string a, string b)
+        {
+            return string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+        }
+
         public static bool IsCover(string layer)
         {
             return !string.IsNullOrEmpty(layer)

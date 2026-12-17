@@ -243,6 +243,32 @@ namespace Nvk.Cad
         }
 
         /// <summary>
+        /// Одна шкала видового. Остальные снимаются: выноска видна только на своём листе.
+        /// </summary>
+        public static void KeepLeaderScale(Entity e, int scaleN)
+        {
+            if (e == null || scaleN < 1) return;
+            ForceAnnotative(e);
+            var db = e.Database;
+            if (db == null) return;
+            EnsureOne(db, scaleN);
+            var coll = ScaleColl(db);
+            if (coll == null) return;
+            ObjectContext keep = ContextOf(coll, scaleN);
+            if (keep != null) Attach(e, keep);
+            var drop = new System.Collections.Generic.List<ObjectContext>();
+            foreach (ObjectContext oc in coll)
+            {
+                var sc = oc as AnnotationScale;
+                if (sc == null) continue;
+                if (Near(DenOf(sc), scaleN)) continue;
+                drop.Add(oc);
+            }
+            for (int i = 0; i < drop.Count; i++)
+                Detach(e, drop[i]);
+        }
+
+        /// <summary>
         /// Если объект аннотативный — повесить масштабы листов (CS/EP/план)
         /// и текущий CANNOSCALE, иначе на вкладке 1:200 его не видно
         /// (создан при 1:100).
@@ -580,6 +606,7 @@ namespace Nvk.Cad
                 NvkLog.Write("[НВК] анно.масштабы объекты: " + ex.Message);
             }
             BroadcastScales(db);
+            PinPlanLeaders(db);
             ProbeOne(db);
             NvkLog.Write("[НВК] анно.масштабы объектов " + n.ToString(Inv)
                 + "  с шкалами " + with.ToString(Inv)
@@ -660,6 +687,69 @@ namespace Nvk.Cad
                 if (Near(DenOf(sc), den)) return oc;
             }
             return null;
+        }
+
+        static void PinPlanLeaders(Database db)
+        {
+            if (db == null) return;
+            int n = 0;
+            try
+            {
+                using (var tr = db.TransactionManager.StartTransaction())
+                {
+                    var bt = (BlockTable)tr.GetObject(db.BlockTableId, OpenMode.ForRead);
+                    n += PinSpace(tr, bt[BlockTableRecord.ModelSpace]);
+                    tr.Commit();
+                }
+            }
+            catch (Exc ex)
+            {
+                NvkLog.Write("[НВК] выноска масштаб: " + ex.Message);
+            }
+            if (n > 0)
+                NvkLog.Write("[НВК] выноска масштаб  " + n.ToString(Inv) + "  план/ситуация");
+        }
+
+        static int PinSpace(Transaction tr, ObjectId spaceId)
+        {
+            int n = 0;
+            if (tr == null || spaceId.IsNull) return 0;
+            var rec = (BlockTableRecord)tr.GetObject(spaceId, OpenMode.ForRead);
+            foreach (ObjectId id in rec)
+            {
+                MLeader ml = null;
+                try { ml = tr.GetObject(id, OpenMode.ForWrite) as MLeader; }
+                catch (Exc) { continue; }
+                if (ml == null || ml.IsErased) continue;
+                int sc = PlanView.LeaderAnnoN(ml.Layer, NvkUiState.VpScalePlan, NvkUiState.WellVpPlan);
+                if (sc < 1) continue;
+                KeepLeaderScale(ml, sc);
+                n++;
+            }
+            return n;
+        }
+
+        static void Detach(Entity e, ObjectContext ctx)
+        {
+            if (e == null || ctx == null) return;
+            try
+            {
+                if (e.HasContext(ctx))
+                    e.RemoveContext(ctx);
+            }
+            catch (Exc) { }
+            try
+            {
+                dynamic com = e.AcadObject;
+                if (com == null || string.IsNullOrEmpty(ctx.Name)) return;
+                try { com.ObjectScaleRemove(ctx.Name); }
+                catch (Exc)
+                {
+                    try { com.RemoveScale(ctx.Name); }
+                    catch (Exc) { }
+                }
+            }
+            catch (Exc) { }
         }
 
         static void Attach(Entity e, ObjectContext ctx)
