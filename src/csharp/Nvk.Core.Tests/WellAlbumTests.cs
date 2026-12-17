@@ -209,6 +209,34 @@ namespace Nvk.Core.Tests
         }
 
         [Fact]
+        public void PlanExtentKeepsThePitAndDropsSectionDimsAndFarDisks()
+        {
+            double[] xs = { 2338938.7 };
+            double[] ys = { 477259.9 };
+            Assert.Equal(WellAlbum.PlanExtentKind.Disk, WellAlbum.PlanExtentKindOf(WellAlbum.LayerHatchWell));
+            Assert.Equal(WellAlbum.PlanExtentKind.Note, WellAlbum.PlanExtentKindOf(WellAlbum.LayerDim));
+            Assert.Equal(WellAlbum.PlanExtentKind.Geom, WellAlbum.PlanExtentKindOf("NVK-MH-BERM"));
+            Assert.True(WellAlbum.PlanExtentTakes(
+                2338936.8, 477258.0, 2338940.6, 477261.8, WellAlbum.PlanExtentKind.Geom, xs, ys));
+            Assert.True(WellAlbum.PlanExtentTakes(
+                2338938.2, 477259.4, 2338939.2, 477260.4, WellAlbum.PlanExtentKind.Disk, xs, ys));
+            Assert.True(WellAlbum.PlanExtentTakes(
+                2338939.3, 477250.7, 2338942.4, 477258.4, WellAlbum.PlanExtentKind.Note, xs, ys));
+            Assert.False(WellAlbum.PlanExtentTakes(
+                2338931.4, 477264.8, 2338932.4, 477265.8, WellAlbum.PlanExtentKind.Disk, xs, ys));
+            Assert.False(WellAlbum.PlanExtentTakes(
+                2338975.1, 477273.6, 2338976.1, 477274.6, WellAlbum.PlanExtentKind.Disk, xs, ys));
+            Assert.False(WellAlbum.PlanExtentTakes(
+                2339030.6, 477212.2, 2339032.6, 477213.4, WellAlbum.PlanExtentKind.Note, xs, ys));
+            Assert.True(WellAlbum.PlanExtentTakes(
+                0, 0, 1, 1, WellAlbum.PlanExtentKind.Disk, new double[0], new double[0]));
+            double[] twoX = { 2338938.7, 2339000.0 };
+            double[] twoY = { 477259.9, 477259.9 };
+            Assert.True(WellAlbum.PlanExtentTakes(
+                2338999.0, 477259.0, 2339001.0, 477261.0, WellAlbum.PlanExtentKind.Geom, twoX, twoY));
+        }
+
+        [Fact]
         public void SampleShelfSitsOutsideTheRing()
         {
             var ring = Square(-2, 2);

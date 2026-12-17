@@ -535,6 +535,14 @@ namespace Nvk.Core
         public const string LayerSampSand = "NVK-MH-ПРОБ-П";
         /// <summary>Выноска точки отбора на плане разработки.</summary>
         public const string LayerSampPit = "NVK-MH-ПРОБ-Р";
+        /// <summary>Круг чужого колодца на конце трубы. В окно плана своего колодца не входит.</summary>
+        public const string LayerHatchWell = "NVK-MH-HATCH-WELL";
+        /// <summary>Котлован, бровка, откос. Дальше этого от колодца альбома — чужой кусок.</summary>
+        public const double PlanGeomNearM = 25.0;
+        /// <summary>Подпись и размер плана. Размер сечения отсекается раньше, по метке MHCS.</summary>
+        public const double PlanNoteNearM = 15.0;
+        /// <summary>Свой круг колодца сидит на центре. Круг на конце трубы дальше.</summary>
+        public const double PlanDiskNearM = 2.5;
         /// <summary>Полка выноски отбора за контуром, м.</summary>
         public const double SampShelfOut = 0.5;
         /// <summary>Видовые таблиц характерных точек и отбора проб.</summary>
@@ -548,6 +556,57 @@ namespace Nvk.Core
             if (d < 1) d = 1000;
             return "Количество канализационных пластиковых колодцев ∅"
                 + d.ToString(CultureInfo.InvariantCulture) + " — " + count.ToString() + " шт.";
+        }
+
+        public enum PlanExtentKind { Geom, Note, Disk }
+
+        /// <summary>
+        /// Что это для окна плана. Круг колодца считается отдельно:
+        /// на том же слое лежат круги дальних концов труб.
+        /// </summary>
+        public static PlanExtentKind PlanExtentKindOf(string layer)
+        {
+            if (Eq(layer, LayerHatchWell)) return PlanExtentKind.Disk;
+            if (Eq(layer, "NVK-MH-TXT") || Eq(layer, LayerDim) || Eq(layer, LayerSec)
+                || Eq(layer, "NVK-MH-КОЛ-S") || Eq(layer, "NVK-MH-КОЛ-Z")
+                || Eq(layer, "NVK-MH-В-РАЗР") || Eq(layer, "NVK-MH-В-ПЕСОК") || Eq(layer, "NVK-MH-В-ЗАС")
+                || Eq(layer, LayerSampSand) || Eq(layer, LayerSampPit))
+                return PlanExtentKind.Note;
+            return PlanExtentKind.Geom;
+        }
+
+        /// <summary>
+        /// Объект входит в окно плана, если он у одного из колодцев альбома.
+        /// Пустой список колодцев ничего не отсекает: окно тогда собирает вызывающий.
+        /// </summary>
+        public static bool PlanExtentTakes(double x0, double y0, double x1, double y1,
+            PlanExtentKind kind, double[] xs, double[] ys)
+        {
+            if (xs == null || ys == null || xs.Length == 0 || ys.Length == 0) return true;
+            double limit = PlanGeomNearM;
+            if (kind == PlanExtentKind.Note) limit = PlanNoteNearM;
+            else if (kind == PlanExtentKind.Disk) limit = PlanDiskNearM;
+            int n = xs.Length < ys.Length ? xs.Length : ys.Length;
+            for (int i = 0; i < n; i++)
+            {
+                if (double.IsNaN(xs[i]) || double.IsNaN(ys[i])) continue;
+                if (DistPointBox(xs[i], ys[i], x0, y0, x1, y1) <= limit + 1e-9)
+                    return true;
+            }
+            return false;
+        }
+
+        static double DistPointBox(double x, double y, double x0, double y0, double x1, double y1)
+        {
+            if (x1 < x0) { double t = x0; x0 = x1; x1 = t; }
+            if (y1 < y0) { double t = y0; y0 = y1; y1 = t; }
+            double dx = 0.0;
+            if (x < x0) dx = x0 - x;
+            else if (x > x1) dx = x - x1;
+            double dy = 0.0;
+            if (y < y0) dy = y0 - y;
+            else if (y > y1) dy = y - y1;
+            return Math.Sqrt(dx * dx + dy * dy);
         }
 
         /// <summary>

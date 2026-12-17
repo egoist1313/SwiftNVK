@@ -462,6 +462,9 @@ namespace Nvk.Cad
         {
             var win = new SheetWin();
             if (db == null) return win;
+            double[] xs, ys;
+            WellCenters(out xs, out ys);
+            int skipped = 0;
             try
             {
                 using (var tr = db.TransactionManager.StartTransaction())
@@ -473,9 +476,23 @@ namespace Nvk.Cad
                         var ent = tr.GetObject(id, OpenMode.ForRead) as Entity;
                         if (ent == null || ent.IsErased) continue;
                         if (!Listed(ent.Layer)) continue;
+                        // Размер сечения лежит на NVK-MH-РАЗМ рядом со вставкой разреза.
+                        if (string.Equals(NvkTag.Get1000(ent, "MHCS="), "1", StringComparison.Ordinal))
+                        {
+                            skipped++;
+                            continue;
+                        }
                         Extents3d ext;
                         try { ext = ent.GeometricExtents; }
                         catch (Exc) { continue; }
+                        var kind = WellAlbum.PlanExtentKindOf(ent.Layer);
+                        if (!WellAlbum.PlanExtentTakes(
+                            ext.MinPoint.X, ext.MinPoint.Y, ext.MaxPoint.X, ext.MaxPoint.Y,
+                            kind, xs, ys))
+                        {
+                            skipped++;
+                            continue;
+                        }
                         win.Union(ext.MinPoint.X, ext.MinPoint.Y, ext.MaxPoint.X, ext.MaxPoint.Y);
                     }
                     tr.Commit();
@@ -496,8 +513,28 @@ namespace Nvk.Cad
                 NvkLog.Write("[НВК] альбом PLAN окно L=" + win.MinX.ToString("0.0")
                     + " R=" + win.MaxX.ToString("0.0")
                     + " B=" + win.MinY.ToString("0.0")
-                    + " T=" + win.MaxY.ToString("0.0"));
+                    + " T=" + win.MaxY.ToString("0.0")
+                    + (skipped > 0 ? "  мимо " + skipped.ToString() : ""));
             return win;
+        }
+
+        static void WellCenters(out double[] xs, out double[] ys)
+        {
+            var rows = WellAlbumSession.Rows;
+            var x = new List<double>();
+            var y = new List<double>();
+            if (rows != null)
+            {
+                for (int i = 0; i < rows.Count; i++)
+                {
+                    var r = rows[i];
+                    if (r == null) continue;
+                    x.Add(r.X);
+                    y.Add(r.Y);
+                }
+            }
+            xs = x.ToArray();
+            ys = y.ToArray();
         }
 
         static bool Listed(string layer)
