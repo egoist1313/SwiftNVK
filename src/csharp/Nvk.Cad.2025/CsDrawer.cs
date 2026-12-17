@@ -378,12 +378,15 @@ namespace Nvk.Cad
                 var bands = TrenchGeom.WellFillBands(g, mL, mR, wellR, bed);
                 if (bands.Sand != null && bands.Sand.Count >= 3)
                 {
-                    DrawOneBand(btr, tr, bands.Sand, bands.SandHoles, sc, osh, ox, oy, Aci(2), SandBedding(g));
+                    DrawOneBand(btr, tr, bands.Sand, bands.SandHoles, sc, osh, ox, oy,
+                        Aci(WellCutStage.BackfillAci), SandBedding(g), WellCutStage.BackfillLw);
                     poured = true;
                 }
                 var soilFill = SoilFill();
-                DrawOneBand(btr, tr, bands.SoilLeft, null, sc, osh, ox, oy, Aci(5), soilFill);
-                DrawOneBand(btr, tr, bands.SoilRight, null, sc, osh, ox, oy, Aci(5), soilFill);
+                DrawOneBand(btr, tr, bands.SoilLeft, null, sc, osh, ox, oy,
+                    Aci(WellCutStage.BackfillAci), soilFill, WellCutStage.BackfillLw);
+                DrawOneBand(btr, tr, bands.SoilRight, null, sc, osh, ox, oy,
+                    Aci(WellCutStage.BackfillAci), soilFill, WellCutStage.BackfillLw);
             }
             DrawSandPad(btr, tr, g, sandHalf, sc, osh, ox, oy, mL, mR, !poured, sandThick);
         }
@@ -435,11 +438,11 @@ namespace Nvk.Cad
         }
 
         static void DrawOneBand(BlockTableRecord btr, Transaction tr, List<CsPt> band,
-            List<List<CsPt>> holes, double sc, double osh, double ox, double oy, AcadColor color, FillStyle fill)
+            List<List<CsPt>> holes, double sc, double osh, double ox, double oy, AcadColor color, FillStyle fill, int lw)
         {
             if (band == null || band.Count < 3) return;
             var d = ToDraw(band, sc, osh, ox, oy);
-            AddPline(btr, tr, d, color, true, 0);
+            AddPline(btr, tr, d, color, true, lw);
             var holeD = new List<Point2d[]>();
             if (holes != null)
             {
@@ -801,14 +804,16 @@ namespace Nvk.Cad
         }
 
         /// <summary>
-        /// L6 синяя, на сечении песка чёрная.
+        /// L6: песок чёрный 0.18, колодец и обратная засыпка чёрные 0.15, остальные синие 0.18.
         /// Разрыв в котловане только на L2–L4. L1 и L5 — сплошная. L0 красный пунктир без разрыва.
         /// </summary>
         static void DrawL0L6(BlockTableRecord btr, Transaction tr, SectionGeom g, double sc, double osh, double ox, double oy, double mL, double mR, int level, int wellStage)
         {
             bool gapL6 = TrenchGeom.GapSurface(level);
-            bool sand = wellStage == 2 || (wellStage <= 0 && level == (int)ProfileKind.Pesok);
-            DrawSurfWings(btr, tr, g, false, sc, osh, ox, oy, mL, mR, gapL6, Aci(sand ? (short)7 : (short)5), 18, null);
+            var kind = (ProfileKind)level;
+            bool black = WellCutStage.EarthBlack(wellStage, kind);
+            DrawSurfWings(btr, tr, g, false, sc, osh, ox, oy, mL, mR, gapL6,
+                Aci(black ? (short)7 : (short)5), WellCutStage.EarthWeight(wellStage, kind), null);
             if (g.Pavement > 1e-6)
                 DrawSurfWings(btr, tr, g, true, sc, osh, ox, oy, mL, mR, false, Aci(1), 18, "DASHED");
         }

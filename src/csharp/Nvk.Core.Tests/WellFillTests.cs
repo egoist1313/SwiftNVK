@@ -61,6 +61,26 @@ namespace Nvk.Core.Tests
         }
 
         [Fact]
+        public void EarthOnWellAndBackfillIsBlackThin()
+        {
+            Assert.True(WellCutStage.EarthBlack(2, ProfileKind.Pesok));
+            Assert.Equal(18, WellCutStage.EarthWeight(2, ProfileKind.Pesok));
+            Assert.True(WellCutStage.EarthBlack(3, ProfileKind.Pesok));
+            Assert.Equal(15, WellCutStage.EarthWeight(3, ProfileKind.Pesok));
+            Assert.True(WellCutStage.EarthBlack(4, ProfileKind.Pesok));
+            Assert.Equal(15, WellCutStage.EarthWeight(4, ProfileKind.Pesok));
+            Assert.False(WellCutStage.EarthBlack(1, ProfileKind.Razrabotka));
+            Assert.Equal(18, WellCutStage.EarthWeight(1, ProfileKind.Razrabotka));
+            Assert.True(WellCutStage.EarthBlack(0, ProfileKind.Pesok));
+            Assert.Equal(18, WellCutStage.EarthWeight(0, ProfileKind.Pesok));
+            Assert.False(WellCutStage.EarthBlack(0, ProfileKind.Zasypka));
+            Assert.Equal(18, WellCutStage.EarthWeight(0, ProfileKind.Zasypka));
+            Assert.False(WellCutStage.EarthBlack(0, ProfileKind.Truba));
+            Assert.Equal((short)5, WellCutStage.BackfillAci);
+            Assert.Equal(30, WellCutStage.BackfillLw);
+        }
+
+        [Fact]
         public void PartCalloutIsOneLeader()
         {
             var parts = new List<WellPartInst>

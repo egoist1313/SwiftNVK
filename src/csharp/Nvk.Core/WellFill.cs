@@ -162,6 +162,28 @@ namespace Nvk.Core
         /// <summary>Подписи колец и плит. На засыпке их нет.</summary>
         public static bool ShowsPartCallout(int stage) { return stage == 3; }
         public static bool ShowsBackfill(int stage) { return stage >= 4; }
+
+        /// <summary>Контур обратной засыпки на сечении: синий, вес 0.30.</summary>
+        public const short BackfillAci = 5;
+        public const int BackfillLw = 30;
+
+        /// <summary>
+        /// Линия земли. Песок чёрный, вес 0.18.
+        /// Колодец и обратная засыпка чёрные, вес 0.15.
+        /// Разработка и сечения труб, кроме песка, синие, вес 0.18.
+        /// </summary>
+        public static bool EarthBlack(int wellStage, ProfileKind kind)
+        {
+            if (wellStage == 2 || wellStage >= 3) return true;
+            if (wellStage <= 0 && kind == ProfileKind.Pesok) return true;
+            return false;
+        }
+
+        public static int EarthWeight(int wellStage, ProfileKind kind)
+        {
+            if (EarthBlack(wellStage, kind) && wellStage >= 3) return 15;
+            return 18;
+        }
     }
 
     /// <summary>Свой набор одного колодца. Handle — ручка структуры, без звёздочек.</summary>
