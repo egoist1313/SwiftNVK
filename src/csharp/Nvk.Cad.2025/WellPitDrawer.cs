@@ -638,9 +638,13 @@ namespace Nvk.Cad
                 {
                     for (int i = 0; i < handles.Count; i++)
                     {
-                        WellFence one;
-                        if (!ReadFence(db, tr, handles[i], out one)) continue;
-                        fences.Add(one);
+                        try
+                        {
+                            WellFence one;
+                            if (!ReadFence(db, tr, handles[i], out one)) continue;
+                            fences.Add(one);
+                        }
+                        catch (Exc) { }
                     }
                     tr.Commit();
                 }
@@ -661,7 +665,7 @@ namespace Nvk.Cad
                 return false;
             ObjectId id;
             if (!db.TryGetObjectId(new Handle(hex), out id) || id.IsNull) return false;
-            var pl = tr.GetObject(id, OpenMode.ForRead) as Polyline;
+            var pl = OpenFenceEnt(tr, id) as Polyline;
             if (pl == null || pl.NumberOfVertices < 2) return false;
             var pts = new List<WellPt>(pl.NumberOfVertices);
             for (int i = 0; i < pl.NumberOfVertices; i++)
@@ -766,14 +770,35 @@ namespace Nvk.Cad
                 return;
             ObjectId id;
             if (!db.TryGetObjectId(new Handle(hex), out id) || id.IsNull) return;
+            var ent = OpenFenceEnt(tr, id);
+            if (ent == null) return;
             try
             {
-                var ent = tr.GetObject(id, OpenMode.ForWrite) as Entity;
-                if (ent == null) return;
+                if (!ent.IsWriteEnabled) ent.UpgradeOpen();
                 ent.Layer = PlanView.LayerFence;
                 ent.Color = AcadColor.FromColorIndex(ColorMethod.ByLayer, 256);
             }
             catch (Exc) { }
+        }
+
+        /// <summary>
+        /// Открывает линию, в том числе стёртую «Обновить».
+        /// Слой NVK-MH-ОГРАН попадает под очистку плана, поэтому линию возвращаем.
+        /// </summary>
+        static Entity OpenFenceEnt(Transaction tr, ObjectId id)
+        {
+            Entity ent = null;
+            try { ent = tr.GetObject(id, OpenMode.ForRead, true) as Entity; }
+            catch (Exc) { return null; }
+            if (ent == null) return null;
+            if (!ent.IsErased) return ent;
+            try
+            {
+                if (!ent.IsWriteEnabled) ent.UpgradeOpen();
+                ent.Erase(false);
+            }
+            catch (Exc) { return null; }
+            return ent.IsErased ? null : ent;
         }
 
         static void FreezeFence(Database db, Transaction tr, ObjectId layerId)
@@ -2992,6 +3017,8 @@ namespace Nvk.Cad
                 if (ent == null) continue;
                 string layer = ent.Layer ?? "";
                 if (keepCuts && string.Equals(layer, LayerSec, StringComparison.OrdinalIgnoreCase))
+                    continue;
+                if (PlanView.IsFence(layer))
                     continue;
                 if (layer.StartsWith("NVK-MH-", StringComparison.OrdinalIgnoreCase)
                     && !layer.StartsWith("NVK-MH-CS", StringComparison.OrdinalIgnoreCase))

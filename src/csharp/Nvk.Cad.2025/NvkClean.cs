@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Autodesk.AutoCAD.DatabaseServices;
+using Nvk.Core;
 
 namespace Nvk.Cad
 {
@@ -126,6 +127,7 @@ namespace Nvk.Cad
         static bool IsNvkLayer(string layer)
         {
             if (string.IsNullOrEmpty(layer)) return false;
+            if (PlanView.IsFence(layer)) return false;
             if (!layer.StartsWith("NVK-", StringComparison.OrdinalIgnoreCase)) return false;
             foreach (var l in Layers)
                 if (string.Equals(l, layer, StringComparison.OrdinalIgnoreCase))
