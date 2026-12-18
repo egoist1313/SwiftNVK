@@ -782,23 +782,23 @@ namespace Nvk.Cad
         }
 
         /// <summary>
-        /// Открывает линию, в том числе стёртую «Обновить».
-        /// Слой NVK-MH-ОГРАН попадает под очистку плана, поэтому линию возвращаем.
+        /// Живая линия. Стёртую не открываем и не возвращаем.
         /// </summary>
         static Entity OpenFenceEnt(Transaction tr, ObjectId id)
         {
-            Entity ent = null;
-            try { ent = tr.GetObject(id, OpenMode.ForRead, true) as Entity; }
-            catch (Exc) { return null; }
-            if (ent == null) return null;
-            if (!ent.IsErased) return ent;
+            if (id.IsNull) return null;
             try
             {
-                if (!ent.IsWriteEnabled) ent.UpgradeOpen();
-                ent.Erase(false);
+                if (id.IsErased) return null;
             }
             catch (Exc) { return null; }
-            return ent.IsErased ? null : ent;
+            try
+            {
+                var ent = tr.GetObject(id, OpenMode.ForRead, false) as Entity;
+                if (ent == null || ent.IsErased) return null;
+                return ent;
+            }
+            catch (Exc) { return null; }
         }
 
         static void FreezeFence(Database db, Transaction tr, ObjectId layerId)

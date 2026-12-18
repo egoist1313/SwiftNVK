@@ -3,7 +3,7 @@
 
 (vl-load-com)
 
-(setq *nvk-versija*        "0.396")
+(setq *nvk-versija*        "0.397")
 
 (defun nvk-def (sym val)
   (if (not (boundp sym)) (set sym val)))
