@@ -1481,6 +1481,47 @@ namespace Nvk.Core.Tests
         }
 
         [Fact]
+        public void FenceChamfersOnlyTheBermCorner()
+        {
+            var cfg = Cfg();
+            cfg.SlopeM = 1.0;
+            cfg.FenceClosed = true;
+            cfg.Fence = new List<WellPt>
+            {
+                new WellPt(90, 202, 0), new WellPt(100, 202, 0),
+                new WellPt(100, 210, 0), new WellPt(90, 210, 0)
+            };
+            var s = WellPitGeom.Build(Well(), cfg, (x, y) => 105.0);
+            var sb = new System.Text.StringBuilder();
+            sb.Append("FLOOR");
+            for (int i = 0; i < s.Outer.Count; i++)
+                sb.AppendFormat(" ({0:0.00},{1:0.00})", s.Outer[i].X, s.Outer[i].Y);
+            sb.Append(" BERM");
+            for (int i = 0; i < s.Berm.Count; i++)
+                sb.AppendFormat(" ({0:0.00},{1:0.00})", s.Berm[i].X, s.Berm[i].Y);
+            double minFx = 1e9, maxFx = -1e9, minFy = 1e9, maxFy = -1e9;
+            for (int i = 0; i < s.Outer.Count; i++)
+            {
+                if (s.Outer[i].X < minFx) minFx = s.Outer[i].X;
+                if (s.Outer[i].X > maxFx) maxFx = s.Outer[i].X;
+                if (s.Outer[i].Y < minFy) minFy = s.Outer[i].Y;
+                if (s.Outer[i].Y > maxFy) maxFy = s.Outer[i].Y;
+            }
+            Assert.True(minFx < 99 && maxFx > 101 && minFy < 199 && maxFy > 201, sb.ToString());
+            bool ate = false, onCorner = false;
+            double minBy = 1e9, maxBx = -1e9;
+            for (int i = 0; i < s.Berm.Count; i++)
+            {
+                if (s.Berm[i].Y < minBy) minBy = s.Berm[i].Y;
+                if (s.Berm[i].X > maxBx) maxBx = s.Berm[i].X;
+                if (s.Berm[i].X < 99.9 && s.Berm[i].Y > 202.15) ate = true;
+                double dx = s.Berm[i].X - 100.0, dy = s.Berm[i].Y - 202.0;
+                if (dx * dx + dy * dy < 0.04) onCorner = true;
+            }
+            Assert.True(minBy < 195 && maxBx > 105 && !ate && onCorner, sb.ToString());
+        }
+
+        [Fact]
         public void ClosedFenceKeepsBermInside()
         {
             var cfg = Cfg();

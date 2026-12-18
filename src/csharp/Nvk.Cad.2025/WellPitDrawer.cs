@@ -1350,9 +1350,7 @@ namespace Nvk.Cad
             if (pts == null || pts.Count < 4) return;
             if (cfg != null && cfg.Fence != null && cfg.Fence.Count >= 2)
             {
-                var cut = cfg.FenceClosed
-                    ? WellPitGeom.ClipPolyToClosed(pts, cfg.Fence)
-                    : WellPitGeom.ClipPolyToBarrier(pts, cfg.Fence, w.X, w.Y);
+                var cut = WellPitGeom.ClipAgainstFence(pts, cfg.Fence, cfg.FenceClosed, w.X, w.Y);
                 if (cut != null && cut.Count >= 3) pts = cut;
             }
             AddPline3(ms, tr, pts, true, LayerSand, 5, w.Handle, AxisTag(w.AxisX, w.AxisY));
