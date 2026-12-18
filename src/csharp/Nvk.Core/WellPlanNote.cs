@@ -265,6 +265,7 @@ namespace Nvk.Core
         /// до тех четырёх длин, которые раньше писались только в тексте размера.
         /// Поперёк оси левая и правая стороны сдвигаются по-разному.
         /// Ось колодца остаётся на месте. Z не меняется.
+        /// Точка, которая уже лежит на полилинии ограничения, остаётся на ней.
         /// kFloorNeg и kFloorPos — коэффициенты подошвы от оси, ими тянется песок.
         /// </summary>
         public static void ApplyAsBuilt(WellPitShape shape, double ox, double oy, double amp, int seed,
@@ -312,23 +313,23 @@ namespace Nvk.Core
             kFloorNeg = floorNeg;
             kFloorPos = floorPos;
             var seen = new HashSet<object>();
-            StretchOne(seen, shape.Berm, ox, oy, shape.Ax, shape.Ay, shape.Px, shape.Py, kBermA, bermNeg, bermPos);
+            StretchOne(seen, shape.Berm, ox, oy, shape.Ax, shape.Ay, shape.Px, shape.Py, kBermA, bermNeg, bermPos, cfg);
             if (shape.Berms != null)
             {
                 for (int i = 0; i < shape.Berms.Count; i++)
-                    StretchOne(seen, shape.Berms[i], ox, oy, shape.Ax, shape.Ay, shape.Px, shape.Py, kBermA, bermNeg, bermPos);
+                    StretchOne(seen, shape.Berms[i], ox, oy, shape.Ax, shape.Ay, shape.Px, shape.Py, kBermA, bermNeg, bermPos, cfg);
             }
-            StretchOne(seen, shape.Outer, ox, oy, shape.Ax, shape.Ay, shape.Px, shape.Py, kFloorA, floorNeg, floorPos);
-            StretchOne(seen, shape.Inner, ox, oy, shape.Ax, shape.Ay, shape.Px, shape.Py, kFloorA, floorNeg, floorPos);
+            StretchOne(seen, shape.Outer, ox, oy, shape.Ax, shape.Ay, shape.Px, shape.Py, kFloorA, floorNeg, floorPos, cfg);
+            StretchOne(seen, shape.Inner, ox, oy, shape.Ax, shape.Ay, shape.Px, shape.Py, kFloorA, floorNeg, floorPos, cfg);
             if (shape.Bottoms != null)
             {
                 for (int i = 0; i < shape.Bottoms.Count; i++)
-                    StretchOne(seen, shape.Bottoms[i], ox, oy, shape.Ax, shape.Ay, shape.Px, shape.Py, kFloorA, floorNeg, floorPos);
+                    StretchOne(seen, shape.Bottoms[i], ox, oy, shape.Ax, shape.Ay, shape.Px, shape.Py, kFloorA, floorNeg, floorPos, cfg);
             }
             if (shape.Steps != null)
             {
                 for (int i = 0; i < shape.Steps.Count; i++)
-                    StretchOne(seen, shape.Steps[i], ox, oy, shape.Ax, shape.Ay, shape.Px, shape.Py, kFloorA, floorNeg, floorPos);
+                    StretchOne(seen, shape.Steps[i], ox, oy, shape.Ax, shape.Ay, shape.Px, shape.Py, kFloorA, floorNeg, floorPos, cfg);
             }
             if (shape.SlopeRays != null)
             {
@@ -336,8 +337,8 @@ namespace Nvk.Core
                 {
                     var ray = shape.SlopeRays[i];
                     if (ray == null || ray.Length == 0) continue;
-                    Stretch(ray, ox, oy, shape.Ax, shape.Ay, shape.Px, shape.Py, kFloorA, floorNeg, floorPos, 0, 1);
-                    Stretch(ray, ox, oy, shape.Ax, shape.Ay, shape.Px, shape.Py, kBermA, bermNeg, bermPos, 1, ray.Length);
+                    StretchHeld(cfg, ray, ox, oy, shape.Ax, shape.Ay, shape.Px, shape.Py, kFloorA, floorNeg, floorPos, 0, 1);
+                    StretchHeld(cfg, ray, ox, oy, shape.Ax, shape.Ay, shape.Px, shape.Py, kBermA, bermNeg, bermPos, 1, ray.Length);
                 }
             }
             shape.AlongHalf *= kFloorA;
@@ -349,11 +350,47 @@ namespace Nvk.Core
         }
 
         static void StretchOne(HashSet<object> seen, IList<WellPt> ring, double ox, double oy,
-            double ax, double ay, double px, double py, double kAlong, double kNeg, double kPos)
+            double ax, double ay, double px, double py, double kAlong, double kNeg, double kPos, WellPitCfg cfg)
         {
             if (ring == null || ring.Count == 0) return;
             if (seen != null && !seen.Add(ring)) return;
-            Stretch(ring, ox, oy, ax, ay, px, py, kAlong, kNeg, kPos, 0, ring.Count);
+            StretchHeld(cfg, ring, ox, oy, ax, ay, px, py, kAlong, kNeg, kPos, 0, ring.Count);
+        }
+
+        /// <summary>Сдвиг «Д размеры», кроме точек на линии ограничения.</summary>
+        static void StretchHeld(WellPitCfg cfg, IList<WellPt> ring, double ox, double oy,
+            double ax, double ay, double px, double py, double kAlong, double kNeg, double kPos, int from, int to)
+        {
+            if (ring == null || ring.Count == 0) return;
+            if (from < 0) from = 0;
+            if (to > ring.Count) to = ring.Count;
+            bool[] hold = null;
+            double[] sx = null, sy = null;
+            if (cfg != null && cfg.Fence != null && cfg.Fence.Count >= 2)
+            {
+                hold = new bool[ring.Count];
+                sx = new double[ring.Count];
+                sy = new double[ring.Count];
+                for (int i = from; i < to; i++)
+                {
+                    var p = ring[i];
+                    if (!WellPitGeom.PointOnFence(cfg.Fence, cfg.FenceClosed, p.X, p.Y, 0.001))
+                        continue;
+                    hold[i] = true;
+                    sx[i] = p.X;
+                    sy[i] = p.Y;
+                }
+            }
+            Stretch(ring, ox, oy, ax, ay, px, py, kAlong, kNeg, kPos, from, to);
+            if (hold == null) return;
+            for (int i = from; i < to; i++)
+            {
+                if (!hold[i]) continue;
+                var p = ring[i];
+                p.X = sx[i];
+                p.Y = sy[i];
+                ring[i] = p;
+            }
         }
 
         /// <summary>Растяжение в осях котлована. along — по оси, across — поперёк, одинаково в обе стороны.</summary>

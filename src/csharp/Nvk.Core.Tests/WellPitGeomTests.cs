@@ -1522,6 +1522,64 @@ namespace Nvk.Core.Tests
         }
 
         [Fact]
+        public void SizeToleranceLeavesTheFenceCutOnTheLine()
+        {
+            var cfg = Cfg();
+            cfg.SlopeM = 1.0;
+            cfg.FenceClosed = true;
+            cfg.Fence = new List<WellPt>
+            {
+                new WellPt(90, 202, 0), new WellPt(100, 202, 0),
+                new WellPt(100, 210, 0), new WellPt(90, 210, 0)
+            };
+            var s = WellPitGeom.Build(Well(), cfg, (x, y) => 105.0);
+            var berm0 = new List<WellPt>(s.Berm);
+            int held = 0;
+            for (int i = 0; i < berm0.Count; i++)
+                if (WellPitGeom.PointOnFence(cfg.Fence, true, berm0[i].X, berm0[i].Y, 0.001))
+                    held++;
+            Assert.True(held >= 2);
+            double fa, fc, ba, bc, fn, fp;
+            WellPlanNote.ApplyAsBuilt(s, 100, 200, 0.15, 5, cfg, out fa, out fc, out ba, out bc, out fn, out fp);
+            bool moved = false;
+            for (int i = 0; i < berm0.Count; i++)
+            {
+                double dx = s.Berm[i].X - berm0[i].X;
+                double dy = s.Berm[i].Y - berm0[i].Y;
+                bool on = WellPitGeom.PointOnFence(cfg.Fence, true, berm0[i].X, berm0[i].Y, 0.001);
+                if (on)
+                    Assert.True(dx * dx + dy * dy < 1e-12);
+                else if (dx * dx + dy * dy > 1e-4)
+                    moved = true;
+            }
+            Assert.True(moved);
+
+            var cut = Cfg();
+            cut.SlopeM = 1.0;
+            cut.FenceClosed = false;
+            cut.Fence = new List<WellPt> { new WellPt(100.4, 190, 0), new WellPt(100.4, 210, 0) };
+            var s2 = WellPitGeom.Build(Well(), cut, (x, y) => 105.0);
+            var floor0 = new List<WellPt>(s2.Outer);
+            int onFloor = 0;
+            WellPlanNote.ApplyAsBuilt(s2, 100, 200, 0.15, 5, cut, out fa, out fc, out ba, out bc, out fn, out fp);
+            bool floorMoved = false;
+            for (int i = 0; i < floor0.Count; i++)
+            {
+                double dx = s2.Outer[i].X - floor0[i].X;
+                double dy = s2.Outer[i].Y - floor0[i].Y;
+                if (WellPitGeom.PointOnFence(cut.Fence, false, floor0[i].X, floor0[i].Y, 0.001))
+                {
+                    onFloor++;
+                    Assert.True(dx * dx + dy * dy < 1e-12);
+                }
+                else if (dx * dx + dy * dy > 1e-4)
+                    floorMoved = true;
+            }
+            Assert.True(onFloor >= 1);
+            Assert.True(floorMoved);
+        }
+
+        [Fact]
         public void ClosedFenceKeepsBermInside()
         {
             var cfg = Cfg();

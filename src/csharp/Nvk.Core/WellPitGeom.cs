@@ -1221,6 +1221,36 @@ namespace Nvk.Core
             return NearFence(x, y, 0.02);
         }
 
+        /// <summary>Точка уже лежит на полилинии ограничения. tol — метры.</summary>
+        public static bool PointOnFence(IList<WellPt> fence, bool closed, double x, double y, double tol)
+        {
+            if (fence == null || fence.Count < 2 || tol < 0.0) return false;
+            int n = fence.Count;
+            if (!closed && n >= 3)
+            {
+                double dx0 = fence[0].X - fence[n - 1].X;
+                double dy0 = fence[0].Y - fence[n - 1].Y;
+                if (dx0 * dx0 + dy0 * dy0 < 4e-4) closed = true;
+            }
+            int nSeg = closed ? n : n - 1;
+            double tol2 = tol * tol;
+            for (int i = 0; i < nSeg; i++)
+            {
+                var a = fence[i];
+                var b = fence[(i + 1) % n];
+                double abx = b.X - a.X, aby = b.Y - a.Y;
+                double ab2 = abx * abx + aby * aby;
+                if (ab2 < 1e-18) continue;
+                double u = ((x - a.X) * abx + (y - a.Y) * aby) / ab2;
+                if (u < 0.0) u = 0.0;
+                if (u > 1.0) u = 1.0;
+                double dx = x - (a.X + u * abx);
+                double dy = y - (a.Y + u * aby);
+                if (dx * dx + dy * dy <= tol2) return true;
+            }
+            return false;
+        }
+
         static bool NearFence(double x, double y, double tol)
         {
             if (FencePts == null || FencePts.Count < 2) return false;
