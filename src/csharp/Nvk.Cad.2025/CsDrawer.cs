@@ -260,7 +260,7 @@ namespace Nvk.Cad
             double sandH = it.SandHalf > 1e-6 ? it.SandHalf : 0.0;
             DrawLevel(btr, tr, it.Geom, kind, scale, mL, mR, stage - 1, 0, 0, hw, false,
                 title, withTable, false, sandH, false, true, stage);
-            DrawPitFloorLine(btr, tr, it.Geom, scale, 0, 0);
+            DrawPitFloorLine(btr, tr, it.Geom, scale, 0, 0, stage);
             double osh = TrenchGeom.Osh(it.Geom.Elev);
             double zSeat = it.Geom.Elev.SandTop;
             var well = it.Well;
@@ -442,7 +442,7 @@ namespace Nvk.Cad
         }
 
         static void DrawPitFloorLine(BlockTableRecord btr, Transaction tr, SectionGeom g,
-            double sc, double ox, double oy)
+            double sc, double ox, double oy, int wellStage)
         {
             if (g == null || g.Elev == null) return;
             double osh = TrenchGeom.Osh(g.Elev);
@@ -451,7 +451,7 @@ namespace Nvk.Cad
             AddPline(btr, tr, ToDraw(new[]
             {
                 P(-bL, g.Elev.TrenchBottom), P(bR, g.Elev.TrenchBottom)
-            }, sc, osh, ox, oy), Aci(1), false, 0);
+            }, sc, osh, ox, oy), Aci(WellCutStage.FloorAci(wellStage)), false, WellCutStage.FloorLw(wellStage));
         }
 
         static void DrawOneBand(BlockTableRecord btr, Transaction tr, List<CsPt> band,

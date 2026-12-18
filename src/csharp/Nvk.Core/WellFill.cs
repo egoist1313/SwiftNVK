@@ -181,6 +181,17 @@ namespace Nvk.Core
             return wellStage >= 3 ? 15 : 30;
         }
 
+        /// <summary>Линия дна. На разработке красная. На остальных листах чёрная 0.15.</summary>
+        public static short FloorAci(int wellStage)
+        {
+            return wellStage == 1 ? (short)1 : (short)7;
+        }
+
+        public static int FloorLw(int wellStage)
+        {
+            return wellStage == 1 ? 0 : 15;
+        }
+
         /// <summary>Отступ нижней размерной линии от контура, мм листа.</summary>
         public const double BottomDimPaperMm = 7.0;
 

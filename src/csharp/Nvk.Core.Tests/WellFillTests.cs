@@ -92,6 +92,14 @@ namespace Nvk.Core.Tests
             Assert.Equal(15, WellCutStage.SandLw(4));
             Assert.Equal((short)2, WellCutStage.SandAci(1));
             Assert.Equal(30, WellCutStage.SandLw(0));
+            Assert.Equal((short)1, WellCutStage.FloorAci(1));
+            Assert.Equal(0, WellCutStage.FloorLw(1));
+            Assert.Equal((short)7, WellCutStage.FloorAci(2));
+            Assert.Equal(15, WellCutStage.FloorLw(2));
+            Assert.Equal((short)7, WellCutStage.FloorAci(3));
+            Assert.Equal(15, WellCutStage.FloorLw(3));
+            Assert.Equal((short)7, WellCutStage.FloorAci(4));
+            Assert.Equal(15, WellCutStage.FloorLw(4));
         }
 
         [Fact]
