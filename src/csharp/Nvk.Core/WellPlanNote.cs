@@ -366,7 +366,8 @@ namespace Nvk.Core
             if (to > ring.Count) to = ring.Count;
             bool[] hold = null;
             double[] sx = null, sy = null;
-            if (cfg != null && cfg.Fence != null && cfg.Fence.Count >= 2)
+            if (cfg != null && ((cfg.Fences != null && cfg.Fences.Count > 0)
+                || (cfg.Fence != null && cfg.Fence.Count >= 2)))
             {
                 hold = new bool[ring.Count];
                 sx = new double[ring.Count];
@@ -374,7 +375,7 @@ namespace Nvk.Core
                 for (int i = from; i < to; i++)
                 {
                     var p = ring[i];
-                    if (!WellPitGeom.PointOnFence(cfg.Fence, cfg.FenceClosed, p.X, p.Y, 0.001))
+                    if (!WellPitGeom.PointOnAnyFence(cfg, p.X, p.Y, 0.001))
                         continue;
                     hold[i] = true;
                     sx[i] = p.X;

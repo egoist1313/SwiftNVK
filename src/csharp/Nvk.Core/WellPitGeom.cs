@@ -4,6 +4,13 @@ using System.Globalization;
 
 namespace Nvk.Core
 {
+    /// <summary>Одна полилиния ограничения котлована.</summary>
+    public sealed class WellFence
+    {
+        public List<WellPt> Pts;
+        public bool Closed;
+    }
+
     /// <summary>Настройки котлована колодца. Панель → вкладка «Колодцы».</summary>
     public sealed class WellPitCfg
     {
@@ -33,6 +40,8 @@ namespace Nvk.Core
         /// <summary>Полилиния ограничения: котлован обрезается по ней, на линии откоса нет.</summary>
         public List<WellPt> Fence;
         public bool FenceClosed;
+        /// <summary>Несколько линий. Пустой список — берётся одна Fence.</summary>
+        public List<WellFence> Fences;
     }
 
     /// <summary>Труба, подходящая к колодцу. Линии — в пределах траншеи до центра / радиуса.</summary>
@@ -146,13 +155,47 @@ namespace Nvk.Core
     /// </summary>
     public static class WellPitGeom
     {
-        static IList<WellPt> FencePts;
-        static bool FenceIsClosed;
+        struct PitFence
+        {
+            public IList<WellPt> Pts;
+            public bool Closed;
+        }
+
+        static List<PitFence> FenceRings;
 
         static void UseFence(WellPitCfg c)
         {
-            FencePts = c != null ? c.Fence : null;
-            FenceIsClosed = c != null && c.FenceClosed && c.Fence != null && c.Fence.Count >= 3;
+            FenceRings = RingsOf(c);
+        }
+
+        /// <summary>Все линии ограничения. Одна Fence остаётся, если списка нет.</summary>
+        static List<PitFence> RingsOf(WellPitCfg c)
+        {
+            var rings = new List<PitFence>();
+            if (c == null) return rings;
+            if (c.Fences != null && c.Fences.Count > 0)
+            {
+                for (int i = 0; i < c.Fences.Count; i++)
+                {
+                    var f = c.Fences[i];
+                    if (f == null || f.Pts == null || f.Pts.Count < 2) continue;
+                    rings.Add(new PitFence
+                    {
+                        Pts = f.Pts,
+                        Closed = f.Closed && f.Pts.Count >= 3
+                    });
+                }
+                return rings;
+            }
+            if (c.Fence != null && c.Fence.Count >= 2)
+            {
+                rings.Add(new PitFence
+                {
+                    Pts = c.Fence,
+                    Closed = c.FenceClosed && c.Fence.Count >= 3
+                });
+            }
+            return rings;
         }
 
         public static double Radius(WellPitInput w)
@@ -1101,7 +1144,7 @@ namespace Nvk.Core
 
         static void ClipHitsToFence(List<BermHit> hits)
         {
-            if (hits == null || FencePts == null || FencePts.Count < 2) return;
+            if (hits == null || FenceRings == null || FenceRings.Count == 0) return;
             for (int i = 0; i < hits.Count; i++)
             {
                 var h = hits[i];
@@ -1122,29 +1165,40 @@ namespace Nvk.Core
             return new WellPt(bot.X + t * dx, bot.Y + t * dy, bot.Z + t * (p.Z - bot.Z));
         }
 
+        static int FenceSegCount(IList<WellPt> pts, bool closed)
+        {
+            if (pts == null || pts.Count < 2) return 0;
+            int n = pts.Count;
+            if (!closed && n >= 3)
+            {
+                double dx0 = pts[0].X - pts[n - 1].X;
+                double dy0 = pts[0].Y - pts[n - 1].Y;
+                if (dx0 * dx0 + dy0 * dy0 < 4e-4) closed = true;
+            }
+            return closed ? n : n - 1;
+        }
+
         static bool RayFenceT(double x, double y, double nx, double ny, out double tMin)
         {
             tMin = 1e99;
-            if (FencePts == null || FencePts.Count < 2) return false;
-            int n = FencePts.Count;
-            bool closed = FenceIsClosed;
-            if (!closed && n >= 3)
-            {
-                double dx0 = FencePts[0].X - FencePts[n - 1].X;
-                double dy0 = FencePts[0].Y - FencePts[n - 1].Y;
-                if (dx0 * dx0 + dy0 * dy0 < 4e-4) closed = true;
-            }
-            int nSeg = closed ? n : n - 1;
+            if (FenceRings == null || FenceRings.Count == 0) return false;
             const double reach = 80.0;
-            for (int i = 0; i < nSeg; i++)
+            for (int r = 0; r < FenceRings.Count; r++)
             {
-                var a = FencePts[i];
-                var b = FencePts[(i + 1) % n];
-                double t, u;
-                if (!SegSeg(x, y, x + reach * nx, y + reach * ny, a.X, a.Y, b.X, b.Y, out t, out u))
-                    continue;
-                double dist = t * reach;
-                if (dist > 1e-4 && dist < tMin) tMin = dist;
+                var ring = FenceRings[r];
+                if (ring.Pts == null || ring.Pts.Count < 2) continue;
+                int n = ring.Pts.Count;
+                int nSeg = FenceSegCount(ring.Pts, ring.Closed);
+                for (int i = 0; i < nSeg; i++)
+                {
+                    var a = ring.Pts[i];
+                    var b = ring.Pts[(i + 1) % n];
+                    double t, u;
+                    if (!SegSeg(x, y, x + reach * nx, y + reach * ny, a.X, a.Y, b.X, b.Y, out t, out u))
+                        continue;
+                    double dist = t * reach;
+                    if (dist > 1e-4 && dist < tMin) tMin = dist;
+                }
             }
             return tMin < 1e98;
         }
@@ -1173,20 +1227,67 @@ namespace Nvk.Core
         /// </summary>
         static List<WellPt> ApplyFence(List<WellPt> poly, double keepX, double keepY)
         {
-            if (poly == null || poly.Count < 3 || FencePts == null || FencePts.Count < 2)
+            if (poly == null || poly.Count < 3 || FenceRings == null || FenceRings.Count == 0)
                 return poly;
-            var clipped = ClipAgainstFence(poly, FencePts, FenceIsClosed, keepX, keepY);
+            var clipped = CutByRings(poly, FenceRings, keepX, keepY);
             if (clipped == null || clipped.Count < 3) return poly;
             return clipped;
         }
 
         static void TrimRingToFence(List<WellPt> ring, double keepX, double keepY)
         {
-            if (ring == null || ring.Count < 3 || FencePts == null || FencePts.Count < 2) return;
-            var cut = ClipAgainstFence(ring, FencePts, FenceIsClosed, keepX, keepY);
+            if (ring == null || ring.Count < 3 || FenceRings == null || FenceRings.Count == 0) return;
+            var cut = CutByRings(ring, FenceRings, keepX, keepY);
             if (cut == null || cut.Count < 3) return;
             ring.Clear();
             ring.AddRange(cut);
+        }
+
+        /// <summary>
+        /// Сначала окна (замкнутая линия вокруг колодца), потом плиты и открытые линии.
+        /// Каждая следующая режет уже обрезанный контур.
+        /// </summary>
+        static List<WellPt> CutByRings(IList<WellPt> poly, List<PitFence> rings, double keepX, double keepY)
+        {
+            if (poly == null || poly.Count < 3)
+                return poly == null ? new List<WellPt>() : new List<WellPt>(poly);
+            if (rings == null || rings.Count == 0) return new List<WellPt>(poly);
+            var cur = new List<WellPt>(poly);
+            cur = CutPass(cur, rings, keepX, keepY, true);
+            cur = CutPass(cur, rings, keepX, keepY, false);
+            return cur;
+        }
+
+        static List<WellPt> CutPass(List<WellPt> cur, List<PitFence> rings, double keepX, double keepY, bool windows)
+        {
+            if (cur == null || cur.Count < 3) return cur;
+            for (int i = 0; i < rings.Count; i++)
+            {
+                var ring = rings[i];
+                if (ring.Pts == null || ring.Pts.Count < 2) continue;
+                bool window = ring.Closed && ring.Pts.Count >= 3 && PointInPoly(ring.Pts, keepX, keepY);
+                if (window != windows) continue;
+                var cut = ClipAgainstFence(cur, ring.Pts, ring.Closed, keepX, keepY);
+                if (cut != null && cut.Count >= 3) cur = cut;
+            }
+            return cur;
+        }
+
+        /// <summary>Обрезка всеми линиями ограничения этой настройки.</summary>
+        public static List<WellPt> ClipAllFences(IList<WellPt> poly, WellPitCfg cfg, double keepX, double keepY)
+        {
+            return CutByRings(poly, RingsOf(cfg), keepX, keepY);
+        }
+
+        /// <summary>Точка лежит на любой линии ограничения.</summary>
+        public static bool PointOnAnyFence(WellPitCfg cfg, double x, double y, double tol)
+        {
+            var rings = RingsOf(cfg);
+            for (int i = 0; i < rings.Count; i++)
+            {
+                if (PointOnFence(rings[i].Pts, rings[i].Closed, x, y, tol)) return true;
+            }
+            return false;
         }
 
         /// <summary>
@@ -1253,21 +1354,25 @@ namespace Nvk.Core
 
         static bool NearFence(double x, double y, double tol)
         {
-            if (FencePts == null || FencePts.Count < 2) return false;
-            int n = FencePts.Count;
-            bool closed = FenceIsClosed;
-            if (!closed && n >= 3)
+            if (FenceRings == null) return false;
+            for (int r = 0; r < FenceRings.Count; r++)
             {
-                double dx0 = FencePts[0].X - FencePts[n - 1].X;
-                double dy0 = FencePts[0].Y - FencePts[n - 1].Y;
-                if (dx0 * dx0 + dy0 * dy0 < 4e-4) closed = true;
+                var ring = FenceRings[r];
+                if (NearRing(ring.Pts, ring.Closed, x, y, tol)) return true;
             }
-            int nSeg = closed ? n : n - 1;
+            return false;
+        }
+
+        static bool NearRing(IList<WellPt> pts, bool closed, double x, double y, double tol)
+        {
+            if (pts == null || pts.Count < 2) return false;
+            int n = pts.Count;
+            int nSeg = FenceSegCount(pts, closed);
             double tol2 = tol * tol;
             for (int i = 0; i < nSeg; i++)
             {
-                var a = FencePts[i];
-                var b = FencePts[(i + 1) % n];
+                var a = pts[i];
+                var b = pts[(i + 1) % n];
                 double abx = b.X - a.X, aby = b.Y - a.Y;
                 double ab2 = abx * abx + aby * aby;
                 if (ab2 < 1e-12) continue;

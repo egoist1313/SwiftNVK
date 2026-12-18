@@ -405,7 +405,7 @@ namespace Nvk.Cad
                 Text = "Ограничение: нет"
             };
             mhPit.Controls.Add(_mhFenceLbl);
-            mhPit.Controls.Add(Btn("Полилиния ограничения…", PickMhFence, 240));
+            mhPit.Controls.Add(Btn("Полилинии ограничения…", PickMhFence, 240));
             mhPit.Controls.Add(Btn("Сбросить ограничение", ClearMhFence, 240));
 
             var mhFact = WellCard(pMhSet, "Исполнительная");
@@ -1966,10 +1966,13 @@ namespace Nvk.Cad
         void SetMhFenceLbl()
         {
             if (_mhFenceLbl == null) return;
-            string h = NvkUiState.WellFenceHandle;
-            _mhFenceLbl.Text = string.IsNullOrEmpty(h)
-                ? "Ограничение: нет"
-                : "Ограничение: " + h;
+            var hs = NvkUiState.FenceHandles();
+            if (hs.Count == 0)
+                _mhFenceLbl.Text = "Ограничение: нет";
+            else if (hs.Count == 1)
+                _mhFenceLbl.Text = "Ограничение: " + hs[0];
+            else
+                _mhFenceLbl.Text = "Ограничение: " + hs.Count.ToString() + " линии";
         }
 
         void PickMhFence()

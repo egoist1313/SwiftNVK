@@ -134,11 +134,16 @@ namespace Nvk.Cad
             var cfg = CfgFromUi();
             LoadFence(doc.Database, cfg);
             ParkFence(doc.Database);
-            if (!string.IsNullOrEmpty(NvkUiState.WellFenceHandle) && (cfg.Fence == null || cfg.Fence.Count < 2))
+            int nFence = cfg.Fences != null ? cfg.Fences.Count : 0;
+            int nAsked = NvkUiState.FenceHandles().Count;
+            if (nAsked > 0 && nFence == 0)
                 ed.WriteMessage("\n[НВК] линия ограничения в этом чертеже не найдена.");
-            else if (cfg.Fence != null && cfg.Fence.Count >= 2)
+            else if (nFence == 1)
                 ed.WriteMessage("\n[НВК] котлован режется линией ограничения, вершин "
                     + cfg.Fence.Count.ToString() + (cfg.FenceClosed ? ", замкнута." : "."));
+            else if (nFence > 1)
+                ed.WriteMessage("\n[НВК] котлован режется линиями ограничения: "
+                    + nFence.ToString() + ".");
             var csItems = new List<WellCsDraw>();
             int nOk = 0, nSkip = 0, nKept = 0;
             string albumNet = "";
@@ -623,39 +628,56 @@ namespace Nvk.Cad
             if (cfg == null || db == null) return;
             cfg.Fence = null;
             cfg.FenceClosed = false;
-            string h = NvkUiState.WellFenceHandle;
-            if (string.IsNullOrEmpty(h)) return;
+            cfg.Fences = null;
+            var handles = NvkUiState.FenceHandles();
+            if (handles.Count == 0) return;
+            var fences = new List<WellFence>();
             try
             {
-                var handle = new Handle(Convert.ToInt64(h, 16));
-                ObjectId id;
-                if (!db.TryGetObjectId(handle, out id) || id.IsNull) return;
                 using (var tr = db.TransactionManager.StartTransaction())
                 {
-                    var pl = tr.GetObject(id, OpenMode.ForRead) as Polyline;
-                    if (pl == null || pl.NumberOfVertices < 2)
+                    for (int i = 0; i < handles.Count; i++)
                     {
-                        tr.Commit();
-                        return;
-                    }
-                    var pts = new List<WellPt>(pl.NumberOfVertices);
-                    for (int i = 0; i < pl.NumberOfVertices; i++)
-                    {
-                        var p = pl.GetPoint3dAt(i);
-                        pts.Add(new WellPt(p.X, p.Y, p.Z));
-                    }
-                    cfg.Fence = pts;
-                    cfg.FenceClosed = pl.Closed;
-                    if (!cfg.FenceClosed && pts.Count >= 3)
-                    {
-                        double dx = pts[0].X - pts[pts.Count - 1].X;
-                        double dy = pts[0].Y - pts[pts.Count - 1].Y;
-                        if (dx * dx + dy * dy < 4e-4) cfg.FenceClosed = true;
+                        WellFence one;
+                        if (!ReadFence(db, tr, handles[i], out one)) continue;
+                        fences.Add(one);
                     }
                     tr.Commit();
                 }
             }
             catch { }
+            if (fences.Count == 0) return;
+            cfg.Fences = fences;
+            cfg.Fence = fences[0].Pts;
+            cfg.FenceClosed = fences[0].Closed;
+        }
+
+        static bool ReadFence(Database db, Transaction tr, string h, out WellFence fence)
+        {
+            fence = null;
+            long hex;
+            if (string.IsNullOrEmpty(h)
+                || !long.TryParse(h, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out hex))
+                return false;
+            ObjectId id;
+            if (!db.TryGetObjectId(new Handle(hex), out id) || id.IsNull) return false;
+            var pl = tr.GetObject(id, OpenMode.ForRead) as Polyline;
+            if (pl == null || pl.NumberOfVertices < 2) return false;
+            var pts = new List<WellPt>(pl.NumberOfVertices);
+            for (int i = 0; i < pl.NumberOfVertices; i++)
+            {
+                var p = pl.GetPoint3dAt(i);
+                pts.Add(new WellPt(p.X, p.Y, p.Z));
+            }
+            bool closed = pl.Closed;
+            if (!closed && pts.Count >= 3)
+            {
+                double dx = pts[0].X - pts[pts.Count - 1].X;
+                double dy = pts[0].Y - pts[pts.Count - 1].Y;
+                if (dx * dx + dy * dy < 4e-4) closed = true;
+            }
+            fence = new WellFence { Pts = pts, Closed = closed };
+            return true;
         }
 
         static void PickFence()
@@ -663,27 +685,38 @@ namespace Nvk.Cad
             var doc = AcadApp.DocumentManager.MdiActiveDocument;
             if (doc == null) return;
             var ed = doc.Editor;
-            var opt = new PromptEntityOptions("\n[НВК] полилиния ограничения котлована <сброс>: ");
-            opt.SetRejectMessage("\nНужна полилиния.");
-            opt.AddAllowedClass(typeof(Polyline), true);
-            opt.AllowNone = true;
-            var res = ed.GetEntity(opt);
-            if (res.Status == PromptStatus.None || res.Status == PromptStatus.Cancel)
+            var pso = new PromptSelectionOptions();
+            pso.MessageForAdding = "\n[НВК] полилинии ограничения котлована: ";
+            var filter = new SelectionFilter(new[] { new TypedValue(0, "LWPOLYLINE") });
+            var res = ed.GetSelection(pso, filter);
+            if (res.Status != PromptStatus.OK || res.Value == null || res.Value.Count == 0)
+                return;
+            var handles = NvkUiState.FenceHandles();
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            for (int i = 0; i < handles.Count; i++) seen.Add(handles[i]);
+            int added = 0;
+            foreach (SelectedObject so in res.Value)
             {
-                if (res.Status == PromptStatus.None)
-                {
-                    NvkUiState.WellFenceHandle = "";
-                    NvkPalette.Reload();
-                    ed.WriteMessage("\n[НВК] ограничение сброшено.");
-                }
+                if (so == null) continue;
+                string h = so.ObjectId.Handle.ToString();
+                if (string.IsNullOrEmpty(h) || !seen.Add(h)) continue;
+                handles.Add(h);
+                added++;
+            }
+            if (added == 0)
+            {
+                ed.WriteMessage("\n[НВК] эти линии уже в ограничении.");
                 return;
             }
-            if (res.Status != PromptStatus.OK) return;
-            NvkUiState.WellFenceHandle = res.ObjectId.Handle.ToString();
+            NvkUiState.WellFenceHandle = string.Join(";", handles);
             ParkFence(doc.Database);
             NvkPalette.Reload();
-            ed.WriteMessage("\n[НВК] ограничение: " + NvkUiState.WellFenceHandle
-                + "  слой " + PlanView.LayerFence);
+            if (handles.Count == 1)
+                ed.WriteMessage("\n[НВК] ограничение: " + handles[0]
+                    + "  слой " + PlanView.LayerFence);
+            else
+                ed.WriteMessage("\n[НВК] ограничение: " + handles.Count.ToString()
+                    + " линии  слой " + PlanView.LayerFence);
         }
 
         /// <summary>
@@ -693,13 +726,10 @@ namespace Nvk.Cad
         static void ParkFence(Database db)
         {
             if (db == null) return;
-            string h = NvkUiState.WellFenceHandle;
-            if (string.IsNullOrEmpty(h)) return;
+            var handles = NvkUiState.FenceHandles();
+            if (handles.Count == 0) return;
             try
             {
-                var handle = new Handle(Convert.ToInt64(h, 16));
-                ObjectId id;
-                if (!db.TryGetObjectId(handle, out id) || id.IsNull) return;
                 using (var tr = db.TransactionManager.StartTransaction())
                 {
                     NvkLayers.EnsureOne(db, tr, PlanView.LayerFence, 1, true, false);
@@ -716,12 +746,8 @@ namespace Nvk.Cad
                     layer.IsFrozen = false;
                     if (layer.Color == null || layer.Color.ColorIndex != 1)
                         layer.Color = AcadColor.FromColorIndex(ColorMethod.ByAci, 1);
-                    var ent = tr.GetObject(id, OpenMode.ForWrite) as Entity;
-                    if (ent != null)
-                    {
-                        ent.Layer = PlanView.LayerFence;
-                        ent.Color = AcadColor.FromColorIndex(ColorMethod.ByLayer, 256);
-                    }
+                    for (int i = 0; i < handles.Count; i++)
+                        ParkOne(db, tr, handles[i]);
                     FreezeFence(db, tr, layerId);
                     tr.Commit();
                 }
@@ -730,6 +756,24 @@ namespace Nvk.Cad
             {
                 NvkLog.Write("[НВК] ограничение слой: " + ex.Message);
             }
+        }
+
+        static void ParkOne(Database db, Transaction tr, string h)
+        {
+            long hex;
+            if (string.IsNullOrEmpty(h)
+                || !long.TryParse(h, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out hex))
+                return;
+            ObjectId id;
+            if (!db.TryGetObjectId(new Handle(hex), out id) || id.IsNull) return;
+            try
+            {
+                var ent = tr.GetObject(id, OpenMode.ForWrite) as Entity;
+                if (ent == null) return;
+                ent.Layer = PlanView.LayerFence;
+                ent.Color = AcadColor.FromColorIndex(ColorMethod.ByLayer, 256);
+            }
+            catch (Exc) { }
         }
 
         static void FreezeFence(Database db, Transaction tr, ObjectId layerId)
@@ -2836,9 +2880,8 @@ namespace Nvk.Cad
             if (pts == null || pts.Count < 3) return pts;
             var cfg = it != null ? it.Cfg : null;
             var w = it != null ? it.W : null;
-            if (cfg == null || w == null || cfg.Fence == null || cfg.Fence.Count < 2)
-                return pts;
-            var cut = WellPitGeom.ClipAgainstFence(pts, cfg.Fence, cfg.FenceClosed, w.X, w.Y);
+            if (cfg == null || w == null) return pts;
+            var cut = WellPitGeom.ClipAllFences(pts, cfg, w.X, w.Y);
             if (cut == null || cut.Count < 3) return pts;
             return cut;
         }

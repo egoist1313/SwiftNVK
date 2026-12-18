@@ -153,6 +153,23 @@ namespace Nvk.Cad
         /// <summary>true — при наложении бровок соединять подошвы в один котлован.</summary>
         public static bool WellJoinOnBerm;
         public static string WellFenceHandle = "";
+
+        /// <summary>Ручки линий ограничения. В строке они через «;», старая одна ручка тоже читается.</summary>
+        public static List<string> FenceHandles()
+        {
+            var list = new List<string>();
+            string raw = WellFenceHandle ?? "";
+            if (raw.Length == 0) return list;
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var parts = raw.Split(new[] { ';', ',', ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            for (int i = 0; i < parts.Length; i++)
+            {
+                string h = parts[i].Trim();
+                if (h.Length == 0 || !seen.Add(h)) continue;
+                list.Add(h);
+            }
+            return list;
+        }
         /// <summary>Суффикс копии блоков листа. Пусто — стандартные NVK-ЛИСТ-*.</summary>
         public static string WellBlockVer = "";
         /// <summary>true — разрезы (без таблицы), false — сечения как сейчас.</summary>

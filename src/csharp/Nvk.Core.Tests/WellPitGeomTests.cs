@@ -1544,6 +1544,125 @@ namespace Nvk.Core.Tests
         }
 
         [Fact]
+        public void TwoFencesNotchTwoCorners()
+        {
+            var cfg = Cfg();
+            cfg.SlopeM = 1.0;
+            cfg.Fences = new List<WellFence>
+            {
+                new WellFence
+                {
+                    Closed = true,
+                    Pts = new List<WellPt>
+                    {
+                        new WellPt(100, 202, 0), new WellPt(110, 202, 0),
+                        new WellPt(110, 210, 0), new WellPt(100, 210, 0)
+                    }
+                },
+                new WellFence
+                {
+                    Closed = true,
+                    Pts = new List<WellPt>
+                    {
+                        new WellPt(90, 190, 0), new WellPt(100, 190, 0),
+                        new WellPt(100, 198, 0), new WellPt(90, 198, 0)
+                    }
+                }
+            };
+            var s = WellPitGeom.Build(Well(), cfg, (x, y) => 105.0);
+            double minFx = 1e9, maxFx = -1e9, minFy = 1e9, maxFy = -1e9;
+            for (int i = 0; i < s.Outer.Count; i++)
+            {
+                if (s.Outer[i].X < minFx) minFx = s.Outer[i].X;
+                if (s.Outer[i].X > maxFx) maxFx = s.Outer[i].X;
+                if (s.Outer[i].Y < minFy) minFy = s.Outer[i].Y;
+                if (s.Outer[i].Y > maxFy) maxFy = s.Outer[i].Y;
+            }
+            Assert.True(minFx < 99 && maxFx > 101 && minFy < 199 && maxFy > 201);
+            bool ateN = false, ateS = false, onN = false, onS = false;
+            double minBx = 1e9, maxBx = -1e9, minBy = 1e9, maxBy = -1e9;
+            for (int i = 0; i < s.Berm.Count; i++)
+            {
+                if (s.Berm[i].X < minBx) minBx = s.Berm[i].X;
+                if (s.Berm[i].X > maxBx) maxBx = s.Berm[i].X;
+                if (s.Berm[i].Y < minBy) minBy = s.Berm[i].Y;
+                if (s.Berm[i].Y > maxBy) maxBy = s.Berm[i].Y;
+                if (s.Berm[i].X > 100.2 && s.Berm[i].Y > 202.2) ateN = true;
+                if (s.Berm[i].X < 99.8 && s.Berm[i].Y < 197.8) ateS = true;
+                double dxN = s.Berm[i].X - 100.0, dyN = s.Berm[i].Y - 202.0;
+                if (dxN * dxN + dyN * dyN < 0.04) onN = true;
+                double dxS = s.Berm[i].X - 100.0, dyS = s.Berm[i].Y - 198.0;
+                if (dxS * dxS + dyS * dyS < 0.04) onS = true;
+            }
+            Assert.True(!ateN && !ateS && onN && onS && maxBx > 105 && minBx < 95
+                && minBy < 195 && maxBy > 205);
+            if (s.SlopeRays != null)
+            {
+                for (int i = 0; i < s.SlopeRays.Count; i++)
+                {
+                    var ray = s.SlopeRays[i];
+                    if (ray == null || ray.Length < 2) continue;
+                    Assert.True(!(ray[1].X > 100.2 && ray[1].Y > 202.2));
+                    Assert.True(!(ray[1].X < 99.8 && ray[1].Y < 197.8));
+                }
+            }
+            var berm0 = new List<WellPt>(s.Berm);
+            int held = 0;
+            for (int i = 0; i < berm0.Count; i++)
+                if (WellPitGeom.PointOnAnyFence(cfg, berm0[i].X, berm0[i].Y, 0.001))
+                    held++;
+            Assert.True(held >= 2);
+            double fa, fc, ba, bc, fn, fp;
+            WellPlanNote.ApplyAsBuilt(s, 100, 200, 0.15, 5, cfg, out fa, out fc, out ba, out bc, out fn, out fp);
+            bool moved = false;
+            for (int i = 0; i < berm0.Count; i++)
+            {
+                double dx = s.Berm[i].X - berm0[i].X;
+                double dy = s.Berm[i].Y - berm0[i].Y;
+                if (WellPitGeom.PointOnAnyFence(cfg, berm0[i].X, berm0[i].Y, 0.001))
+                    Assert.True(dx * dx + dy * dy < 1e-12);
+                else if (dx * dx + dy * dy > 1e-4)
+                    moved = true;
+            }
+            Assert.True(moved);
+
+            var sand = WellPitGeom.Rect(100, 200, 100, 1, 0, 0, 1, 1.1, 1.1);
+            var sandCfg = new WellPitCfg
+            {
+                Fences = new List<WellFence>
+                {
+                    new WellFence
+                    {
+                        Closed = true,
+                        Pts = new List<WellPt>
+                        {
+                            new WellPt(100.4, 200.4, 0), new WellPt(103, 200.4, 0),
+                            new WellPt(103, 203, 0), new WellPt(100.4, 203, 0)
+                        }
+                    },
+                    new WellFence
+                    {
+                        Closed = true,
+                        Pts = new List<WellPt>
+                        {
+                            new WellPt(96, 196, 0), new WellPt(99.0, 196, 0),
+                            new WellPt(99.0, 199.0, 0), new WellPt(96, 199.0, 0)
+                        }
+                    }
+                }
+            };
+            var cut = WellPitGeom.ClipAllFences(sand, sandCfg, 100, 200);
+            bool ateA = false, ateB = false, kept = false;
+            for (int i = 0; i < cut.Count; i++)
+            {
+                if (cut[i].X > 100.45 && cut[i].Y > 200.45) ateA = true;
+                if (cut[i].X < 98.95 && cut[i].Y < 198.95) ateB = true;
+                if (cut[i].X > 100.5 && cut[i].Y < 199.5) kept = true;
+            }
+            Assert.True(cut != null && cut.Count >= 4 && !ateA && !ateB && kept);
+        }
+
+        [Fact]
         public void SizeToleranceLeavesTheFenceCutOnTheLine()
         {
             var cfg = Cfg();
