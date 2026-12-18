@@ -388,5 +388,50 @@ namespace Nvk.Core.Tests
             Assert.True(holeTop > 104.5);
             Assert.InRange(holeHalf, 0.40, 0.56);
         }
+
+        [Fact]
+        public void BackfillTakesTheWedgesBesideTheSandPad()
+        {
+            var g = new SectionGeom
+            {
+                Elev = new StationElevations(0, 100, 0.2, 0.15, 0, 105, 105, 0),
+                TrenchLeft = 1.2,
+                TrenchRight = 1.2,
+                SurfPts = new List<SurfPt> { new SurfPt(-10, 105), new SurfPt(10, 105) }
+            };
+            g.Elev.SetDrawn(100, 100.15, 100.35, 100.55, 100.55, 105);
+            var b = TrenchGeom.WellFillBands(g, 1.0, 1.0, 0.55, 0.15, 1.2, 0.15);
+            Assert.True(Inside(b.Sand, -1.22, 100.05));
+            Assert.True(Inside(b.Sand, 1.22, 100.05));
+            Assert.False(Inside(b.Sand, 0.0, 100.05));
+            Assert.True(Inside(b.Sand, 0.0, 101.0));
+            double sandBot = 1e9;
+            for (int i = 0; i < b.Sand.Count; i++)
+                if (b.Sand[i].Z < sandBot) sandBot = b.Sand[i].Z;
+            Assert.InRange(sandBot, 99.99, 100.01);
+
+            var upright = TrenchGeom.WellFillBands(g, 0.0, 0.0, 0.55, 0.15, 1.2, 0.15);
+            double flatBot = 1e9;
+            for (int i = 0; i < upright.Sand.Count; i++)
+                if (upright.Sand[i].Z < flatBot) flatBot = upright.Sand[i].Z;
+            Assert.InRange(flatBot, 100.14, 100.20);
+        }
+
+        static bool Inside(List<CsPt> poly, double x, double z)
+        {
+            if (poly == null || poly.Count < 3) return false;
+            bool inside = false;
+            for (int i = 0, j = poly.Count - 1; i < poly.Count; j = i++)
+            {
+                double zi = poly[i].Z;
+                double zj = poly[j].Z;
+                if ((zi > z) == (zj > z)) continue;
+                double xi = poly[i].X;
+                double xj = poly[j].X;
+                double cross = (xj - xi) * (z - zi) / (zj - zi) + xi;
+                if (x < cross) inside = !inside;
+            }
+            return inside;
+        }
     }
 }

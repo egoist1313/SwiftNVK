@@ -594,6 +594,16 @@ namespace Nvk.Core
         public static WellFillBands WellFillBands(SectionGeom g, double mLeft, double mRight,
             double wellR, double sandRaise)
         {
+            return WellFillBands(g, mLeft, mRight, wellR, sandRaise, double.NaN, double.NaN);
+        }
+
+        /// <summary>
+        /// sandHalf задан — контур огибает подушку и забирает клинья между ней и откосом.
+        /// NaN — низ горизонтальный над подсыпкой.
+        /// </summary>
+        public static WellFillBands WellFillBands(SectionGeom g, double mLeft, double mRight,
+            double wellR, double sandRaise, double sandHalf, double sandThick)
+        {
             var bands = new WellFillBands();
             if (g == null || g.Elev == null) return bands;
             if (g.SurfPts == null || g.SurfPts.Count < 2) return bands;
@@ -605,19 +615,32 @@ namespace Nvk.Core
             if (!double.IsNaN(sandRaise) && sandRaise > 1e-4) zCut = zBot + sandRaise;
             double bL = BottomLeft(g);
             double bR = BottomRight(g);
+            var pad = new SandPad();
+            bool around = false;
+            if (!double.IsNaN(sandHalf))
+            {
+                pad = SandPadOf(g, sandHalf, mLeft, mRight, sandThick);
+                around = pad.Ok && PadSlack(g, mLeft, mRight, pad) > 1e-3;
+                if (around) zCut = pad.Z1;
+            }
             double xTopL = XTopLeft(g, mLeft);
             double xTopR = XTopRight(g, mRight);
             double zDayL = SurfZAt(g, -xTopL);
             double zDayR = SurfZAt(g, xTopR);
             if (double.IsNaN(zDayL) || zDayL < zCut) zDayL = zCut;
             if (double.IsNaN(zDayR) || zDayR < zCut) zDayR = zCut;
-            double xCutL, xCutR;
-            if (!SlopeAtZ(-bL, zBot, -xTopL, zDayL, zCut, out xCutL)) xCutL = -bL;
-            if (!SlopeAtZ(bR, zBot, xTopR, zDayR, zCut, out xCutR)) xCutR = bR;
             var sand = new List<CsPt>();
             BandAdd(sand, -xTopL, zDayL);
-            BandAdd(sand, xCutL, zCut);
-            BandAdd(sand, xCutR, zCut);
+            if (around)
+                BandAroundPad(sand, g, mLeft, mRight, bL, bR, zBot, xTopL, xTopR, zDayL, zDayR, pad);
+            else
+            {
+                double xCutL, xCutR;
+                if (!SlopeAtZ(-bL, zBot, -xTopL, zDayL, zCut, out xCutL)) xCutL = -bL;
+                if (!SlopeAtZ(bR, zBot, xTopR, zDayR, zCut, out xCutR)) xCutR = bR;
+                BandAdd(sand, xCutL, zCut);
+                BandAdd(sand, xCutR, zCut);
+            }
             BandAdd(sand, xTopR, zDayR);
             BandSpan(sand, g, xTopR, -xTopL, zBot, false);
             BandFinish(sand);
@@ -625,6 +648,40 @@ namespace Nvk.Core
             var hole = ShaftHole(g, wellR, zCut);
             if (hole != null) bands.SandHoles.Add(hole);
             return bands;
+        }
+
+        /// <summary>Зазор между подушкой и откосом или подошвой. Ноль — обходить нечего.</summary>
+        static double PadSlack(SectionGeom g, double mLeft, double mRight, SandPad pad)
+        {
+            double wallL = XAtLeft(g, mLeft, pad.Z1) - pad.Half;
+            double wallR = XAtRight(g, mRight, pad.Z1) - pad.Half;
+            double floorL = BottomLeft(g) - pad.Half;
+            double floorR = BottomRight(g) - pad.Half;
+            return Math.Max(Math.Max(wallL, wallR), Math.Max(floorL, floorR));
+        }
+
+        /// <summary>
+        /// От бровки по откосу до подошвы, вдоль дна до подушки, по её боку и верху.
+        /// Клинья между прямоугольником песка и стенкой остаются внутри контура.
+        /// </summary>
+        static void BandAroundPad(List<CsPt> sand, SectionGeom g, double mLeft, double mRight,
+            double bL, double bR, double zBot, double xTopL, double xTopR, double zDayL, double zDayR, SandPad pad)
+        {
+            double xWallL, xWallR;
+            if (!SlopeAtZ(-bL, zBot, -xTopL, zDayL, pad.Z1, out xWallL))
+                xWallL = -XAtLeft(g, mLeft, pad.Z1);
+            if (!SlopeAtZ(bR, zBot, xTopR, zDayR, pad.Z1, out xWallR))
+                xWallR = XAtRight(g, mRight, pad.Z1);
+            BandAdd(sand, xWallL, pad.Z1);
+            BandAdd(sand, -bL, zBot);
+            BandAdd(sand, -pad.Half, zBot);
+            BandAdd(sand, -pad.Half, pad.Z0);
+            BandAdd(sand, -pad.Half, pad.Z1);
+            BandAdd(sand, pad.Half, pad.Z1);
+            BandAdd(sand, pad.Half, pad.Z0);
+            BandAdd(sand, pad.Half, zBot);
+            BandAdd(sand, bR, zBot);
+            BandAdd(sand, xWallR, pad.Z1);
         }
 
         /// <summary>

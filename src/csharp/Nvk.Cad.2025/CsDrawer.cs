@@ -375,7 +375,7 @@ namespace Nvk.Cad
                     bed = g.Elev.SandTop - g.Elev.TrenchBottom;
                     if (bed < 0.0) bed = 0.0;
                 }
-                var bands = TrenchGeom.WellFillBands(g, mL, mR, wellR, bed);
+                var bands = TrenchGeom.WellFillBands(g, mL, mR, wellR, bed, sandHalf, sandThick);
                 if (bands.Sand != null && bands.Sand.Count >= 3)
                 {
                     DrawOneBand(btr, tr, bands.Sand, bands.SandHoles, sc, osh, ox, oy,
