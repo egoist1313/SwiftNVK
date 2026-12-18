@@ -1744,6 +1744,113 @@ namespace Nvk.Core.Tests
         }
 
         [Fact]
+        public void DistantFenceDoesNotWarpTheOtherPit()
+        {
+            var local = new List<WellPt>
+            {
+                new WellPt(100.2, 200.8, 0), new WellPt(103, 200.8, 0),
+                new WellPt(103, 203, 0), new WellPt(100.2, 203, 0)
+            };
+            var own = Cfg();
+            own.SlopeM = 1.0;
+            own.FenceClosed = true;
+            own.Fence = local;
+            var sOwn = WellPitGeom.Build(Well(), own, (x, y) => 105.0);
+            var both = Cfg();
+            both.SlopeM = 1.0;
+            both.Fences = new List<WellFence>
+            {
+                new WellFence { Closed = true, Pts = local },
+                new WellFence
+                {
+                    Closed = true,
+                    Pts = new List<WellPt>
+                    {
+                        new WellPt(140, 190, 0), new WellPt(160, 190, 0),
+                        new WellPt(160, 210, 0), new WellPt(140, 210, 0)
+                    }
+                }
+            };
+            var sBoth = WellPitGeom.Build(Well(), both, (x, y) => 105.0);
+            Assert.Equal(sOwn.Outer.Count, sBoth.Outer.Count);
+            Assert.Equal(sOwn.Berm.Count, sBoth.Berm.Count);
+            for (int i = 0; i < sOwn.Outer.Count; i++)
+            {
+                Assert.Equal(sOwn.Outer[i].X, sBoth.Outer[i].X, 6);
+                Assert.Equal(sOwn.Outer[i].Y, sBoth.Outer[i].Y, 6);
+            }
+            for (int i = 0; i < sOwn.Berm.Count; i++)
+            {
+                Assert.Equal(sOwn.Berm[i].X, sBoth.Berm[i].X, 6);
+                Assert.Equal(sOwn.Berm[i].Y, sBoth.Berm[i].Y, 6);
+            }
+            bool notched = false;
+            for (int i = 0; i < sBoth.Outer.Count; i++)
+            {
+                if (Math.Abs(sBoth.Outer[i].Y - 200.8) < 0.02 && sBoth.Outer[i].X > 100.3)
+                    notched = true;
+            }
+            Assert.True(notched, "own fence still notches the floor");
+        }
+
+        [Fact]
+        public void OpenStubInsideThePitDoesNotSliceTheFarSide()
+        {
+            var plain = Cfg();
+            plain.SlopeM = 1.0;
+            var s0 = WellPitGeom.Build(Well(), plain, (x, y) => 105.0);
+            var cfg = Cfg();
+            cfg.SlopeM = 1.0;
+            cfg.FenceClosed = false;
+            cfg.Fence = new List<WellPt>
+            {
+                new WellPt(102.0, 200.6, 0),
+                new WellPt(100.6, 200.6, 0)
+            };
+            var s = WellPitGeom.Build(Well(), cfg, (x, y) => 105.0);
+            double maxY = -1e9, minX = 1e9;
+            for (int i = 0; i < s.Outer.Count; i++)
+            {
+                if (s.Outer[i].Y > maxY) maxY = s.Outer[i].Y;
+                if (s.Outer[i].X < minX) minX = s.Outer[i].X;
+            }
+            Assert.True(maxY > 201.0, "stub sliced the far side of the floor");
+            Assert.True(minX < 99.0, "far floor corner disappeared");
+            Assert.Equal(s0.Outer.Count, s.Outer.Count);
+            double bermMax = -1e9;
+            for (int i = 0; i < s.Berm.Count; i++)
+                if (s.Berm[i].Y > bermMax) bermMax = s.Berm[i].Y;
+            Assert.True(bermMax > 205.0, "stub sliced the berm");
+        }
+
+        [Fact]
+        public void BermPointBesideTheFenceSitsOnTheLine()
+        {
+            var cfg = Cfg();
+            cfg.SlopeM = 1.0;
+            cfg.FenceClosed = true;
+            cfg.Fence = new List<WellPt>
+            {
+                new WellPt(100.2, 200.8, 0), new WellPt(103, 200.8, 0),
+                new WellPt(103, 203, 0), new WellPt(100.2, 203, 0)
+            };
+            var s = WellPitGeom.Build(Well(), cfg, (x, y) => 105.0);
+            int n = s.Berm.Count;
+            for (int i = 0; i < n; i++)
+            {
+                var p = s.Berm[i];
+                if (WellPitGeom.PointOnFence(cfg.Fence, true, p.X, p.Y, 0.02)) continue;
+                var prev = s.Berm[(i + n - 1) % n];
+                var next = s.Berm[(i + 1) % n];
+                bool neighbor = WellPitGeom.PointOnFence(cfg.Fence, true, prev.X, prev.Y, 0.02)
+                    || WellPitGeom.PointOnFence(cfg.Fence, true, next.X, next.Y, 0.02);
+                if (!neighbor) continue;
+                Assert.False(WellPitGeom.PointOnFence(cfg.Fence, true, p.X, p.Y, 0.12),
+                    "berm kink beside the fence");
+            }
+        }
+
+        [Fact]
         public void MeanDepthAveragesFloorAgainstTin()
         {
             var s = new WellPitShape

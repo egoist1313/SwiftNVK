@@ -545,6 +545,9 @@ namespace Nvk.Core
             TrimRingToFence(berm, w.X, w.Y);
             var bermLoops = new List<List<WellPt>>();
             SanitizeBerm(ref berm, bermLoops);
+            SnapOutlineToFence(berm);
+            for (int i = 0; i < bermLoops.Count; i++)
+                SnapOutlineToFence(bermLoops[i]);
             double maxOff = 0.0;
             for (int i = 0; i < berm.Count; i++)
             {
@@ -1231,6 +1234,7 @@ namespace Nvk.Core
                 return poly;
             var clipped = CutByRings(poly, FenceRings, keepX, keepY);
             if (clipped == null || clipped.Count < 3) return poly;
+            SnapOutlineToFence(clipped);
             return clipped;
         }
 
@@ -1241,6 +1245,73 @@ namespace Nvk.Core
             if (cut == null || cut.Count < 3) return;
             ring.Clear();
             ring.AddRange(cut);
+            SnapOutlineToFence(ring);
+        }
+
+        /// <summary>
+        /// Вершина в 12 см от линии и рядом с точкой, которая уже на линии,
+        /// садится на отрезок. Сосед берётся с исходного контура, чтобы
+        /// параллельная сторона целиком не прилипла.
+        /// </summary>
+        static void SnapOutlineToFence(List<WellPt> ring)
+        {
+            if (ring == null || ring.Count < 3 || FenceRings == null || FenceRings.Count == 0) return;
+            const double near = 0.02;
+            const double grab = 0.12;
+            double grab2 = grab * grab;
+            int n = ring.Count;
+            var moved = new WellPt[n];
+            var snap = new bool[n];
+            for (int i = 0; i < n; i++)
+            {
+                var p = ring[i];
+                if (NearFence(p.X, p.Y, near)) continue;
+                var prev = ring[(i + n - 1) % n];
+                var next = ring[(i + 1) % n];
+                if (!NearFence(prev.X, prev.Y, near) && !NearFence(next.X, next.Y, near))
+                    continue;
+                double sx, sy;
+                if (!ProjectToFence(p.X, p.Y, grab2, out sx, out sy)) continue;
+                moved[i] = new WellPt(sx, sy, p.Z);
+                snap[i] = true;
+            }
+            for (int i = 0; i < n; i++)
+                if (snap[i]) ring[i] = moved[i];
+        }
+
+        static bool ProjectToFence(double x, double y, double grab2, out double sx, out double sy)
+        {
+            sx = x;
+            sy = y;
+            bool hit = false;
+            double best = grab2;
+            for (int r = 0; r < FenceRings.Count; r++)
+            {
+                var ring = FenceRings[r];
+                if (ring.Pts == null || ring.Pts.Count < 2) continue;
+                int n = ring.Pts.Count;
+                int nSeg = FenceSegCount(ring.Pts, ring.Closed);
+                for (int i = 0; i < nSeg; i++)
+                {
+                    var a = ring.Pts[i];
+                    var b = ring.Pts[(i + 1) % n];
+                    double abx = b.X - a.X, aby = b.Y - a.Y;
+                    double ab2 = abx * abx + aby * aby;
+                    if (ab2 < 1e-18) continue;
+                    double u = ((x - a.X) * abx + (y - a.Y) * aby) / ab2;
+                    if (u < 0.0) u = 0.0;
+                    if (u > 1.0) u = 1.0;
+                    double qx = a.X + u * abx, qy = a.Y + u * aby;
+                    double dx = x - qx, dy = y - qy;
+                    double d2 = dx * dx + dy * dy;
+                    if (d2 > best) continue;
+                    best = d2;
+                    sx = qx;
+                    sy = qy;
+                    hit = true;
+                }
+            }
+            return hit;
         }
 
         /// <summary>
@@ -1267,10 +1338,37 @@ namespace Nvk.Core
                 if (ring.Pts == null || ring.Pts.Count < 2) continue;
                 bool window = ring.Closed && ring.Pts.Count >= 3 && PointInPoly(ring.Pts, keepX, keepY);
                 if (window != windows) continue;
+                if (!window && !FenceMeets(cur, ring.Pts, ring.Closed)) continue;
                 var cut = ClipAgainstFence(cur, ring.Pts, ring.Closed, keepX, keepY);
                 if (cut != null && cut.Count >= 3) cur = cut;
             }
             return cur;
+        }
+
+        /// <summary>
+        /// Линия задевает контур: вершина внутри, ребро пересекает границу,
+        /// или вершина контура ближе 5 см. Далёкая линия котлован не цепляет.
+        /// </summary>
+        static bool FenceMeets(IList<WellPt> poly, IList<WellPt> fence, bool closed)
+        {
+            if (poly == null || poly.Count < 3 || fence == null || fence.Count < 2) return false;
+            int n = fence.Count;
+            for (int i = 0; i < n; i++)
+            {
+                if (PointInPoly(poly, fence[i].X, fence[i].Y)) return true;
+            }
+            int nSeg = FenceSegCount(fence, closed);
+            for (int i = 0; i < nSeg; i++)
+            {
+                var a = fence[i];
+                var b = fence[(i + 1) % n];
+                if (SegmentHitsPoly(poly, a, b)) return true;
+            }
+            for (int i = 0; i < poly.Count; i++)
+            {
+                if (PointOnFence(fence, closed, poly[i].X, poly[i].Y, 0.05)) return true;
+            }
+            return false;
         }
 
         /// <summary>Обрезка всеми линиями ограничения этой настройки.</summary>
@@ -1387,8 +1485,8 @@ namespace Nvk.Core
         }
 
         /// <summary>
-        /// Режет многоугольник каждой стороной открытой линии, которая его пересекает.
-        /// Сторона колодца сохраняется.
+        /// Режет многоугольник стороной открытой линии, которая его пересекает
+        /// и не уходит дальше своих концов. Сторона колодца сохраняется.
         /// </summary>
         public static List<WellPt> ClipPolyToBarrier(IList<WellPt> subj, IList<WellPt> fence,
             double keepX, double keepY)
@@ -1413,6 +1511,8 @@ namespace Nvk.Core
                 double keep = abx * (keepY - a.Y) - aby * (keepX - a.X);
                 if (Math.Abs(keep) <= tol) continue;
                 bool keepPos = keep > 0.0;
+                if (!CutStaysOnSegment(cur, a, b, abx, aby, ab2, keepPos, tol))
+                    continue;
                 var next = new List<WellPt>();
                 var s = cur[cur.Count - 1];
                 for (int i = 0; i < cur.Count; i++)
@@ -1449,6 +1549,26 @@ namespace Nvk.Core
                     return true;
             }
             return false;
+        }
+
+        /// <summary>
+        /// Полуплоскость остаётся, только если каждая снимаемая вершина
+        /// проецируется на сам отрезок. Иначе срез ушёл бы за его конец.
+        /// </summary>
+        static bool CutStaysOnSegment(IList<WellPt> poly, WellPt a, WellPt b,
+            double abx, double aby, double ab2, bool keepPos, double tol)
+        {
+            if (poly == null || poly.Count < 3 || ab2 < 1e-18) return false;
+            for (int i = 0; i < poly.Count; i++)
+            {
+                var p = poly[i];
+                double side = abx * (p.Y - a.Y) - aby * (p.X - a.X);
+                bool keep = keepPos ? side >= -tol : side <= tol;
+                if (keep) continue;
+                double u = ((p.X - a.X) * abx + (p.Y - a.Y) * aby) / ab2;
+                if (u < -0.01 || u > 1.01) return false;
+            }
+            return true;
         }
 
         static WellPt LineCut(WellPt s, WellPt p, WellPt a, WellPt b)
@@ -3694,6 +3814,9 @@ namespace Nvk.Core
                 TrimRingToFence(berms[i], keepX, keepY);
 
             SanitizeBerm(ref berm, berms);
+            SnapOutlineToFence(berm);
+            for (int i = 0; i < berms.Count; i++)
+                SnapOutlineToFence(berms[i]);
             List<WellPt> outer = bottoms.Count > 0 ? bottoms[0] : outers[0];
             double maxOff = 0.0;
             for (int i = 0; i < berm.Count; i++)
