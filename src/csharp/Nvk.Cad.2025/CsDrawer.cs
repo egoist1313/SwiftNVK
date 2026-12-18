@@ -215,8 +215,10 @@ namespace Nvk.Cad
                     {
                         if (stage <= 1)
                             DrawDims(ms, tr, it.Geom, WellCutStage.KindOf(stage), scale, mL, mR, ins.X, ins.Y, null);
-                        else
+                        if (WellCutStage.SandBottomDim(stage))
                             DrawSandPadDims(ms, tr, it.Geom, it.SandHalf, scale, mL, mR, ins.X, ins.Y, it.SandThick);
+                        else
+                            DrawPitBottomDim(ms, tr, it.Geom, scale, ins.X, ins.Y);
                     }
                     finally { _wellDim = false; }
                     double oshCs = TrenchGeom.Osh(it.Geom.Elev);
@@ -413,15 +415,30 @@ namespace Nvk.Cad
             if (!pad.Ok || g == null || g.Elev == null) return;
             double osh = TrenchGeom.Osh(g.Elev);
             double th = NvkSession.Tbl().ForCs().TextH;
-            double off = th;
+            double off = WellCutStage.BottomDimOff(NvkUiState.WellVpCs, sc);
             AddVertDim(btr, tr,
                 To3(ox, oy, sc, osh, -pad.Half, pad.Z1),
                 To3(ox, oy, sc, osh, -pad.Half, pad.Z0),
-                ox - pad.Half * sc - off);
+                ox - pad.Half * sc - th);
             AddHorzDim(btr, tr,
                 To3(ox, oy, sc, osh, -pad.Half, pad.Z0),
                 To3(ox, oy, sc, osh, pad.Half, pad.Z0),
                 oy + (pad.Z0 - osh) * sc - off);
+        }
+
+        /// <summary>Ширина подошвы. Линия на 7 мм ниже низа при масштабе сечения.</summary>
+        static void DrawPitBottomDim(BlockTableRecord btr, Transaction tr, SectionGeom g,
+            double sc, double ox, double oy)
+        {
+            if (g == null || g.Elev == null) return;
+            double osh = TrenchGeom.Osh(g.Elev);
+            double bL = TrenchGeom.BottomLeft(g);
+            double bR = TrenchGeom.BottomRight(g);
+            double off = WellCutStage.BottomDimOff(NvkUiState.WellVpCs, sc);
+            AddHorzDim(btr, tr,
+                To3(ox, oy, sc, osh, -bL, g.Elev.TrenchBottom),
+                To3(ox, oy, sc, osh, bR, g.Elev.TrenchBottom),
+                oy + (g.Elev.TrenchBottom - osh) * sc - off);
         }
 
         static void DrawPitFloorLine(BlockTableRecord btr, Transaction tr, SectionGeom g,

@@ -181,6 +181,26 @@ namespace Nvk.Core
             return wellStage >= 3 ? 15 : 30;
         }
 
+        /// <summary>Отступ нижней размерной линии от контура, мм листа.</summary>
+        public const double BottomDimPaperMm = 7.0;
+
+        /// <summary>На листе песка низ меряет подушку. На остальных листах — подошву.</summary>
+        public static bool SandBottomDim(int stage)
+        {
+            return stage == 2;
+        }
+
+        /// <summary>
+        /// Отступ размерной линии вниз, единицы чертежа.
+        /// 7 мм листа при масштабе сечения 1:N.
+        /// </summary>
+        public static double BottomDimOff(double scaleN, double drawScale)
+        {
+            if (scaleN < 1.0) scaleN = 200.0;
+            if (drawScale <= 0.0) drawScale = 1.0;
+            return BottomDimPaperMm / 1000.0 * scaleN * drawScale;
+        }
+
         /// <summary>
         /// Линия земли. Песок чёрный, вес 0.18.
         /// Колодец и обратная засыпка чёрные, вес 0.15.

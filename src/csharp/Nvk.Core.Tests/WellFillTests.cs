@@ -27,6 +27,12 @@ namespace Nvk.Core.Tests
             Assert.False(WellCutStage.ShowsPartCallout(4));
             Assert.True(WellCutStage.ShowsBackfill(4));
             Assert.False(WellCutStage.ShowsBackfill(3));
+            Assert.True(WellCutStage.SandBottomDim(2));
+            Assert.False(WellCutStage.SandBottomDim(1));
+            Assert.False(WellCutStage.SandBottomDim(3));
+            Assert.False(WellCutStage.SandBottomDim(4));
+            Assert.Equal(1.4, WellCutStage.BottomDimOff(200, 1.0), 6);
+            Assert.Equal(0.7, WellCutStage.BottomDimOff(100, 1.0), 6);
             Assert.Equal(ProfileKind.Razrabotka, WellCutStage.SheetOf(1));
             Assert.Equal(ProfileKind.Pesok, WellCutStage.SheetOf(2));
             Assert.Equal(ProfileKind.Truba, WellCutStage.SheetOf(3));
