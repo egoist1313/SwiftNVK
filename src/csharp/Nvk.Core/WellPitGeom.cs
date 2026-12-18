@@ -30,7 +30,7 @@ namespace Nvk.Core
         /// false — как сейчас: две подошвы, общие откосы, тальвег.
         /// </summary>
         public bool JoinOnBermOverlap;
-        /// <summary>Полилиния ограничения: бровка и откосы не выходят за неё.</summary>
+        /// <summary>Полилиния ограничения: котлован обрезается по ней, на линии откоса нет.</summary>
         public List<WellPt> Fence;
         public bool FenceClosed;
     }
@@ -938,6 +938,23 @@ namespace Nvk.Core
                 lastNx = nx;
                 lastNy = ny;
                 double zEdge = a.Z > 1.0 ? a.Z : zBot;
+                if (EdgeOnFence(a, b))
+                {
+                    double zA = Sample(tinZ, a.X, a.Y, zEdge);
+                    double zB = Sample(tinZ, b.X, b.Y, zEdge);
+                    var topA = new WellPt(a.X, a.Y, zA);
+                    var topB = new WellPt(b.X, b.Y, zB);
+                    if (!hasFirst)
+                    {
+                        firstP = topA;
+                        hasFirst = true;
+                    }
+                    berm.Add(topA);
+                    berm.Add(topB);
+                    lastG = topB;
+                    hasLast = true;
+                    continue;
+                }
                 var hits = HitsOnEdge(a, b, zEdge, m, zHint, tinZ, tris);
                 ClipHitsToPads(hits, nx, ny, m, tinZ, zHint, pads);
                 ClipHitsToFence(hits);
@@ -956,7 +973,7 @@ namespace Nvk.Core
                             n1x = -pdy / plen;
                             n1y = pdx / plen;
                         }
-                        if (ConvexCw(p, a, b) && ShouldEmitCorner(pitCorners, hull, a))
+                        if (ConvexCw(p, a, b) && ShouldEmitCorner(pitCorners, hull, a) && !OnFence(a.X, a.Y))
                             EmitCornerMode(fan, a, n1x, n1y, nx, ny, zEdge, m, zHint, tinZ, berm, faces, rays, ref lastG, pads);
                         faces.Add(new[] { a, a, h.P, lastG });
                     }
@@ -984,7 +1001,7 @@ namespace Nvk.Core
                 var a0 = bot[0];
                 var b0 = bot[1];
                 double z0 = a0.Z > 1.0 ? a0.Z : zBot;
-                if (ConvexCw(p, a0, b0) && ShouldEmitCorner(pitCorners, hull, a0))
+                if (ConvexCw(p, a0, b0) && ShouldEmitCorner(pitCorners, hull, a0) && !OnFence(a0.X, a0.Y))
                     EmitCornerMode(fan, a0, lastNx, lastNy, firstNx, firstNy, z0, m, zHint, tinZ, berm, faces, rays, ref lastG, pads);
                 faces.Add(new[] { a0, a0, firstP, lastG });
             }
@@ -1160,28 +1177,19 @@ namespace Nvk.Core
                 ? ClipPolyToClosed(poly, FencePts)
                 : ClipPolyToBarrier(poly, FencePts, keepX, keepY);
             if (clipped == null || clipped.Count < 3) return poly;
-            PullInside(clipped, keepX, keepY);
             return clipped;
         }
 
-        /// <summary>
-        /// Точки на самой линии сдвигаются к колодцу, чтобы откос стартовал внутри
-        /// и остановился на линии, а не перешагнул её.
-        /// </summary>
-        static void PullInside(List<WellPt> poly, double keepX, double keepY)
+        /// <summary>Ребро подошвы лежит на линии ограничения: здесь стенка вертикальная.</summary>
+        static bool EdgeOnFence(WellPt a, WellPt b)
         {
-            if (poly == null || FencePts == null) return;
-            const double pull = 0.03;
-            for (int i = 0; i < poly.Count; i++)
-            {
-                var p = poly[i];
-                if (!NearFence(p.X, p.Y, 0.015)) continue;
-                double dx = keepX - p.X;
-                double dy = keepY - p.Y;
-                double len = Math.Sqrt(dx * dx + dy * dy);
-                if (len < 0.05) continue;
-                poly[i] = new WellPt(p.X + dx / len * pull, p.Y + dy / len * pull, p.Z);
-            }
+            if (!OnFence(a.X, a.Y) || !OnFence(b.X, b.Y)) return false;
+            return OnFence(0.5 * (a.X + b.X), 0.5 * (a.Y + b.Y));
+        }
+
+        static bool OnFence(double x, double y)
+        {
+            return NearFence(x, y, 0.02);
         }
 
         static bool NearFence(double x, double y, double tol)
@@ -1396,6 +1404,7 @@ namespace Nvk.Core
             double bx, by, runScale;
             CornerBisector(n1x, n1y, n2x, n2y, out bx, out by, out runScale);
             var g = GradeAlongPads(corner.X, corner.Y, zBot, bx, by, m, tinZ, zHint, runScale, pads);
+            g = ClampPointToFence(corner, g);
             faces.Add(new[] { corner, corner, g, lastG });
             if (IsDaylight(g, tinZ, pads, corner.X, corner.Y)) berm.Add(g);
             if (rays != null) rays.Add(new[] { corner, g });
@@ -1413,11 +1422,13 @@ namespace Nvk.Core
             double r1x, r1y, r2x, r2y;
             CornerRayDirs(n1x, n1y, n2x, n2y, out r1x, out r1y, out r2x, out r2y);
             var g1 = GradeAlongPads(corner.X, corner.Y, zBot, r1x, r1y, m, tinZ, zHint, 1.0, pads);
+            g1 = ClampPointToFence(corner, g1);
             faces.Add(new[] { corner, corner, g1, lastG });
             if (IsDaylight(g1, tinZ, pads, corner.X, corner.Y)) berm.Add(g1);
             if (rays != null) rays.Add(new[] { corner, g1 });
             lastG = g1;
             var g2 = GradeAlongPads(corner.X, corner.Y, zBot, r2x, r2y, m, tinZ, zHint, 1.0, pads);
+            g2 = ClampPointToFence(corner, g2);
             faces.Add(new[] { corner, corner, g2, lastG });
             if (IsDaylight(g2, tinZ, pads, corner.X, corner.Y)) berm.Add(g2);
             if (rays != null) rays.Add(new[] { corner, g2 });

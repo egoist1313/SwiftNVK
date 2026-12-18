@@ -1446,6 +1446,41 @@ namespace Nvk.Core.Tests
         }
 
         [Fact]
+        public void FenceCutsThePitAndDropsTheSlopeOnTheLine()
+        {
+            var cfg = Cfg();
+            cfg.SlopeM = 1.0;
+            cfg.Fence = new List<WellPt> { new WellPt(100.4, 190.0, 0), new WellPt(100.4, 210.0, 0) };
+            cfg.FenceClosed = false;
+            var s = WellPitGeom.Build(Well(), cfg, (x, y) => 105.0);
+            double maxFloor = -1e9, minBerm = 1e9, maxBerm = -1e9;
+            bool crestOnLine = false;
+            for (int i = 0; i < s.Outer.Count; i++)
+                if (s.Outer[i].X > maxFloor) maxFloor = s.Outer[i].X;
+            Assert.InRange(maxFloor, 100.35, 100.42);
+            for (int i = 0; i < s.Berm.Count; i++)
+            {
+                if (s.Berm[i].X < minBerm) minBerm = s.Berm[i].X;
+                if (s.Berm[i].X > maxBerm) maxBerm = s.Berm[i].X;
+                if (Math.Abs(s.Berm[i].X - 100.4) < 0.05) crestOnLine = true;
+            }
+            Assert.True(minBerm < 95.0, "far slope disappeared");
+            Assert.True(maxBerm < 100.5, "slope crossed the fence");
+            Assert.True(crestOnLine, "crest left the cut line");
+            if (s.SlopeRays != null)
+            {
+                for (int i = 0; i < s.SlopeRays.Count; i++)
+                {
+                    var ray = s.SlopeRays[i];
+                    if (ray == null || ray.Length < 2) continue;
+                    Assert.True(ray[1].X < 100.5, "ray crossed the fence");
+                    if (Math.Abs(ray[0].X - 100.4) < 0.05)
+                        Assert.True(ray[1].X < ray[0].X + 0.05, "slope off the cut");
+                }
+            }
+        }
+
+        [Fact]
         public void ClosedFenceKeepsBermInside()
         {
             var cfg = Cfg();
