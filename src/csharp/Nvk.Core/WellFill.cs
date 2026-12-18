@@ -168,6 +168,20 @@ namespace Nvk.Core
         public const int BackfillLw = 30;
 
         /// <summary>
+        /// Контур подушки песка. На колодце и обратной засыпке чёрный 0.15.
+        /// На листе песка жёлтый 0.30.
+        /// </summary>
+        public static short SandAci(int wellStage)
+        {
+            return wellStage >= 3 ? (short)7 : (short)2;
+        }
+
+        public static int SandLw(int wellStage)
+        {
+            return wellStage >= 3 ? 15 : 30;
+        }
+
+        /// <summary>
         /// Линия земли. Песок чёрный, вес 0.18.
         /// Колодец и обратная засыпка чёрные, вес 0.15.
         /// Разработка и сечения труб, кроме песка, синие, вес 0.18.

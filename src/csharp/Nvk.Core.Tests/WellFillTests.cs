@@ -78,6 +78,14 @@ namespace Nvk.Core.Tests
             Assert.False(WellCutStage.EarthBlack(0, ProfileKind.Truba));
             Assert.Equal((short)5, WellCutStage.BackfillAci);
             Assert.Equal(30, WellCutStage.BackfillLw);
+            Assert.Equal((short)2, WellCutStage.SandAci(2));
+            Assert.Equal(30, WellCutStage.SandLw(2));
+            Assert.Equal((short)7, WellCutStage.SandAci(3));
+            Assert.Equal(15, WellCutStage.SandLw(3));
+            Assert.Equal((short)7, WellCutStage.SandAci(4));
+            Assert.Equal(15, WellCutStage.SandLw(4));
+            Assert.Equal((short)2, WellCutStage.SandAci(1));
+            Assert.Equal(30, WellCutStage.SandLw(0));
         }
 
         [Fact]

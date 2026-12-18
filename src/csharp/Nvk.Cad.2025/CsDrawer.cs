@@ -270,7 +270,7 @@ namespace Nvk.Cad
                 if (parts[i].OuterR > wellR) wellR = parts[i].OuterR;
             if (stage >= 2)
                 DrawWellFill(btr, tr, it.Geom, wellR, scale, osh, 0, 0, mL, mR,
-                    WellCutStage.ShowsBackfill(stage), sandH, it.SandThick);
+                    WellCutStage.ShowsBackfill(stage), sandH, it.SandThick, stage);
             if (WellCutStage.ShowsWell(stage))
                 DrawWellBody(btr, tr, parts, zSeat, scale, osh, 0, 0, WellCutStage.ShowsPartCallout(stage));
             if (!string.IsNullOrEmpty(it.Name))
@@ -362,7 +362,7 @@ namespace Nvk.Cad
         /// На засыпке песок штрихуется от этого верха до поверхности земли.
         /// </summary>
         static void DrawWellFill(BlockTableRecord btr, Transaction tr, SectionGeom g,
-            double wellR, double sc, double osh, double ox, double oy, double mL, double mR, bool soil, double sandHalf, double sandThick)
+            double wellR, double sc, double osh, double ox, double oy, double mL, double mR, bool soil, double sandHalf, double sandThick, int wellStage)
         {
             if (g == null) return;
             if (wellR < 0.1) wellR = 0.5;
@@ -388,12 +388,12 @@ namespace Nvk.Cad
                 DrawOneBand(btr, tr, bands.SoilRight, null, sc, osh, ox, oy,
                     Aci(WellCutStage.BackfillAci), soilFill, WellCutStage.BackfillLw);
             }
-            DrawSandPad(btr, tr, g, sandHalf, sc, osh, ox, oy, mL, mR, !poured, sandThick);
+            DrawSandPad(btr, tr, g, sandHalf, sc, osh, ox, oy, mL, mR, !poured, sandThick, wellStage);
         }
 
         /// <summary>Прямоугольник подсыпки: те же полуширина и отметки, что у размера.</summary>
         static void DrawSandPad(BlockTableRecord btr, Transaction tr, SectionGeom g,
-            double sandHalf, double sc, double osh, double ox, double oy, double mL, double mR, bool hatch, double sandThick)
+            double sandHalf, double sc, double osh, double ox, double oy, double mL, double mR, bool hatch, double sandThick, int wellStage)
         {
             var pad = TrenchGeom.SandPadOf(g, sandHalf, mL, mR, sandThick);
             if (!pad.Ok) return;
@@ -401,7 +401,7 @@ namespace Nvk.Cad
             {
                 P(-pad.Half, pad.Z1), P(-pad.Half, pad.Z0), P(pad.Half, pad.Z0), P(pad.Half, pad.Z1)
             }, sc, osh, ox, oy);
-            AddPline(btr, tr, d, Aci(2), true, 30);
+            AddPline(btr, tr, d, Aci(WellCutStage.SandAci(wellStage)), true, WellCutStage.SandLw(wellStage));
             if (hatch) ApplyHatchPlain(btr, tr, d, SandBedding(g));
         }
 
