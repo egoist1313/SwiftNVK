@@ -1,6 +1,7 @@
 using System;
 using Autodesk.AutoCAD.DatabaseServices;
 using Autodesk.AutoCAD.Colors;
+using Nvk.Core;
 
 namespace Nvk.Cad
 {
@@ -37,6 +38,7 @@ namespace Nvk.Cad
             ("NVK-DATA",     8, true,  true),
             ("NVK-SHEET",    7, false, false),
             ("NVK-MH-PIT",   7, false, false),
+            (PlanView.LayerFence, 1, true, false),
             ("NVK-MH-SAND",  5, false, false),
             ("NVK-MH-BERM",  7, false, false),
             ("NVK-MH-BERM-С", 5, false, false),

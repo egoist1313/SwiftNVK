@@ -97,6 +97,14 @@ namespace Nvk.Cad
         [CommandMethod("NVKWELLSFENCE")]
         public void PickFenceEn() { PickFence(); }
 
+        [CommandMethod("NVKFENCEPARK")]
+        public void ParkFenceCmd()
+        {
+            var doc = AcadApp.DocumentManager.MdiActiveDocument;
+            if (doc == null) return;
+            ParkFence(doc.Database);
+        }
+
         [CommandMethod("НВК-СИТУАЦИЯ")]
         public void SitRu() { PickSituation(); }
 
@@ -125,6 +133,7 @@ namespace Nvk.Cad
             var ed = doc.Editor;
             var cfg = CfgFromUi();
             LoadFence(doc.Database, cfg);
+            ParkFence(doc.Database);
             if (!string.IsNullOrEmpty(NvkUiState.WellFenceHandle) && (cfg.Fence == null || cfg.Fence.Count < 2))
                 ed.WriteMessage("\n[НВК] линия ограничения в этом чертеже не найдена.");
             else if (cfg.Fence != null && cfg.Fence.Count >= 2)
@@ -315,7 +324,7 @@ namespace Nvk.Cad
                         for (int i = 0; i < grp.Count; i++)
                         {
                             DrawSand(ms, tr, grp[i]);
-                            var sandPad = SandOf(grp[i]);
+                            var sandPad = SandCut(grp[i]);
                             if (sandPad != null && sandPad.Count >= 3)
                                 batch.Sand.Add(new List<WellPt>(sandPad));
                             DrawName(ms, tr, grp[i].W, grp[i].S != null ? grp[i].S : shape);
@@ -671,8 +680,84 @@ namespace Nvk.Cad
             }
             if (res.Status != PromptStatus.OK) return;
             NvkUiState.WellFenceHandle = res.ObjectId.Handle.ToString();
+            ParkFence(doc.Database);
             NvkPalette.Reload();
-            ed.WriteMessage("\n[НВК] ограничение: " + NvkUiState.WellFenceHandle);
+            ed.WriteMessage("\n[НВК] ограничение: " + NvkUiState.WellFenceHandle
+                + "  слой " + PlanView.LayerFence);
+        }
+
+        /// <summary>
+        /// Линия ограничения лежит на NVK-MH-ОГРАН и заморожена на каждом видовом.
+        /// В модели её видно.
+        /// </summary>
+        static void ParkFence(Database db)
+        {
+            if (db == null) return;
+            string h = NvkUiState.WellFenceHandle;
+            if (string.IsNullOrEmpty(h)) return;
+            try
+            {
+                var handle = new Handle(Convert.ToInt64(h, 16));
+                ObjectId id;
+                if (!db.TryGetObjectId(handle, out id) || id.IsNull) return;
+                using (var tr = db.TransactionManager.StartTransaction())
+                {
+                    NvkLayers.EnsureOne(db, tr, PlanView.LayerFence, 1, true, false);
+                    var lt = (LayerTable)tr.GetObject(db.LayerTableId, OpenMode.ForRead);
+                    if (!lt.Has(PlanView.LayerFence))
+                    {
+                        tr.Commit();
+                        return;
+                    }
+                    var layerId = lt[PlanView.LayerFence];
+                    var layer = (LayerTableRecord)tr.GetObject(layerId, OpenMode.ForWrite);
+                    layer.IsPlottable = false;
+                    layer.IsOff = false;
+                    layer.IsFrozen = false;
+                    if (layer.Color == null || layer.Color.ColorIndex != 1)
+                        layer.Color = AcadColor.FromColorIndex(ColorMethod.ByAci, 1);
+                    var ent = tr.GetObject(id, OpenMode.ForWrite) as Entity;
+                    if (ent != null)
+                    {
+                        ent.Layer = PlanView.LayerFence;
+                        ent.Color = AcadColor.FromColorIndex(ColorMethod.ByLayer, 256);
+                    }
+                    FreezeFence(db, tr, layerId);
+                    tr.Commit();
+                }
+            }
+            catch (Exc ex)
+            {
+                NvkLog.Write("[НВК] ограничение слой: " + ex.Message);
+            }
+        }
+
+        static void FreezeFence(Database db, Transaction tr, ObjectId layerId)
+        {
+            var bt = (BlockTable)tr.GetObject(db.BlockTableId, OpenMode.ForRead);
+            foreach (ObjectId btrId in bt)
+            {
+                var btr = tr.GetObject(btrId, OpenMode.ForRead) as BlockTableRecord;
+                if (btr == null || !btr.IsLayout) continue;
+                foreach (ObjectId eid in btr)
+                {
+                    Viewport vp = null;
+                    try { vp = tr.GetObject(eid, OpenMode.ForRead) as Viewport; }
+                    catch (Exc) { continue; }
+                    if (vp == null) continue;
+                    int num = 0;
+                    try { num = vp.Number; } catch (Exc) { }
+                    if (num == 1) continue;
+                    try
+                    {
+                        if (!vp.IsWriteEnabled) vp.UpgradeOpen();
+                        var ids = new ObjectIdCollection();
+                        ids.Add(layerId);
+                        vp.FreezeLayersInViewport(ids.GetEnumerator());
+                    }
+                    catch (Exc) { }
+                }
+            }
         }
 
         static string FloorPlanLog(PlanView.FloorPlanAxis floor)
@@ -1344,15 +1429,9 @@ namespace Nvk.Cad
         static void DrawSand(BlockTableRecord ms, Transaction tr, WellItem it)
         {
             var w = it != null ? it.W : null;
-            var cfg = it != null ? it.Cfg : null;
             if (w == null) return;
-            var pts = SandOf(it);
-            if (pts == null || pts.Count < 4) return;
-            if (cfg != null && cfg.Fence != null && cfg.Fence.Count >= 2)
-            {
-                var cut = WellPitGeom.ClipAgainstFence(pts, cfg.Fence, cfg.FenceClosed, w.X, w.Y);
-                if (cut != null && cut.Count >= 3) pts = cut;
-            }
+            var pts = SandCut(it);
+            if (pts == null || pts.Count < 3) return;
             AddPline3(ms, tr, pts, true, LayerSand, 5, w.Handle, AxisTag(w.AxisX, w.AxisY));
         }
 
@@ -1956,7 +2035,7 @@ namespace Nvk.Cad
             {
                 var it = items[i];
                 if (it == null || it.W == null) continue;
-                var sand = SandOf(it);
+                var sand = SandCut(it);
                 if (sand == null || sand.Count < 3) continue;
                 sands.Add(sand);
                 AddHatch(ms, tr, sand, null, LayerAlbumSand, "AR-SAND", 0.1, 5, z, under);
@@ -2004,7 +2083,7 @@ namespace Nvk.Cad
                 double bot = w.Sump - bed;
                 double zL = SideZ(it, -1, w.Rim);
                 double zR = SideZ(it, 1, w.Rim);
-                var sand = SandOf(it);
+                var sand = SandCut(it);
                 var floor = FirstRing(it.S.Bottoms);
                 if (floor == null) floor = CopyRing(it.S.Outer);
                 double sandDesign;
@@ -2748,6 +2827,20 @@ namespace Nvk.Cad
             WellPlanNote.Stretch(pts, it.W.X, it.W.Y, it.S.Ax, it.S.Ay, it.S.Px, it.S.Py,
                 it.KFloorA, it.KFloorNeg, it.KFloorPos);
             return pts;
+        }
+
+        /// <summary>Тот же песок, обрезанный полилинией ограничения.</summary>
+        static List<WellPt> SandCut(WellItem it)
+        {
+            var pts = SandOf(it);
+            if (pts == null || pts.Count < 3) return pts;
+            var cfg = it != null ? it.Cfg : null;
+            var w = it != null ? it.W : null;
+            if (cfg == null || w == null || cfg.Fence == null || cfg.Fence.Count < 2)
+                return pts;
+            var cut = WellPitGeom.ClipAgainstFence(pts, cfg.Fence, cfg.FenceClosed, w.X, w.Y);
+            if (cut == null || cut.Count < 3) return pts;
+            return cut;
         }
 
         static void AddSideDim(BlockTableRecord ms, Transaction tr, PitSideDim d)

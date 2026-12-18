@@ -617,6 +617,7 @@ namespace Nvk.Core
         public static bool PlanLayerOn(int sheet, string layer)
         {
             if (string.IsNullOrEmpty(layer)) return false;
+            if (PlanView.IsFence(layer)) return false;
             if (Eq(layer, "NVK-MH-HATCH-TR") || Eq(layer, "NVK-MH-РАЗРАБОТКА")
                 || Eq(layer, "NVK-MH-HATCH-BF"))
                 return false;

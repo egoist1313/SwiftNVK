@@ -286,6 +286,12 @@ namespace Nvk.Core.Tests
             Assert.True(PlanView.ThawOnWellPlan("NVK-MH-SLOPE", null, false, true));
             Assert.False(PlanView.ThawOnWellPlan("NVK-MH-SLOPE", null, false, false));
             Assert.True(PlanView.ThawOnWellPlan("NVK-PLAN", null, false, false));
+            Assert.False(PlanView.IsOn(PlanView.LayerFence, null, false));
+            Assert.False(PlanView.IsOn(PlanView.LayerFence, new[] { PlanView.LayerFence }, false));
+            Assert.False(PlanView.ThawOnPlan(PlanView.LayerFence, null, false, true));
+            Assert.False(PlanView.ThawOnWellPlan(PlanView.LayerFence, null, false, true));
+            Assert.False(WellAlbum.PlanLayerOn(0, PlanView.LayerFence));
+            Assert.False(WellCutStage.PlanLayerOn(ProfileKind.Pesok, PlanView.LayerFence));
         }
 
         [Fact]

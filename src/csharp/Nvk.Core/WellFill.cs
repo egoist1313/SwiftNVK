@@ -125,6 +125,7 @@ namespace Nvk.Core
         public static bool PlanLayerOn(ProfileKind kind, string layer)
         {
             if (string.IsNullOrEmpty(layer)) return false;
+            if (PlanView.IsFence(layer)) return false;
             switch (kind)
             {
                 case ProfileKind.Razrabotka:

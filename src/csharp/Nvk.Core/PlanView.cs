@@ -271,11 +271,19 @@ namespace Nvk.Core
         public const string SitLabel = "Предъявляемый участок";
         /// <summary>Гражданский слой покрытия на плане. На всех пяти ВЭ всегда оттаян.</summary>
         public const string LayerCover = "Покрытия";
+        /// <summary>Полилиния ограничения котлована. На видовых экранах не показывается.</summary>
+        public const string LayerFence = "NVK-MH-ОГРАН";
 
         public static bool IsSampLeader(string layer)
         {
             return !string.IsNullOrEmpty(layer)
                 && string.Equals(layer, LayerSamp, StringComparison.OrdinalIgnoreCase);
+        }
+
+        public static bool IsFence(string layer)
+        {
+            return !string.IsNullOrEmpty(layer)
+                && string.Equals(layer, LayerFence, StringComparison.OrdinalIgnoreCase);
         }
 
         public static bool IsSit(string layer)
@@ -378,6 +386,7 @@ namespace Nvk.Core
         public static bool IsOn(string layer, IList<string> on, bool freezeSamp)
         {
             if (string.IsNullOrEmpty(layer)) return false;
+            if (IsFence(layer)) return false;
             if (freezeSamp && IsSampLeader(layer)) return false;
             if (IsSit(layer))
             {
@@ -408,6 +417,7 @@ namespace Nvk.Core
         public static bool ThawOnPlan(string layer, IList<string> on, bool freezeSamp, bool? mhWhenDefault)
         {
             if (string.IsNullOrEmpty(layer)) return false;
+            if (IsFence(layer)) return false;
             bool custom = on != null && on.Count > 0;
             if (!custom && mhWhenDefault.HasValue
                 && layer.StartsWith("NVK-MH-", StringComparison.OrdinalIgnoreCase))

@@ -1522,6 +1522,28 @@ namespace Nvk.Core.Tests
         }
 
         [Fact]
+        public void SandRectangleLosesTheCornerTheFenceCovers()
+        {
+            var sand = WellPitGeom.Rect(100, 200, 100, 1, 0, 0, 1, 1.1, 1.1);
+            var fence = new List<WellPt>
+            {
+                new WellPt(100.4, 200.4, 0), new WellPt(103, 200.4, 0),
+                new WellPt(103, 203, 0), new WellPt(100.4, 203, 0)
+            };
+            var cut = WellPitGeom.ClipAgainstFence(sand, fence, true, 100, 200);
+            Assert.True(cut != null && cut.Count >= 4);
+            bool ate = false, onLine = false, kept = false;
+            for (int i = 0; i < cut.Count; i++)
+            {
+                if (cut[i].X > 100.45 && cut[i].Y > 200.45) ate = true;
+                if (Math.Abs(cut[i].X - 100.4) < 0.02 || Math.Abs(cut[i].Y - 200.4) < 0.02)
+                    onLine = true;
+                if (cut[i].X < 99.5 && cut[i].Y < 199.5) kept = true;
+            }
+            Assert.True(!ate && onLine && kept);
+        }
+
+        [Fact]
         public void SizeToleranceLeavesTheFenceCutOnTheLine()
         {
             var cfg = Cfg();
