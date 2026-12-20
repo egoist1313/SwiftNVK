@@ -186,6 +186,11 @@ namespace Nvk.Core
         public double? DesignInvert { get; set; }
         public double? DesignZash { get; set; }
         public double? DesignSurf { get; set; }
+        /// <summary>Проектные отметки колодца на сечении. Пусто — люк с земли, низ с лотка.</summary>
+        public double? WellRim { get; set; }
+        public double? WellBot { get; set; }
+        public double? FactWellRim { get; set; }
+        public double? FactWellBot { get; set; }
         /// <summary>Толщина дорожного покрытия. SurfPts уже вычтены (TIN - Pavement). SurfaceRaw = Surface + Pavement.</summary>
         public double Pavement { get; set; }
 

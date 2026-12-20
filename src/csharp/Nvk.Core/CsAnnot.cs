@@ -36,20 +36,39 @@ namespace Nvk.Core
         {
             if (tbl == null) tbl = new TableCfg();
             var rows = Rows(g, kind, hw, mLeft, mRight, tbl, cfg);
+            int prec = kind == ProfileKind.Truba ? 3 : tbl.RoundTo;
+            return HeightOf(rows, Gaps(g, kind, hw, mLeft, mRight), prec, tbl);
+        }
+
+        /// <summary>Высота таблицы сечения колодца. Пролёты — от оси, как на листе.</summary>
+        public static double WellTableHeight(SectionGeom g, int stage, double hw, double mLeft, double mRight, TableCfg tbl, SectionConfig cfg)
+        {
+            if (tbl == null) tbl = new TableCfg();
+            var rows = WellRows(g, stage, hw, mLeft, mRight, tbl, cfg);
+            return HeightOf(rows, AxisGaps(g, hw), tbl.RoundTo, tbl);
+        }
+
+        static double HeightOf(List<CsTableRow> rows, double[] gaps, int zPrec, TableCfg tbl)
+        {
             var zs = new List<double>();
-            foreach (var r in rows)
+            if (rows != null)
             {
-                if (r.C1.HasValue) zs.Add(r.C1.Value);
-                if (r.C2.HasValue) zs.Add(r.C2.Value);
-                if (r.C3.HasValue) zs.Add(r.C3.Value);
-                if (r.C4.HasValue) zs.Add(r.C4.Value);
+                for (int i = 0; i < rows.Count; i++)
+                {
+                    var r = rows[i];
+                    if (r == null) continue;
+                    if (r.C1.HasValue) zs.Add(r.C1.Value);
+                    if (r.C2.HasValue) zs.Add(r.C2.Value);
+                    if (r.C3.HasValue) zs.Add(r.C3.Value);
+                    if (r.C4.HasValue) zs.Add(r.C4.Value);
+                }
             }
-            var gaps = Gaps(g, kind, hw, mLeft, mRight);
             // PipeBuild: HEIGHT всегда 7 знаков, LENGTH — 4 (poper-calc-row-height).
-            int maxH = TableLayout.MaxChars(zs, kind == ProfileKind.Truba ? 3 : tbl.RoundTo, 7);
+            int maxH = TableLayout.MaxChars(zs, zPrec, 7);
             int maxL = TableLayout.MaxChars(gaps, 2, 4);
             double h = 0.0;
-            foreach (var r in rows)
+            int n = rows != null ? rows.Count : 0;
+            for (int i = 0; i < n; i++)
                 h += TableLayout.RowHeight(TableRowKind.Height, tbl.TextH, maxH, maxL);
             h += TableLayout.RowHeight(TableRowKind.Length, tbl.TextH, maxH, maxL);
             return h;
@@ -233,6 +252,47 @@ namespace Nvk.Core
                     }
                     break;
             }
+            return rows;
+        }
+
+        /// <summary>
+        /// Таблица сечения колодца. 1 и 2 — как у трубы.
+        /// 3 — люк и низ колодца. 4 — верх обратной засыпки, не постель.
+        /// </summary>
+        public static List<CsTableRow> WellRows(SectionGeom g, int stage, double hw, double mLeft, double mRight, TableCfg tbl, SectionConfig cfg)
+        {
+            if (stage <= 1)
+                return Rows(g, ProfileKind.Razrabotka, hw, mLeft, mRight, tbl, cfg);
+            if (stage == 2)
+                return Rows(g, ProfileKind.Pesok, hw, mLeft, mRight, tbl, cfg);
+
+            var earth = Rows(g, ProfileKind.Razrabotka, hw, mLeft, mRight, tbl, null);
+            var rows = new List<CsTableRow>();
+            if (earth.Count > 0) rows.Add(earth[0]);
+            bool pf = cfg != null && cfg.ProjFact && !cfg.SingleScatter;
+            if (stage == 3)
+            {
+                double rim = g != null && g.WellRim.HasValue ? g.WellRim.Value
+                    : (g != null && g.Elev != null ? g.Elev.Surface : 0.0);
+                double bot = g != null && g.WellBot.HasValue ? g.WellBot.Value
+                    : (g != null && g.Elev != null ? g.Elev.Invert : 0.0);
+                double factRim = g != null && g.FactWellRim.HasValue ? g.FactWellRim.Value : rim;
+                double factBot = g != null && g.FactWellBot.HasValue ? g.FactWellBot.Value : bot;
+                rows.Add(Mid(pf ? "Отметка люка,\\Pпроект, м" : "Отметка люка, м", rim));
+                if (pf)
+                    rows.Add(Mid("Отметка люка,\\Pфакт, м", factRim));
+                rows.Add(Mid(pf ? "Отметка низа\\Pколодца, проект, м" : "Отметка низа\\Pколодца, м", bot));
+                if (pf)
+                    rows.Add(Mid("Отметка низа\\Pколодца, факт, м", factBot));
+                return rows;
+            }
+
+            double top = g == null ? 0.0 : TrenchGeom.BackfillZ(g, 0.0);
+            double proj = g != null && g.DesignSurf.HasValue ? g.DesignSurf.Value : top;
+            double fact = g != null && g.FactSurf.HasValue ? g.FactSurf.Value : top;
+            rows.Add(Mid(pf ? "Отметка верха\\Pобратной засыпки, проект, м" : "Отметка верха\\Pобратной засыпки, м", pf ? proj : top));
+            if (pf)
+                rows.Add(Mid("Отметка верха\\Pобратной засыпки, факт, м", fact));
             return rows;
         }
 

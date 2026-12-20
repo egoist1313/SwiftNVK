@@ -309,6 +309,61 @@ namespace Nvk.Core.Tests
         }
 
         [Fact]
+        public void WellSheetShowsRimAndBottomNotSand()
+        {
+            var g = G();
+            g.WellRim = 101.55;
+            g.WellBot = 99.10;
+            g.FactWellRim = 101.50;
+            g.FactWellBot = 99.05;
+            var rows = CsAnnot.WellRows(g, 3, 3.0, 0.0, 0.0, new TableCfg(), null);
+            Assert.Contains(rows, r => r.Label == "Отметка люка, м"
+                && r.C2.HasValue && Math.Abs(r.C2.Value - 101.55) < 1e-9);
+            Assert.Contains(rows, r => r.Label != null && r.Label.IndexOf("низа") >= 0
+                && r.C2.HasValue && Math.Abs(r.C2.Value - 99.10) < 1e-9);
+            Assert.Contains(rows, r => r.Label != null && r.Label.IndexOf("земли") >= 0);
+            Assert.DoesNotContain(rows, r => r.Label != null && r.Label.IndexOf("постели") >= 0);
+            var sand = CsAnnot.WellRows(g, 2, 3.0, 0.0, 0.0, new TableCfg(), null);
+            Assert.Contains(sand, r => r.Label != null && r.Label.IndexOf("постели") >= 0);
+            var cfg = new SectionConfig { ProjFact = true, SingleScatter = false };
+            var split = CsAnnot.WellRows(g, 3, 3.0, 0.0, 0.0, new TableCfg(), cfg);
+            Assert.Contains(split, r => r.Label != null && r.Label.IndexOf("люка") >= 0
+                && r.Label.IndexOf("проект") >= 0
+                && r.C2.HasValue && Math.Abs(r.C2.Value - 101.55) < 1e-9);
+            Assert.Contains(split, r => r.Label != null && r.Label.IndexOf("люка") >= 0
+                && r.Label.IndexOf("факт") >= 0
+                && r.C2.HasValue && Math.Abs(r.C2.Value - 101.50) < 1e-9);
+            Assert.Contains(split, r => r.Label != null && r.Label.IndexOf("низа") >= 0
+                && r.Label.IndexOf("факт") >= 0
+                && r.C2.HasValue && Math.Abs(r.C2.Value - 99.05) < 1e-9);
+        }
+
+        [Fact]
+        public void BackfillSheetShowsFillTopNotSandBed()
+        {
+            var g = G();
+            g.FillPts = new System.Collections.Generic.List<SurfPt>
+            {
+                new SurfPt(-3, 101.2),
+                new SurfPt(0, 101.4),
+                new SurfPt(3, 101.1)
+            };
+            var rows = CsAnnot.WellRows(g, 4, 3.0, 0.0, 0.0, new TableCfg(), null);
+            double top = TrenchGeom.BackfillZ(g, 0.0);
+            Assert.Contains(rows, r => r.Label != null && r.Label.IndexOf("обратной засыпки") >= 0
+                && r.C2.HasValue && Math.Abs(r.C2.Value - top) < 1e-9);
+            Assert.DoesNotContain(rows, r => r.Label != null && r.Label.IndexOf("постели") >= 0);
+            Assert.True(Math.Abs(top - g.Elev.SandTop) > 0.2);
+            g.FactSurf = top - 0.04;
+            var cfg = new SectionConfig { ProjFact = true, SingleScatter = false };
+            var split = CsAnnot.WellRows(g, 4, 3.0, 0.0, 0.0, new TableCfg(), cfg);
+            Assert.Contains(split, r => r.Label != null && r.Label.IndexOf("проект") >= 0
+                && r.C2.HasValue && Math.Abs(r.C2.Value - top) < 1e-9);
+            Assert.Contains(split, r => r.Label != null && r.Label.IndexOf("факт") >= 0
+                && r.C2.HasValue && Math.Abs(r.C2.Value - g.FactSurf.Value) < 1e-9);
+        }
+
+        [Fact]
         public void L4FactSandUsesFactNotCatalog()
         {
             var g = G();

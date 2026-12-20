@@ -128,7 +128,10 @@ namespace Nvk.Cad
             if (doc == null) return;
             NvkPalette.Flush();
             NvkLog.Write("[НВК] колодцы старт " + (keepRot ? "обновить" : "построить")
-                + (NvkUiState.WellCsAsCut ? "  вывод разрезы" : "  вывод сечения"));
+                + (NvkUiState.WellCsAsCut ? "  вывод разрезы" : "  вывод сечения")
+                + "  люк=" + (NvkUiState.WellShowHatch ? "1" : "0")
+                + "  плита=" + (NvkUiState.WellShowCover ? "1" : "0")
+                + "  проект=" + (NvkUiState.CsProject ? "1" : "0"));
             WellAlbumSession.Clear();
             var ed = doc.Editor;
             var cfg = CfgFromUi();
@@ -259,6 +262,7 @@ namespace Nvk.Cad
                             Handle = h
                         });
                         var geom = MakeGeom(well, shape, cfg, tin, fillTin);
+                        PeekWellFacts(doc.Database, h, geom);
                         csItems.Add(new WellCsDraw
                         {
                             Geom = geom,
@@ -848,6 +852,17 @@ namespace Nvk.Cad
             return "  засыпка=" + z.ToString("0.00");
         }
 
+        /// <summary>Факт люка и низа из свойств, без записи. Пустого свойства нет — в таблице остаётся проект.</summary>
+        static void PeekWellFacts(Database db, string handle, SectionGeom g)
+        {
+            if (db == null || g == null || string.IsNullOrEmpty(handle)) return;
+            double z;
+            if (NvkFactProps.TryPeek(db, handle, false, NvkFactProps.Rim, out z))
+                g.FactWellRim = z;
+            if (NvkFactProps.TryPeek(db, handle, false, NvkFactProps.WellBot, out z))
+                g.FactWellBot = z;
+        }
+
         static SectionGeom MakeGeom(WellPitInput well, WellPitShape shape, WellPitCfg cfg,
             Func<double, double, double> tin, Func<double, double, double> fill)
         {
@@ -889,6 +904,8 @@ namespace Nvk.Cad
                 samples.Add(new SurfPt(t, z));
             }
             g.SurfPts = samples;
+            g.WellRim = well.Rim;
+            g.WellBot = well.Sump;
             if (fill != null)
             {
                 var fillPts = new List<SurfPt>();

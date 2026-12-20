@@ -98,6 +98,10 @@ namespace Nvk.Core
             return WellPlanNote.SectionTitle(wellNo, cut);
         }
 
+        /// <summary>
+        /// Графика траншеи. Этапы 2–4 остаются песком: трубу и заделку сюда не рисуем.
+        /// Строки таблицы — CsAnnot.WellRows.
+        /// </summary>
         public static ProfileKind KindOf(int stage)
         {
             if (stage <= 1) return ProfileKind.Razrabotka;
@@ -436,10 +440,12 @@ namespace Nvk.Core
         {
             int ser = SeriesMm(innerD);
             var bot = Find("ПН-" + ser);
-            var cover = Shows(WellPartKind.Cover, fill) ? Find("ПП-" + ser) : null;
-            var sup = Shows(WellPartKind.Support, fill) ? Find("КО-6") : null;
-            var hatch = Shows(WellPartKind.Hatch, fill) ? Find("Люк-Т") : null;
+            var cover = Find("ПП-" + ser);
+            var sup = Find("КО-6");
+            var hatch = Find("Люк-Т");
             var rings = RingsOf(ser);
+            // Плита, КО и люк всегда в бюджете. Иначе снятая галочка
+            // наращивает кольца и верх колодца на сечении не двигается.
             double cap = 0.0;
             if (bot != null) cap += bot.Height;
             if (cover != null) cap += cover.Height;
@@ -473,9 +479,9 @@ namespace Nvk.Core
                 r.Qty = qty[i];
                 parts.Add(r);
             }
-            if (cover != null) parts.Add(cover);
-            if (sup != null) parts.Add(sup);
-            if (hatch != null) parts.Add(hatch);
+            if (Shows(WellPartKind.Cover, fill) && cover != null) parts.Add(cover);
+            if (Shows(WellPartKind.Support, fill) && sup != null) parts.Add(sup);
+            if (Shows(WellPartKind.Hatch, fill) && hatch != null) parts.Add(hatch);
             return PlaceExact(parts);
         }
 
@@ -608,7 +614,7 @@ namespace Nvk.Core
             string coneUi = PlasticConeUiOf(fill != null ? fill.NeckCode : null);
             var g = PlasOf(ser, baseUi, coneUi);
 
-            double need = height - CapOf(g, fill);
+            double need = height - CapOf(g);
             if (need < 0.20) need = 0.20;
             var rings = TridevellRingHeights(ser);
             var qty = custom ?? GreedyRings(rings, need);
@@ -666,12 +672,10 @@ namespace Nvk.Core
             return dst;
         }
 
-        static double CapOf(PlasGeom g, WellFill fill)
+        static double CapOf(PlasGeom g)
         {
-            double cap = g.BaseH + g.ConeH;
-            if (Shows(WellPartKind.Form, fill)) cap += g.FormH;
-            if (Shows(WellPartKind.Hatch, fill)) cap += g.HatchH;
-            return cap;
+            // Форма и люк всегда в бюджете. Снятие галочки не наращивает шахту.
+            return g.BaseH + g.ConeH + g.FormH + g.HatchH;
         }
 
         struct PlasGeom
@@ -840,7 +844,7 @@ namespace Nvk.Core
         {
             ser = ClampSer(ser);
             var g = PlasOf(ser, PlasticBaseUiOf(baseCode), PlasticConeUiOf(neckCode));
-            double need = wellHeight - CapOf(g, fill);
+            double need = wellHeight - CapOf(g);
             if (need < 0.20) need = 0.20;
             return GreedyRings(TridevellRingHeights(ser), need);
         }

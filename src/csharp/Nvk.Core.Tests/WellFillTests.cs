@@ -601,7 +601,9 @@ namespace Nvk.Core.Tests
                 Assert.NotEqual(WellPartKind.Support, p[i].Kind);
             }
             Assert.Equal(WellPartKind.Ring, p[p.Count - 1].Kind);
-            Assert.True(p[p.Count - 1].Z1 >= 2.85);
+            var full = WellCatalog.AutoStack(1.00, 3.00, new WellFill());
+            Assert.Equal(WellPartKind.Hatch, full[full.Count - 1].Kind);
+            Assert.True(p[p.Count - 1].Z1 < full[full.Count - 1].Z1 - 0.20);
         }
 
         [Fact]
@@ -651,6 +653,15 @@ namespace Nvk.Core.Tests
             Assert.True(shaft);
             Assert.False(form);
             Assert.False(hatch);
+            var shown = WellCatalog.Place(new WellFill
+            {
+                Body = WellBodyKind.Plastic,
+                ShowCover = true,
+                ShowHatch = true,
+                ShaftCode = "Тридэвелл DN1000",
+                NeckCode = "Конус"
+            }, 1.0, 3.0);
+            Assert.True(p[p.Count - 1].Z1 < shown[shown.Count - 1].Z1 - 0.05);
         }
     }
 }

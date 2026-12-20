@@ -178,7 +178,13 @@ namespace Nvk.Cad
                 double mL0, mR0;
                 WellSlopes(it, out mL0, out mR0);
                 double osh = TrenchGeom.Osh(it.Geom.Elev);
-                double tblH = CsAnnot.TableHeight(it.Geom, ProfileKind.Razrabotka, hw, mL0, mR0, tbl, WellAnnotCfg());
+                var wellCfg = WellAnnotCfg();
+                double tblH = 0.0;
+                for (int s = 1; s <= nSt; s++)
+                {
+                    double h = CsAnnot.WellTableHeight(it.Geom, s, hw, mL0, mR0, tbl, wellCfg);
+                    if (h > tblH) tblH = h;
+                }
                 double need = (it.Geom.Elev.Surface - osh + 0.3) * scale + tblH + 5.0 * th;
                 if (need > rowGap) rowGap = need;
             }
@@ -222,7 +228,7 @@ namespace Nvk.Cad
                     }
                     finally { _wellDim = false; }
                     double oshCs = TrenchGeom.Osh(it.Geom.Elev);
-                    double tblHcs = CsAnnot.TableHeight(it.Geom, WellCutStage.KindOf(stage), hw, mL, mR, tbl, WellAnnotCfg());
+                    double tblHcs = CsAnnot.WellTableHeight(it.Geom, stage, hw, mL, mR, tbl, WellAnnotCfg());
                     double x0 = ins.X - hw * scale - labW - 2.0 * th;
                     double x1 = ins.X + hw * scale + 5.0 * th;
                     double y0 = ins.Y - tblHcs - 2.0 * th;
@@ -1049,7 +1055,9 @@ namespace Nvk.Cad
             var cfg = wellStage > 0
                 ? WellAnnotCfg()
                 : (NvkSession.Last != null ? NvkSession.Last.Cfg : null);
-            var rows = CsAnnot.Rows(g, kind, hw, mL, mR, tbl, cfg);
+            var rows = wellStage > 0
+                ? CsAnnot.WellRows(g, wellStage, hw, mL, mR, tbl, cfg)
+                : CsAnnot.Rows(g, kind, hw, mL, mR, tbl, cfg);
             double[] gaps;
             double xInL, xInR;
             if (wellStage > 0)
@@ -1103,7 +1111,9 @@ namespace Nvk.Cad
             double dataR = dc4 + th;
             double xLbl = dataL - labW;
             double y0 = oy;
-            double tblH = CsAnnot.TableHeight(g, kind, hw, mL, mR, tbl, cfg);
+            double tblH = wellStage > 0
+                ? CsAnnot.WellTableHeight(g, wellStage, hw, mL, mR, tbl, cfg)
+                : CsAnnot.TableHeight(g, kind, hw, mL, mR, tbl, cfg);
             double yBot = y0 - tblH;
 
             var by = ByLayer();
