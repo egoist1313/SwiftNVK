@@ -241,6 +241,8 @@ namespace Nvk.Core
     {
         public string Handle;
         public bool Plastic;
+        /// <summary>Тип задан этому колодцу, даже если список колец пуст.</summary>
+        public bool TypeSet;
         /// <summary>Конус или Прямоугольник. Пусто — горловина шаблона вкладки.</summary>
         public string Neck;
         public string Parts;
@@ -1049,7 +1051,7 @@ namespace Nvk.Core
             {
                 var s = sets[i];
                 if (s == null || string.IsNullOrEmpty(s.Handle)) continue;
-                if (string.IsNullOrEmpty(s.Parts)) continue;
+                if (string.IsNullOrEmpty(s.Parts) && !s.TypeSet) continue;
                 if (sb.Length > 0) sb.Append('|');
                 sb.Append(s.Handle.Trim());
                 sb.Append(s.Plastic ? "*P*" : "*C*");
@@ -1091,7 +1093,8 @@ namespace Nvk.Core
                     Plastic = body.Equals("P", StringComparison.OrdinalIgnoreCase)
                            || body.Equals("П", StringComparison.OrdinalIgnoreCase),
                     Neck = neck,
-                    Parts = rest
+                    Parts = rest,
+                    TypeSet = true
                 });
             }
             return list;
@@ -1161,8 +1164,8 @@ namespace Nvk.Core
                 for (int i = 0; i < own.Count; i++)
                 {
                     var s = own[i];
-                    if (s == null || string.IsNullOrEmpty(s.Handle) || string.IsNullOrEmpty(s.Parts))
-                        continue;
+                    if (s == null || string.IsNullOrEmpty(s.Handle)) continue;
+                    if (string.IsNullOrEmpty(s.Parts) && !s.TypeSet) continue;
                     keep.Add(s);
                 }
             }
@@ -1210,12 +1213,13 @@ namespace Nvk.Core
         {
             if (fill == null) fill = new WellFill();
             var own = PickOwn(packed, handle, fill.Body == WellBodyKind.Plastic);
-            if (own == null || string.IsNullOrEmpty(own.Parts)) return fill;
-            var parts = ParseParts(own.Parts);
-            if (parts.Count == 0) return fill;
+            if (own == null) return fill;
             fill.Body = own.Plastic ? WellBodyKind.Plastic : WellBodyKind.Concrete;
             if (!string.IsNullOrEmpty(own.Neck))
                 fill.NeckCode = PlasticConeUiOf(own.Neck);
+            if (string.IsNullOrEmpty(own.Parts)) return fill;
+            var parts = ParseParts(own.Parts);
+            if (parts.Count == 0) return fill;
             fill.Auto = false;
             fill.Parts = parts;
             return fill;

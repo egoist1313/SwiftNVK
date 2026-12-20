@@ -381,7 +381,7 @@ namespace Nvk.Cad
             _mhAutoPlas.CheckedChanged += (s, e) => SyncMhAuto(_mhAutoPlas, _mhAuto);
 
             var mhSets = WellCard(pMh, "Набор");
-            mhSets.Controls.Add(Hint("Тип колодца и горловина у каждого колодца. Пустой набор — шаблон выше."));
+            mhSets.Controls.Add(Hint("Тип колодца и горловина — в палитре «Свойства», группа «НВК набор». Кольца — кнопки ниже. Пустое свойство — шаблон «Наполнение»."));
             mhSets.Controls.Add(Btn("Наборы по колодцам…", OpenWellSets, 240));
             mhSets.Controls.Add(Btn("Набор выбранным…", OpenWellSetsPicked, 240));
 

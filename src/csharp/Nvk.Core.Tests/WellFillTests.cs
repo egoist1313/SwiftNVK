@@ -554,6 +554,29 @@ namespace Nvk.Core.Tests
                 Auto = true
             }, "AB12", "AB12*P*Шахта DN1000×250:1");
             Assert.Equal("Прямоугольник", kept.NeckCode);
+
+            string typed = WellCatalog.FormatOwn(new[]
+            {
+                new WellOwnSet
+                {
+                    Handle = "K9",
+                    Plastic = true,
+                    TypeSet = true,
+                    Neck = "Прямоугольник"
+                }
+            });
+            var typedBack = WellCatalog.ParseOwn(typed);
+            Assert.True(typedBack[0].TypeSet);
+            Assert.True(string.IsNullOrEmpty(typedBack[0].Parts));
+            var typedFill = WellCatalog.WithOwn(new WellFill
+            {
+                Body = WellBodyKind.Concrete,
+                NeckCode = "Конус",
+                Auto = true
+            }, "K9", typed);
+            Assert.Equal(WellBodyKind.Plastic, typedFill.Body);
+            Assert.Equal("Прямоугольник", typedFill.NeckCode);
+            Assert.True(typedFill.Auto);
         }
 
         [Fact]

@@ -281,12 +281,12 @@ namespace Nvk.Cad
                 Neck = _neck
             };
             var own = WellCatalog.PickOwn(packed, w.Handle, _plastic);
-            if (own != null && !string.IsNullOrEmpty(own.Parts))
+            if (own != null && (own.TypeSet || !string.IsNullOrEmpty(own.Parts)))
             {
                 row.Own = true;
                 row.Plastic = own.Plastic;
                 row.Neck = string.IsNullOrEmpty(own.Neck) ? _neck : own.Neck;
-                row.Parts = own.Parts;
+                row.Parts = own.Parts ?? "";
             }
             return row;
         }
@@ -639,13 +639,14 @@ namespace Nvk.Cad
                 var row = _rows[i];
                 if (row == null || string.IsNullOrEmpty(row.Handle)) continue;
                 handles.Add(row.Handle);
-                if (!row.Own || string.IsNullOrEmpty(row.Parts)) continue;
+                if (!row.Own) continue;
                 own.Add(new WellOwnSet
                 {
                     Handle = row.Handle,
                     Plastic = row.Plastic,
+                    TypeSet = true,
                     Neck = row.Plastic ? row.Neck : "",
-                    Parts = row.Parts
+                    Parts = row.Parts ?? ""
                 });
             }
             Packed = WellCatalog.ReplaceWell(NvkUiState.WellEach, handles, own);

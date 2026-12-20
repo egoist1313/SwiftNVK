@@ -6,6 +6,7 @@ using System.Text;
 using Autodesk.AutoCAD.ApplicationServices;
 using Autodesk.AutoCAD.DatabaseServices;
 using Autodesk.AutoCAD.Runtime;
+using Nvk.Core;
 using Exc = System.Exception;
 
 namespace Nvk.Cad
@@ -30,9 +31,16 @@ namespace Nvk.Cad
         static readonly Guid IidDyn = new Guid("9CAF41C2-CA86-4ffb-B05A-AC43C424D076");
         static readonly Guid IidCat = new Guid("4D07FC10-F931-11CE-B001-00AA006884E5");
         static readonly Guid IidMgr = new Guid("FABC1C70-1044-4aa0-BF8D-91FFF9052715");
+        static readonly Guid IidEnum = new Guid("8B384028-ACB1-11d1-A2B4-080009DC639A");
+
+        const string BodyName = "Тип колодца";
+        const string NeckName = "Тип горловины";
+        static readonly string[] BodyItems = { "Бетонный", "Пластиковый" };
+        static readonly string[] NeckItems = { "Конус", "Прямоугольник" };
 
         static IntPtr _vtDyn;
         static IntPtr _vtCat;
+        static IntPtr _vtEnum;
         static IntPtr _pipeMgr;
         static IntPtr _wellMgr;
         static readonly List<IntPtr> _pipePtrs = new List<IntPtr>();
@@ -55,6 +63,9 @@ namespace Nvk.Cad
         static RelDel _dDisconnect;
         static MapDel _dMap;
         static CatDel _dCatName;
+        static EnumNumDel _dEnumNum;
+        static EnumNameDel _dEnumName;
+        static EnumDataDel _dEnumData;
 
         [UnmanagedFunctionPointer(CallingConvention.StdCall)]
         delegate int QiDel(IntPtr self, IntPtr riid, IntPtr ppv);
@@ -79,6 +90,14 @@ namespace Nvk.Cad
         [UnmanagedFunctionPointer(CallingConvention.StdCall)]
         delegate int CatDel(IntPtr self, int cat, int lcid, IntPtr pName);
         [UnmanagedFunctionPointer(CallingConvention.StdCall)]
+        delegate int EnumNumDel(IntPtr self, IntPtr pNum);
+        [UnmanagedFunctionPointer(CallingConvention.StdCall)]
+        delegate int EnumNameDel(IntPtr self, int index, IntPtr pName);
+        [UnmanagedFunctionPointer(CallingConvention.StdCall)]
+        delegate int EnumDataDel(IntPtr self, int index, IntPtr pVar);
+        [UnmanagedFunctionPointer(CallingConvention.StdCall)]
+        delegate int OnChangedDel(IntPtr sink, IntPtr prop);
+        [UnmanagedFunctionPointer(CallingConvention.StdCall)]
         delegate int MgrDel(IntPtr self, IntPtr prop);
         [UnmanagedFunctionPointer(CallingConvention.StdCall)]
         delegate IntPtr CreateDel(IntPtr self, IntPtr rxClass, int reserved);
@@ -93,6 +112,9 @@ namespace Nvk.Cad
             public string Name;
             public bool Pipe;
             public Guid Id;
+            public int Cat = 1;
+            public string[] List;
+            public IntPtr Sink;
         }
 
         public static void Attach()
@@ -133,19 +155,27 @@ namespace Nvk.Cad
             if (names == null) return 0;
             int n = 0;
             for (int i = 0; i < names.Length; i++)
+                n += AddProp(mgr, ptrs, pipe, names[i], 1, null);
+            if (!pipe)
             {
-                IntPtr p = NewProp(pipe, names[i]);
-                int hr = CallMgr(mgr, SlotAdd, p);
-                if (hr < 0)
-                {
-                    NvkLog.Write("[НВК] строка «" + names[i] + "» " + hr.ToString("X8"));
-                    Release(p);
-                    continue;
-                }
-                ptrs.Add(p);
-                n++;
+                n += AddProp(mgr, ptrs, false, BodyName, 2, BodyItems);
+                n += AddProp(mgr, ptrs, false, NeckName, 2, NeckItems);
             }
             return n;
+        }
+
+        static int AddProp(IntPtr mgr, List<IntPtr> ptrs, bool pipe, string name, int cat, string[] list)
+        {
+            IntPtr p = NewProp(pipe, name, cat, list);
+            int hr = CallMgr(mgr, SlotAdd, p);
+            if (hr < 0)
+            {
+                NvkLog.Write("[НВК] строка «" + name + "» " + hr.ToString("X8"));
+                Release(p);
+                return 0;
+            }
+            ptrs.Add(p);
+            return 1;
         }
 
         static void Drop(IntPtr mgr, List<IntPtr> ptrs)
@@ -162,6 +192,16 @@ namespace Nvk.Cad
                     }
                     catch (Exc ex) { NvkLog.Write("[НВК] снятие строки: " + ex.Message); }
                 }
+                try
+                {
+                    FactCell cell = Cell(ptrs[i]);
+                    if (cell.Sink != IntPtr.Zero)
+                    {
+                        ReleaseUnk(cell.Sink);
+                        cell.Sink = IntPtr.Zero;
+                    }
+                }
+                catch (Exc) { }
                 try { Release(ptrs[i]); } catch (Exc) { }
             }
             ptrs.Clear();
@@ -267,6 +307,9 @@ namespace Nvk.Cad
             _dDisconnect = Disconnect;
             _dMap = MapCat;
             _dCatName = CatName;
+            _dEnumNum = EnumNum;
+            _dEnumName = EnumName;
+            _dEnumData = EnumData;
             _vtDyn = Marshal.AllocHGlobal(14 * IntPtr.Size);
             Slot(_vtDyn, 0, _dQi);
             Slot(_vtDyn, 1, _dAdd);
@@ -288,6 +331,13 @@ namespace Nvk.Cad
             Slot(_vtCat, 2, _dRel);
             Slot(_vtCat, 3, _dMap);
             Slot(_vtCat, 4, _dCatName);
+            _vtEnum = Marshal.AllocHGlobal(6 * IntPtr.Size);
+            Slot(_vtEnum, 0, _dQi);
+            Slot(_vtEnum, 1, _dAdd);
+            Slot(_vtEnum, 2, _dRel);
+            Slot(_vtEnum, 3, _dEnumNum);
+            Slot(_vtEnum, 4, _dEnumName);
+            Slot(_vtEnum, 5, _dEnumData);
         }
 
         static void Slot(IntPtr vt, int i, Delegate d)
@@ -295,22 +345,26 @@ namespace Nvk.Cad
             Marshal.WriteIntPtr(vt, i * IntPtr.Size, Marshal.GetFunctionPointerForDelegate(d));
         }
 
-        static IntPtr NewProp(bool pipe, string name)
+        static IntPtr NewProp(bool pipe, string name, int cat, string[] list)
         {
             EnsureTables();
             var cell = new FactCell();
             cell.Name = name;
             cell.Pipe = pipe;
+            cell.Cat = cat;
+            cell.List = list;
             cell.Id = IdOf(pipe, name);
             GCHandle gch = GCHandle.Alloc(cell);
-            IntPtr mem = Marshal.AllocHGlobal(48);
-            var blank = new byte[48];
-            Marshal.Copy(blank, 0, mem, 48);
+            IntPtr mem = Marshal.AllocHGlobal(64);
+            var blank = new byte[64];
+            Marshal.Copy(blank, 0, mem, 64);
             Marshal.WriteIntPtr(mem, 0, _vtDyn);
             Marshal.WriteInt32(mem, 8, 1);
             Marshal.WriteIntPtr(mem, 16, GCHandle.ToIntPtr(gch));
             Marshal.WriteIntPtr(mem, 32, _vtCat);
             Marshal.WriteIntPtr(mem, 40, mem);
+            Marshal.WriteIntPtr(mem, 48, _vtEnum);
+            Marshal.WriteIntPtr(mem, 56, mem);
             return mem;
         }
 
@@ -325,7 +379,8 @@ namespace Nvk.Cad
 
         static IntPtr MainOf(IntPtr self)
         {
-            if (Marshal.ReadIntPtr(self) == _vtCat)
+            IntPtr vt = Marshal.ReadIntPtr(self);
+            if (vt == _vtCat || vt == _vtEnum)
                 return Marshal.ReadIntPtr(self, 8);
             return self;
         }
@@ -346,6 +401,7 @@ namespace Nvk.Cad
                 IntPtr hit = IntPtr.Zero;
                 if (g == IidUnknown || g == IidDyn) hit = MainOf(self);
                 else if (g == IidCat) hit = MainOf(self) + 32;
+                else if (g == IidEnum && Cell(self).List != null) hit = MainOf(self) + 48;
                 Marshal.WriteIntPtr(ppv, hit);
                 if (hit == IntPtr.Zero) return E_NoInterface;
                 AddRef(hit);
@@ -397,7 +453,16 @@ namespace Nvk.Cad
 
         static int GetDescription(IntPtr self, IntPtr pName)
         {
-            try { return WriteBstr(pName, "Отметка факта. Построение читает это число."); }
+            try
+            {
+                FactCell cell = Cell(self);
+                string text = "Отметка факта. Построение читает это число.";
+                if (cell.Name == BodyName)
+                    text = "Бетонный или пластиковый. Пусто — шаблон вкладки «Наполнение».";
+                else if (cell.Name == NeckName)
+                    text = "Конус или прямоугольник. У бетона горловина не задаётся.";
+                return WriteBstr(pName, text);
+            }
             catch (Exc) { return E_Fail; }
         }
 
@@ -412,7 +477,11 @@ namespace Nvk.Cad
             try
             {
                 if (pEnabled == IntPtr.Zero) return E_Pointer;
-                Marshal.WriteInt32(pEnabled, 1);
+                int on = 1;
+                FactCell cell = Cell(self);
+                if (cell.Name == NeckName)
+                    on = KitPlastic(HandleOf(punk)) ? 1 : 0;
+                Marshal.WriteInt32(pEnabled, on);
                 return 0;
             }
             catch (Exc) { return E_Fail; }
@@ -449,7 +518,9 @@ namespace Nvk.Cad
                 string text = "";
                 FactCell cell = Cell(self);
                 string handle = HandleOf(punk);
-                if (!string.IsNullOrEmpty(handle))
+                if (cell.List != null)
+                    text = KitText(cell, handle);
+                else if (!string.IsNullOrEmpty(handle))
                 {
                     Document doc = Application.DocumentManager.MdiActiveDocument;
                     double z;
@@ -480,17 +551,23 @@ namespace Nvk.Cad
         {
             try
             {
-                double z;
-                if (!TryVariant(pVar, out z)) return 0;
+                FactCell cell = Cell(self);
                 string handle = HandleOf(punk);
                 if (string.IsNullOrEmpty(handle))
                 {
                     LogOnce("[НВК] палитра: не прочитан хэндл");
                     return 0;
                 }
+                if (cell.List != null)
+                {
+                    StoreKit(cell, handle, ReadListValue(pVar, cell.List));
+                    PingKit();
+                    return 0;
+                }
+                double z;
+                if (!TryVariant(pVar, out z)) return 0;
                 Document doc = Application.DocumentManager.MdiActiveDocument;
                 if (doc == null) return 0;
-                FactCell cell = Cell(self);
                 NvkFactProps.WriteValue(doc.Database, handle, cell.Pipe, cell.Name, z);
                 return 0;
             }
@@ -501,16 +578,41 @@ namespace Nvk.Cad
             }
         }
 
-        static int Connect(IntPtr self, IntPtr sink) { return 0; }
+        static int Connect(IntPtr self, IntPtr sink)
+        {
+            try
+            {
+                FactCell cell = Cell(self);
+                if (cell.Sink == sink) return 0;
+                if (cell.Sink != IntPtr.Zero) ReleaseUnk(cell.Sink);
+                cell.Sink = sink;
+                if (sink != IntPtr.Zero) AddRefUnk(sink);
+                return 0;
+            }
+            catch (Exc) { return E_Fail; }
+        }
 
-        static uint Disconnect(IntPtr self) { return 0; }
+        static uint Disconnect(IntPtr self)
+        {
+            try
+            {
+                FactCell cell = Cell(self);
+                if (cell.Sink != IntPtr.Zero)
+                {
+                    ReleaseUnk(cell.Sink);
+                    cell.Sink = IntPtr.Zero;
+                }
+            }
+            catch (Exc) { }
+            return 0;
+        }
 
         static int MapCat(IntPtr self, int dispid, IntPtr pCat)
         {
             try
             {
                 if (pCat == IntPtr.Zero) return E_Pointer;
-                Marshal.WriteInt32(pCat, 1);
+                Marshal.WriteInt32(pCat, Cell(self).Cat);
                 return 0;
             }
             catch (Exc) { return E_Fail; }
@@ -518,8 +620,200 @@ namespace Nvk.Cad
 
         static int CatName(IntPtr self, int cat, int lcid, IntPtr pName)
         {
-            try { return WriteBstr(pName, "НВК факт"); }
+            try { return WriteBstr(pName, cat == 2 ? "НВК набор" : "НВК факт"); }
             catch (Exc) { return E_Fail; }
+        }
+
+        static int EnumNum(IntPtr self, IntPtr pNum)
+        {
+            try
+            {
+                if (pNum == IntPtr.Zero) return E_Pointer;
+                string[] list = Cell(self).List;
+                Marshal.WriteInt32(pNum, list == null ? 0 : list.Length);
+                return 0;
+            }
+            catch (Exc) { return E_Fail; }
+        }
+
+        static int EnumName(IntPtr self, int index, IntPtr pName)
+        {
+            try
+            {
+                string[] list = Cell(self).List;
+                if (list == null || index < 0 || index >= list.Length) return E_Fail;
+                return WriteBstr(pName, list[index]);
+            }
+            catch (Exc) { return E_Fail; }
+        }
+
+        static int EnumData(IntPtr self, int index, IntPtr pVar)
+        {
+            try
+            {
+                string[] list = Cell(self).List;
+                if (pVar == IntPtr.Zero || list == null || index < 0 || index >= list.Length)
+                    return E_Fail;
+                VariantClear(pVar);
+                Marshal.WriteInt16(pVar, 8);
+                Marshal.WriteIntPtr(pVar, 8, Marshal.StringToBSTR(list[index]));
+                return 0;
+            }
+            catch (Exc) { return E_Fail; }
+        }
+
+        static string TemplateNeck()
+        {
+            string n = NvkUiState.WellNeckCode;
+            if (string.IsNullOrEmpty(n)) return NeckItems[0];
+            return WellCatalog.PlasticConeUiOf(n);
+        }
+
+        static WellOwnSet OwnOfHandle(string handle)
+        {
+            if (string.IsNullOrEmpty(handle)) return null;
+            return WellCatalog.PickOwn(NvkUiState.WellEach ?? "", handle, NvkUiState.WellBodyPlastic);
+        }
+
+        static bool KitPlastic(string handle)
+        {
+            WellOwnSet own = OwnOfHandle(handle);
+            if (own != null) return own.Plastic;
+            return NvkUiState.WellBodyPlastic;
+        }
+
+        static string KitText(FactCell cell, string handle)
+        {
+            if (cell != null && cell.Name == BodyName)
+                return KitPlastic(handle) ? BodyItems[1] : BodyItems[0];
+            WellOwnSet own = OwnOfHandle(handle);
+            if (own != null && own.Plastic && !string.IsNullOrEmpty(own.Neck))
+                return WellCatalog.PlasticConeUiOf(own.Neck);
+            return TemplateNeck();
+        }
+
+        static void StoreKit(FactCell cell, string handle, string text)
+        {
+            if (cell == null || string.IsNullOrEmpty(handle) || string.IsNullOrEmpty(text)) return;
+            text = text.Trim();
+            WellOwnSet own = OwnOfHandle(handle);
+            WellOwnSet next;
+            if (cell.Name == BodyName)
+            {
+                bool plastic = text.IndexOf("пласт", StringComparison.OrdinalIgnoreCase) >= 0;
+                bool concrete = text.IndexOf("бетон", StringComparison.OrdinalIgnoreCase) >= 0;
+                if (!plastic && !concrete) return;
+                bool same = own != null && own.Plastic == plastic;
+                next = new WellOwnSet
+                {
+                    Handle = handle,
+                    Plastic = plastic,
+                    TypeSet = true,
+                    Neck = plastic
+                        ? (same && !string.IsNullOrEmpty(own.Neck) ? own.Neck : TemplateNeck())
+                        : "",
+                    Parts = same && own != null ? (own.Parts ?? "") : ""
+                };
+            }
+            else
+            {
+                if (text.IndexOf("конус", StringComparison.OrdinalIgnoreCase) < 0
+                    && text.IndexOf("прямоуг", StringComparison.OrdinalIgnoreCase) < 0)
+                    return;
+                next = new WellOwnSet
+                {
+                    Handle = handle,
+                    Plastic = true,
+                    TypeSet = true,
+                    Neck = WellCatalog.PlasticConeUiOf(text),
+                    Parts = own != null && own.Plastic ? (own.Parts ?? "") : ""
+                };
+            }
+            NvkUiState.WellEach = WellCatalog.ReplaceWell(
+                NvkUiState.WellEach, new[] { handle }, new[] { next }) ?? "";
+            Document doc = Application.DocumentManager.MdiActiveDocument;
+            if (doc == null) return;
+            using (doc.LockDocument())
+                NvkNod.PatchEntry(doc.Database, "MH_EACH", NvkUiState.WellEach);
+        }
+
+        static string ReadListValue(IntPtr pVar, string[] list)
+        {
+            string text = VariantText(pVar);
+            if (!string.IsNullOrEmpty(text)) return text;
+            int idx = VariantIndex(pVar);
+            if (list != null && idx >= 0 && idx < list.Length) return list[idx];
+            return null;
+        }
+
+        static string VariantText(IntPtr pVar)
+        {
+            if (pVar == IntPtr.Zero) return null;
+            ushort vt = (ushort)Marshal.ReadInt16(pVar);
+            if ((vt & 0x4000) != 0)
+            {
+                IntPtr inner = Marshal.ReadIntPtr(pVar, 8);
+                if (inner == IntPtr.Zero) return null;
+                ushort bare = (ushort)(vt & 0x0FFF);
+                if (bare != 8) return null;
+                return ScalarText(inner, 0);
+            }
+            if (vt != 8) return null;
+            return ScalarText(pVar, 8);
+        }
+
+        static string ScalarText(IntPtr basePtr, int offset)
+        {
+            IntPtr b = Marshal.ReadIntPtr(basePtr, offset);
+            if (b == IntPtr.Zero) return null;
+            return Marshal.PtrToStringBSTR(b);
+        }
+
+        static int VariantIndex(IntPtr pVar)
+        {
+            if (pVar == IntPtr.Zero) return -1;
+            ushort vt = (ushort)Marshal.ReadInt16(pVar);
+            IntPtr src = pVar;
+            int offset = 8;
+            if ((vt & 0x4000) != 0)
+            {
+                src = Marshal.ReadIntPtr(pVar, 8);
+                if (src == IntPtr.Zero) return -1;
+                vt = (ushort)(vt & 0x0FFF);
+                offset = 0;
+            }
+            if (vt == 3 || vt == 22) return Marshal.ReadInt32(src, offset);
+            if (vt == 2) return Marshal.ReadInt16(src, offset);
+            return -1;
+        }
+
+        static void PingKit()
+        {
+            for (int i = 0; i < _wellPtrs.Count; i++)
+            {
+                try
+                {
+                    FactCell cell = Cell(_wellPtrs[i]);
+                    if (cell.List == null || cell.Sink == IntPtr.Zero) continue;
+                    IntPtr vt = Marshal.ReadIntPtr(cell.Sink);
+                    IntPtr fp = Marshal.ReadIntPtr(vt, 3 * IntPtr.Size);
+                    var call = Marshal.GetDelegateForFunctionPointer<OnChangedDel>(fp);
+                    call(cell.Sink, _wellPtrs[i]);
+                }
+                catch (Exc ex)
+                {
+                    LogOnce("[НВК] обновление набора: " + ex.Message);
+                }
+            }
+        }
+
+        static void AddRefUnk(IntPtr p)
+        {
+            if (p == IntPtr.Zero) return;
+            IntPtr vt = Marshal.ReadIntPtr(p);
+            IntPtr fp = Marshal.ReadIntPtr(vt, IntPtr.Size);
+            var add = Marshal.GetDelegateForFunctionPointer<RelDel>(fp);
+            add(p);
         }
 
         static string HandleOf(IntPtr punk)
