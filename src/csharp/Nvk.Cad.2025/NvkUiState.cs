@@ -244,7 +244,7 @@ namespace Nvk.Cad
             };
         }
 
-        /// <summary>Набор этого колодца: свой, если задан для текущего типа, иначе общий.</summary>
+        /// <summary>Набор этого колодца: свой тип и горловина, иначе шаблон вкладки.</summary>
         public static WellFill WellFillFor(string handle)
         {
             return WellCatalog.WithOwn(WellFillOf(), handle, WellEach);

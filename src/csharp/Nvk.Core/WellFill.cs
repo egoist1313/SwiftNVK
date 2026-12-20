@@ -236,11 +236,13 @@ namespace Nvk.Core
         }
     }
 
-    /// <summary>Свой набор одного колодца. Handle — ручка структуры, без звёздочек.</summary>
+    /// <summary>Свой набор одного колодца. Handle — ручка структуры, без звёздочек. Neck пустой — горловина шаблона.</summary>
     public sealed class WellOwnSet
     {
         public string Handle;
         public bool Plastic;
+        /// <summary>Конус или Прямоугольник. Пусто — горловина шаблона вкладки.</summary>
+        public string Neck;
         public string Parts;
     }
 
@@ -1038,7 +1040,7 @@ namespace Nvk.Core
             return list;
         }
 
-        /// <summary>HANDLE*C*коды или HANDLE*P*коды, колодцы через |.</summary>
+        /// <summary>HANDLE*C*коды, HANDLE*P*коды или HANDLE*P*Горловина*коды. Колодцы через |.</summary>
         public static string FormatOwn(IList<WellOwnSet> sets)
         {
             if (sets == null || sets.Count == 0) return "";
@@ -1051,6 +1053,11 @@ namespace Nvk.Core
                 if (sb.Length > 0) sb.Append('|');
                 sb.Append(s.Handle.Trim());
                 sb.Append(s.Plastic ? "*P*" : "*C*");
+                if (!string.IsNullOrEmpty(s.Neck) && NeckToken(s.Neck))
+                {
+                    sb.Append(PlasticConeUiOf(s.Neck));
+                    sb.Append('*');
+                }
                 sb.Append(s.Parts);
             }
             return sb.ToString();
@@ -1070,15 +1077,29 @@ namespace Nvk.Core
                 int b = t.IndexOf('*', a + 1);
                 if (b <= a) continue;
                 string body = t.Substring(a + 1, b - a - 1);
+                string rest = t.Substring(b + 1);
+                string neck = "";
+                int c = rest.IndexOf('*');
+                if (c > 0 && NeckToken(rest.Substring(0, c)))
+                {
+                    neck = PlasticConeUiOf(rest.Substring(0, c));
+                    rest = rest.Substring(c + 1);
+                }
                 list.Add(new WellOwnSet
                 {
                     Handle = t.Substring(0, a).Trim(),
                     Plastic = body.Equals("P", StringComparison.OrdinalIgnoreCase)
                            || body.Equals("П", StringComparison.OrdinalIgnoreCase),
-                    Parts = t.Substring(b + 1)
+                    Neck = neck,
+                    Parts = rest
                 });
             }
             return list;
+        }
+
+        static bool NeckToken(string s)
+        {
+            return Has(s, "конус") || Has(s, "прямоуг");
         }
 
         public static WellOwnSet OwnOf(string packed, string handle, bool plastic)
@@ -1123,6 +1144,55 @@ namespace Nvk.Core
             return FormatOwn(keep);
         }
 
+        /// <summary>
+        /// Один набор на перечисленные колодцы: старые строки этих ручек снимаются, в том числе другой тип.
+        /// </summary>
+        public static string ReplaceWell(string packed, IList<string> handles, IList<WellOwnSet> own)
+        {
+            var keep = new List<WellOwnSet>();
+            var all = ParseOwn(packed);
+            for (int i = 0; i < all.Count; i++)
+            {
+                if (Listed(handles, all[i].Handle)) continue;
+                keep.Add(all[i]);
+            }
+            if (own != null)
+            {
+                for (int i = 0; i < own.Count; i++)
+                {
+                    var s = own[i];
+                    if (s == null || string.IsNullOrEmpty(s.Handle) || string.IsNullOrEmpty(s.Parts))
+                        continue;
+                    keep.Add(s);
+                }
+            }
+            return FormatOwn(keep);
+        }
+
+        /// <summary>
+        /// Набор этой ручки. Один — он и есть тип колодца.
+        /// Несколько — тот, чей тип совпал с шаблоном.
+        /// </summary>
+        public static WellOwnSet PickOwn(string packed, string handle, bool templatePlastic)
+        {
+            if (string.IsNullOrEmpty(handle)) return null;
+            var all = ParseOwn(packed);
+            WellOwnSet only = null;
+            WellOwnSet match = null;
+            int n = 0;
+            for (int i = 0; i < all.Count; i++)
+            {
+                if (!string.Equals(all[i].Handle, handle, StringComparison.OrdinalIgnoreCase))
+                    continue;
+                n++;
+                only = all[i];
+                if (all[i].Plastic == templatePlastic) match = all[i];
+            }
+            if (n == 0) return null;
+            if (n == 1) return only;
+            return match;
+        }
+
         static bool Listed(IList<string> handles, string handle)
         {
             if (handles == null || string.IsNullOrEmpty(handle)) return false;
@@ -1132,16 +1202,20 @@ namespace Nvk.Core
             return false;
         }
 
-        /// <summary>Свой набор этой ручки и этого типа тела выключает авто и подставляет части.</summary>
+        /// <summary>
+        /// Свой набор этой ручки задаёт тип, горловину и части.
+        /// Пустая горловина оставляет горловину шаблона. Нет набора — шаблон целиком.
+        /// </summary>
         public static WellFill WithOwn(WellFill fill, string handle, string packed)
         {
             if (fill == null) fill = new WellFill();
-            var own = OwnOf(packed, handle, fill.Body == WellBodyKind.Plastic);
+            var own = PickOwn(packed, handle, fill.Body == WellBodyKind.Plastic);
             if (own == null || string.IsNullOrEmpty(own.Parts)) return fill;
-            bool plas = fill.Body == WellBodyKind.Plastic;
-            if (own.Plastic != plas) return fill;
             var parts = ParseParts(own.Parts);
             if (parts.Count == 0) return fill;
+            fill.Body = own.Plastic ? WellBodyKind.Plastic : WellBodyKind.Concrete;
+            if (!string.IsNullOrEmpty(own.Neck))
+                fill.NeckCode = PlasticConeUiOf(own.Neck);
             fill.Auto = false;
             fill.Parts = parts;
             return fill;

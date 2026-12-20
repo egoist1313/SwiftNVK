@@ -9,7 +9,7 @@ using Exc = System.Exception;
 
 namespace Nvk.Cad
 {
-    /// <summary>Свой набор колец или шахт у каждого колодца. Пустой набор — авто по высоте.</summary>
+    /// <summary>Свой набор колодца: тип, горловина и кольца. Пустой набор — шаблон вкладки.</summary>
     sealed class WellSetForm : Form
     {
         public string Packed = "";
@@ -21,16 +21,24 @@ namespace Nvk.Cad
             public double Diam;
             public double Height;
             public bool Own;
+            public bool Plastic;
+            public string Neck = "";
             public string Parts = "";
 
             public override string ToString()
             {
                 var ru = CultureInfo.GetCultureInfo("ru-RU");
                 string n = string.IsNullOrWhiteSpace(Name) ? Handle : Name;
+                string kind = "";
+                if (Own)
+                {
+                    kind = Plastic ? "  пластик" : "  бетон";
+                    if (Plastic && !string.IsNullOrEmpty(Neck)) kind += "  " + Neck;
+                }
                 return n
                     + "   Ø" + Diam.ToString("0.00", ru)
                     + "  H=" + Height.ToString("0.00", ru)
-                    + (Own ? "  свой" : "");
+                    + kind;
             }
         }
 
@@ -42,11 +50,15 @@ namespace Nvk.Cad
         readonly List<Row> _rows = new List<Row>();
         readonly ListBox _list;
         readonly CheckBox _own;
+        readonly GroupBox _kit;
+        readonly ComboBox _body;
+        readonly ComboBox _neckUi;
         readonly DataGridView _grid;
         readonly Label _hint;
         DataGridViewColumn _nameCol;
         int _cur = -1;
         bool _loading;
+        bool _gridPlastic;
 
         public WellSetForm() : this(null) { }
 
@@ -59,59 +71,95 @@ namespace Nvk.Cad
             if (onlyHandles != null && onlyHandles.Count > 0)
                 _only = new HashSet<string>(onlyHandles, StringComparer.OrdinalIgnoreCase);
 
-            Text = _only != null
-                ? (_plastic ? "Шахты выбранных колодцев" : "Кольца выбранных колодцев")
-                : (_plastic ? "Шахты по колодцам" : "Кольца по колодцам");
+            Text = _only != null ? "Набор выбранных колодцев" : "Наборы по колодцам";
             Font = new System.Drawing.Font("Segoe UI", 9f);
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
             MinimizeBox = false;
             StartPosition = FormStartPosition.CenterParent;
-            ClientSize = new System.Drawing.Size(760, 500);
+            ClientSize = new System.Drawing.Size(780, 548);
             ShowInTaskbar = false;
 
-            _list = new ListBox { Left = 8, Top = 8, Width = 280, Height = 420 };
+            _list = new ListBox { Left = 8, Top = 8, Width = 270, Height = 492 };
             _list.SelectedIndexChanged += OnSelect;
             _own = new CheckBox
             {
-                Left = 300,
+                Left = 290,
                 Top = 8,
                 AutoSize = true,
                 Text = "Свой набор"
             };
             _own.CheckedChanged += OwnChanged;
+
+            _kit = new GroupBox
+            {
+                Left = 290,
+                Top = 32,
+                Width = 478,
+                Height = 78,
+                Text = "Набор",
+                Enabled = false
+            };
+            var labBody = new Label { Left = 12, Top = 24, AutoSize = true, Text = "Тип колодца" };
+            _body = new ComboBox
+            {
+                Left = 140,
+                Top = 20,
+                Width = 200,
+                DropDownStyle = ComboBoxStyle.DropDownList
+            };
+            _body.Items.Add("Бетонный");
+            _body.Items.Add("Пластиковый");
+            _body.SelectedIndex = _plastic ? 1 : 0;
+            _body.SelectedIndexChanged += BodyChanged;
+            var labNeck = new Label { Left = 12, Top = 52, AutoSize = true, Text = "Тип горловины" };
+            _neckUi = new ComboBox
+            {
+                Left = 140,
+                Top = 48,
+                Width = 200,
+                DropDownStyle = ComboBoxStyle.DropDownList
+            };
+            for (int i = 0; i < WellCatalog.PlasticConeUi.Length; i++)
+                _neckUi.Items.Add(WellCatalog.PlasticConeUi[i]);
+            _neckUi.SelectedIndex = WellCatalog.PlasticConeUiOf(_neck) == WellCatalog.PlasticConeUi[1] ? 1 : 0;
+            _neckUi.SelectedIndexChanged += NeckChanged;
+            _kit.Controls.Add(labBody);
+            _kit.Controls.Add(_body);
+            _kit.Controls.Add(labNeck);
+            _kit.Controls.Add(_neckUi);
+
             _hint = new Label
             {
-                Left = 300,
-                Top = 32,
-                Width = 448,
-                Height = 48,
-                Text = _plastic
-                    ? "Автоматом — шахты 1,00 / 0,50 / 0,25 м по высоте этого колодца. Свой набор заменяет авто. 0 — такого кольца нет."
-                    : "Автоматом — КС / ПН / ПП по диаметру и высоте этого колодца. Свой набор заменяет авто."
+                Left = 290,
+                Top = 116,
+                Width = 478,
+                Height = 40,
+                Text = "Свой набор хранит тип и горловину этого колодца. Пустой — шаблон вкладки «Наполнение»."
             };
             _grid = new DataGridView
             {
-                Left = 300,
-                Top = 84,
-                Width = 448,
-                Height = 280,
+                Left = 290,
+                Top = 160,
+                Width = 478,
+                Height = 286,
                 AllowUserToAddRows = !_plastic,
                 AllowUserToDeleteRows = !_plastic,
                 RowHeadersVisible = false,
                 AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill
             };
+            _gridPlastic = _plastic;
             if (_plastic) BuildShaftGrid();
             else BuildConcreteGrid();
 
-            var pick = new Button { Left = 300, Top = 372, Width = 140, Height = 28, Text = "Подобрать" };
+            var pick = new Button { Left = 290, Top = 452, Width = 150, Height = 28, Text = "Подобрать" };
             pick.Click += (s, e) => Pick();
-            var pickPlan = new Button { Left = 448, Top = 372, Width = 196, Height = 28, Text = "Указать на плане…" };
+            var pickPlan = new Button { Left = 448, Top = 452, Width = 200, Height = 28, Text = "Указать на плане…" };
             pickPlan.Click += (s, e) => PickOnPlan();
             var ok = new Button
             {
-                Left = 548,
-                Top = 460,
+                Left = 572,
+                Top = 508,
                 Width = 96,
                 Height = 28,
                 Text = "ОК",
@@ -119,8 +167,8 @@ namespace Nvk.Cad
             };
             var cancel = new Button
             {
-                Left = 652,
-                Top = 460,
+                Left = 676,
+                Top = 508,
                 Width = 96,
                 Height = 28,
                 Text = "Отмена",
@@ -130,6 +178,7 @@ namespace Nvk.Cad
             CancelButton = cancel;
             Controls.Add(_list);
             Controls.Add(_own);
+            Controls.Add(_kit);
             Controls.Add(_hint);
             Controls.Add(_grid);
             Controls.Add(pick);
@@ -169,6 +218,18 @@ namespace Nvk.Cad
             _nameCol = code;
         }
 
+        void EnsureGrid(bool plastic)
+        {
+            if (_grid.Columns.Count > 0 && _gridPlastic == plastic) return;
+            _grid.Columns.Clear();
+            _grid.Rows.Clear();
+            _gridPlastic = plastic;
+            _grid.AllowUserToAddRows = !plastic;
+            _grid.AllowUserToDeleteRows = !plastic;
+            if (plastic) BuildShaftGrid();
+            else BuildConcreteGrid();
+        }
+
         void LoadWells()
         {
             try
@@ -191,22 +252,9 @@ namespace Nvk.Cad
                 {
                     var w = wells[i];
                     if (w == null || string.IsNullOrEmpty(w.Handle)) continue;
-                    var row = new Row
-                    {
-                        Handle = w.Handle,
-                        Name = w.Name,
-                        Diam = w.Diam,
-                        Height = w.Height
-                    };
                     if (_only != null && !_only.Contains(w.Handle)) continue;
-                    var own = WellCatalog.OwnOf(packed, w.Handle, _plastic);
-                    if (own != null && !string.IsNullOrEmpty(own.Parts))
-                    {
-                        row.Own = true;
-                        row.Parts = own.Parts;
-                    }
-                    _rows.Add(row);
-                    _list.Items.Add(row);
+                    _rows.Add(RowOf(w, packed));
+                    _list.Items.Add(_rows[_rows.Count - 1]);
                 }
                 if (_rows.Count == 0)
                     _hint.Text = _only != null
@@ -219,6 +267,28 @@ namespace Nvk.Cad
             {
                 _hint.Text = ex.Message;
             }
+        }
+
+        Row RowOf(WellPitInput w, string packed)
+        {
+            var row = new Row
+            {
+                Handle = w.Handle,
+                Name = w.Name,
+                Diam = w.Diam,
+                Height = w.Height,
+                Plastic = _plastic,
+                Neck = _neck
+            };
+            var own = WellCatalog.PickOwn(packed, w.Handle, _plastic);
+            if (own != null && !string.IsNullOrEmpty(own.Parts))
+            {
+                row.Own = true;
+                row.Plastic = own.Plastic;
+                row.Neck = string.IsNullOrEmpty(own.Neck) ? _neck : own.Neck;
+                row.Parts = own.Parts;
+            }
+            return row;
         }
 
         void OnSelect(object sender, EventArgs e)
@@ -238,15 +308,23 @@ namespace Nvk.Cad
             if (row == null)
             {
                 _own.Checked = false;
+                _kit.Enabled = false;
                 _grid.ReadOnly = true;
                 _loading = false;
                 return;
             }
+            bool plas = row.Own ? row.Plastic : _plastic;
+            string neck = row.Own && !string.IsNullOrEmpty(row.Neck) ? row.Neck : _neck;
             _own.Checked = row.Own;
+            _body.SelectedIndex = plas ? 1 : 0;
+            _neckUi.SelectedIndex = WellCatalog.PlasticConeUiOf(neck) == WellCatalog.PlasticConeUi[1] ? 1 : 0;
+            _kit.Enabled = row.Own;
+            _neckUi.Enabled = plas;
+            EnsureGrid(plas);
             _grid.ReadOnly = !row.Own;
             if (_nameCol != null) _nameCol.ReadOnly = true;
-            string show = row.Own && !string.IsNullOrEmpty(row.Parts) ? row.Parts : AutoText(row);
-            FillFrom(show, row);
+            string show = row.Own && !string.IsNullOrEmpty(row.Parts) ? row.Parts : AutoText(row, plas);
+            FillFrom(show, row, plas);
             _loading = false;
         }
 
@@ -256,12 +334,54 @@ namespace Nvk.Cad
             var row = RowAt(_cur);
             if (row == null) return;
             row.Own = _own.Checked;
-            if (row.Own && string.IsNullOrEmpty(row.Parts))
-                row.Parts = AutoText(row);
+            if (row.Own)
+            {
+                row.Plastic = _body.SelectedIndex == 1;
+                row.Neck = row.Plastic ? NeckText() : "";
+                if (string.IsNullOrEmpty(row.Parts))
+                    row.Parts = AutoText(row, row.Plastic);
+            }
+            _kit.Enabled = row.Own;
+            _neckUi.Enabled = row.Plastic;
             _grid.ReadOnly = !row.Own;
             if (_nameCol != null) _nameCol.ReadOnly = true;
             if (row.Own)
-                FillFrom(row.Parts, row);
+                FillFrom(row.Parts, row, row.Plastic);
+            TouchList();
+        }
+
+        void BodyChanged(object sender, EventArgs e)
+        {
+            if (_loading) return;
+            var row = RowAt(_cur);
+            if (row == null) return;
+            row.Own = true;
+            row.Plastic = _body.SelectedIndex == 1;
+            row.Neck = row.Plastic ? NeckText() : "";
+            row.Parts = AutoText(row, row.Plastic);
+            _loading = true;
+            _own.Checked = true;
+            _kit.Enabled = true;
+            _neckUi.Enabled = row.Plastic;
+            _loading = false;
+            EnsureGrid(row.Plastic);
+            _grid.ReadOnly = false;
+            if (_nameCol != null) _nameCol.ReadOnly = true;
+            FillFrom(row.Parts, row, row.Plastic);
+            TouchList();
+        }
+
+        void NeckChanged(object sender, EventArgs e)
+        {
+            if (_loading) return;
+            var row = RowAt(_cur);
+            if (row == null) return;
+            row.Own = true;
+            row.Plastic = true;
+            row.Neck = NeckText();
+            _loading = true;
+            _own.Checked = true;
+            _loading = false;
             TouchList();
         }
 
@@ -339,20 +459,7 @@ namespace Nvk.Cad
                     next.Add(row);
                     continue;
                 }
-                row = new Row
-                {
-                    Handle = w.Handle,
-                    Name = w.Name,
-                    Diam = w.Diam,
-                    Height = w.Height
-                };
-                var own = WellCatalog.OwnOf(packed, w.Handle, _plastic);
-                if (own != null && !string.IsNullOrEmpty(own.Parts))
-                {
-                    row.Own = true;
-                    row.Parts = own.Parts;
-                }
-                next.Add(row);
+                next.Add(RowOf(w, packed));
             }
             if (next.Count == 0)
             {
@@ -365,7 +472,7 @@ namespace Nvk.Cad
             for (int i = 0; i < _rows.Count; i++)
                 _list.Items.Add(_rows[i]);
             _cur = -1;
-            Text = _plastic ? "Шахты выбранных колодцев" : "Кольца выбранных колодцев";
+            Text = "Набор выбранных колодцев";
             _list.SelectedIndex = 0;
             _hint.Text = "Показаны " + _rows.Count.ToString(CultureInfo.InvariantCulture)
                 + " выбранных. ОК запишет набор только им.";
@@ -376,19 +483,24 @@ namespace Nvk.Cad
             var row = RowAt(_cur);
             if (row == null) return;
             row.Own = true;
-            row.Parts = AutoText(row);
+            row.Plastic = _body.SelectedIndex == 1;
+            row.Neck = row.Plastic ? NeckText() : "";
+            row.Parts = AutoText(row, row.Plastic);
             _loading = true;
             _own.Checked = true;
+            _kit.Enabled = true;
+            _neckUi.Enabled = row.Plastic;
             _loading = false;
+            EnsureGrid(row.Plastic);
             _grid.ReadOnly = false;
             if (_nameCol != null) _nameCol.ReadOnly = true;
-            FillFrom(row.Parts, row);
+            FillFrom(row.Parts, row, row.Plastic);
             TouchList();
         }
 
-        void FillFrom(string parts, Row row)
+        void FillFrom(string parts, Row row, bool plastic)
         {
-            if (_plastic) FillShaft(parts, row);
+            if (plastic) FillShaft(parts, row);
             else FillConcrete(parts);
         }
 
@@ -430,7 +542,9 @@ namespace Nvk.Cad
             var row = RowAt(index);
             if (row == null || !row.Own) return;
             if (_grid != null) _grid.EndEdit();
-            row.Parts = _plastic ? ReadShaft(row) : ReadConcrete();
+            row.Plastic = _body.SelectedIndex == 1;
+            row.Neck = row.Plastic ? NeckText() : "";
+            row.Parts = row.Plastic ? ReadShaft(row) : ReadConcrete();
         }
 
         string ReadShaft(Row row)
@@ -473,16 +587,23 @@ namespace Nvk.Cad
             return WellCatalog.FormatParts(list);
         }
 
-        string AutoText(Row row)
+        string AutoText(Row row, bool plastic)
         {
             double h = row.Height < 0.4 ? 0.4 : row.Height;
             double d = row.Diam < 0.3 ? 1.0 : row.Diam;
-            if (_plastic)
+            if (plastic)
             {
                 int ser = WellCatalog.PlasticSeriesMm(_shaft, d);
-                return WellCatalog.FormatParts(WellCatalog.PlasticShaftParts(ser, h, _base, _neck, NvkUiState.WellFillOf()));
+                string neck = row != null && !string.IsNullOrEmpty(row.Neck) ? row.Neck : _neck;
+                return WellCatalog.FormatParts(WellCatalog.PlasticShaftParts(ser, h, _base, neck, NvkUiState.WellFillOf()));
             }
             return WellCatalog.FormatParts(WellCatalog.AutoParts(d, h, NvkUiState.WellFillOf()));
+        }
+
+        string NeckText()
+        {
+            if (_neckUi.SelectedItem == null) return _neck;
+            return _neckUi.SelectedItem.ToString();
         }
 
         int SeriesOf(Row row)
@@ -522,11 +643,12 @@ namespace Nvk.Cad
                 own.Add(new WellOwnSet
                 {
                     Handle = row.Handle,
-                    Plastic = _plastic,
+                    Plastic = row.Plastic,
+                    Neck = row.Plastic ? row.Neck : "",
                     Parts = row.Parts
                 });
             }
-            Packed = WellCatalog.ReplaceOwn(NvkUiState.WellEach, _plastic, handles, own);
+            Packed = WellCatalog.ReplaceWell(NvkUiState.WellEach, handles, own);
         }
     }
 }

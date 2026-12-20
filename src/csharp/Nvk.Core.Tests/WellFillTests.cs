@@ -489,6 +489,74 @@ namespace Nvk.Core.Tests
         }
 
         [Fact]
+        public void OwnSetCarriesBodyAndNeck()
+        {
+            var old = WellCatalog.ParseOwn("AB12*C*ПН-10:1;КС-10.9:2");
+            Assert.Single(old);
+            Assert.True(string.IsNullOrEmpty(old[0].Neck));
+            Assert.Equal("ПН-10:1;КС-10.9:2", old[0].Parts);
+
+            string packed = WellCatalog.FormatOwn(new[]
+            {
+                new WellOwnSet
+                {
+                    Handle = "K1",
+                    Plastic = true,
+                    Neck = "Прямоугольник",
+                    Parts = "Шахта DN1000×250:3"
+                }
+            });
+            var back = WellCatalog.ParseOwn(packed);
+            Assert.True(back[0].Plastic);
+            Assert.Equal("Прямоугольник", back[0].Neck);
+            Assert.Contains("DN1000", back[0].Parts);
+
+            var fill = WellCatalog.WithOwn(new WellFill
+            {
+                Body = WellBodyKind.Concrete,
+                NeckCode = "Конус",
+                Auto = true
+            }, "K1", packed);
+            Assert.Equal(WellBodyKind.Plastic, fill.Body);
+            Assert.Equal("Прямоугольник", fill.NeckCode);
+            Assert.False(fill.Auto);
+            var drawn = WellCatalog.Place(fill, 1.0, 5.0);
+            int shafts = 0;
+            for (int i = 0; i < drawn.Count; i++)
+                if (drawn[i].Kind == WellPartKind.Shaft) shafts++;
+            Assert.Equal(3, shafts);
+
+            string both = WellCatalog.FormatOwn(new[]
+            {
+                new WellOwnSet { Handle = "AB12", Plastic = false, Parts = "ПН-10:1" },
+                new WellOwnSet { Handle = "AB12", Plastic = true, Parts = "Шахта DN1000×250:1" },
+                new WellOwnSet { Handle = "ZZ", Plastic = false, Parts = "ПН-15:1" }
+            });
+            string replaced = WellCatalog.ReplaceWell(both, new[] { "AB12" }, new[]
+            {
+                new WellOwnSet
+                {
+                    Handle = "AB12",
+                    Plastic = true,
+                    Neck = "Конус",
+                    Parts = "Шахта DN1000×1000:2"
+                }
+            });
+            Assert.Null(WellCatalog.OwnOf(replaced, "AB12", false));
+            Assert.Equal("Конус", WellCatalog.OwnOf(replaced, "AB12", true).Neck);
+            Assert.Contains("DN1000", WellCatalog.OwnOf(replaced, "AB12", true).Parts);
+            Assert.Contains("ПН-15", WellCatalog.OwnOf(replaced, "ZZ", false).Parts);
+
+            var kept = WellCatalog.WithOwn(new WellFill
+            {
+                Body = WellBodyKind.Plastic,
+                NeckCode = "Прямоугольник",
+                Auto = true
+            }, "AB12", "AB12*P*Шахта DN1000×250:1");
+            Assert.Equal("Прямоугольник", kept.NeckCode);
+        }
+
+        [Fact]
         public void RingSectionHasSpanningJointLines()
         {
             var p = new WellPartInst
