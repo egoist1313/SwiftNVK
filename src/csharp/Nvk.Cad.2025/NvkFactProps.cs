@@ -39,6 +39,8 @@ namespace Nvk.Cad
         static Database _db;
         static ObjectId _wellDef = ObjectId.Null;
         static ObjectId _pipeDef = ObjectId.Null;
+        static Database _fmtDb;
+        static ObjectId _fmt = ObjectId.Null;
 
         public static void ApplyPitSand(Transaction tr, Database db, string handle, bool rewrite,
             ref double pit, ref double sand)
@@ -55,7 +57,7 @@ namespace Nvk.Cad
             }
             catch (Exc ex)
             {
-                NvkLog.Write("[НВК] свойства колодца " + handle + ": " + ex.Message);
+                NvkLog.Write("[НВК] свойства колодца " + handle + ": " + Detail(ex));
             }
         }
 
@@ -79,7 +81,7 @@ namespace Nvk.Cad
             }
             catch (Exc ex)
             {
-                NvkLog.Write("[НВК] свойства колодца " + handle + ": " + ex.Message);
+                NvkLog.Write("[НВК] свойства колодца " + handle + ": " + Detail(ex));
             }
         }
 
@@ -112,7 +114,7 @@ namespace Nvk.Cad
             }
             catch (Exc ex)
             {
-                NvkLog.Write("[НВК] свойства трубы " + handle + ": " + ex.Message);
+                NvkLog.Write("[НВК] свойства трубы " + handle + ": " + Detail(ex));
             }
         }
 
@@ -160,10 +162,14 @@ namespace Nvk.Cad
                 _wellDef = ObjectId.Null;
                 _pipeDef = ObjectId.Null;
             }
+            string cls = pipe ? Rx(typeof(Autodesk.Civil.DatabaseServices.Pipe))
+                : Rx(typeof(Autodesk.Civil.DatabaseServices.Structure));
+            Register(cls);
             ObjectId cached = pipe ? _pipeDef : _wellDef;
             if (!cached.IsNull && !cached.IsErased)
             {
-                EnsureNames(tr, cached, names);
+                Allow(tr, cached, cls);
+                EnsureNames(tr, db, cached, names);
                 return cached;
             }
             var dict = new DictionaryPropertySetDefinitions(db);
@@ -178,32 +184,89 @@ namespace Nvk.Cad
                 def.Description = "Отметки факта. Построение читает их, пересчёт рандома записывает новый набор.";
                 def.IsVisible = true;
                 def.IsWriteable = true;
-                var filter = new StringCollection();
-                string cls = pipe ? Rx(typeof(Autodesk.Civil.DatabaseServices.Pipe))
-                    : Rx(typeof(Autodesk.Civil.DatabaseServices.Structure));
-                if (!string.IsNullOrEmpty(cls))
-                {
-                    filter.Add(cls);
-                    def.SetAppliesToFilter(filter, false);
-                    def.AppliesToAll = false;
-                }
-                else
-                    def.AppliesToAll = true;
+                ApplyFilter(def, cls, setName);
                 for (int i = 0; i < names.Length; i++)
-                    def.Definitions.Add(Make(names[i]));
+                    def.Definitions.Add(Make(db, names[i]));
                 dict.AddNewRecord(setName, def);
                 tr.AddNewlyCreatedDBObject(def, true);
                 id = def.ObjectId;
-                NvkLog.Write("[НВК] набор «" + setName + "»  класс " + (cls ?? "все"));
+                NvkLog.Write("[НВК] набор «" + setName + "»  класс " + (string.IsNullOrEmpty(cls) ? "все" : cls));
             }
             else
-                EnsureNames(tr, id, names);
+            {
+                Allow(tr, id, cls);
+                EnsureNames(tr, db, id, names);
+            }
             if (pipe) _pipeDef = id;
             else _wellDef = id;
             return id;
         }
 
-        static void EnsureNames(Transaction tr, ObjectId id, string[] names)
+        /// <summary>
+        /// Труба и колодец Civil не входят в список классов AEC. Без регистрации
+        /// SetAppliesToFilter и AddPropertySet дают eKeyNotFound.
+        /// </summary>
+        static void Register(string cls)
+        {
+            if (string.IsNullOrEmpty(cls)) return;
+            var filter = new StringCollection();
+            filter.Add(cls);
+            try { PropertyDataServices.AddExtendedClasses(filter); }
+            catch (Exc ex)
+            {
+                NvkLog.Write("[НВК] класс " + cls + ": " + ex.Message);
+            }
+        }
+
+        static void ApplyFilter(PropertySetDefinition def, string cls, string setName)
+        {
+            if (string.IsNullOrEmpty(cls))
+            {
+                def.AppliesToAll = true;
+                return;
+            }
+            var filter = new StringCollection();
+            filter.Add(cls);
+            try
+            {
+                def.SetAppliesToFilter(filter, false);
+                def.AppliesToAll = false;
+            }
+            catch (Exc ex)
+            {
+                NvkLog.Write("[НВК] фильтр «" + setName + "»: " + ex.Message);
+                def.AppliesToAll = true;
+            }
+        }
+
+        static void Allow(Transaction tr, ObjectId id, string cls)
+        {
+            if (id.IsNull || string.IsNullOrEmpty(cls)) return;
+            var def = tr.GetObject(id, OpenMode.ForRead) as PropertySetDefinition;
+            if (def == null || def.AppliesToAll) return;
+            bool hit = false;
+            try
+            {
+                var cur = def.AppliesToFilter;
+                if (cur != null)
+                {
+                    foreach (string s in cur)
+                    {
+                        if (string.Equals(s, cls, StringComparison.OrdinalIgnoreCase))
+                        {
+                            hit = true;
+                            break;
+                        }
+                    }
+                }
+            }
+            catch (Exc) { }
+            if (hit) return;
+            if (!def.IsWriteEnabled) def.UpgradeOpen();
+            ApplyFilter(def, cls, def.Name);
+        }
+
+        static void EnsureNames(Transaction tr, Database db, ObjectId id, string[] names)
         {
             if (id.IsNull || names == null) return;
             var def = tr.GetObject(id, OpenMode.ForRead) as PropertySetDefinition;
@@ -222,18 +285,43 @@ namespace Nvk.Cad
             for (int i = 0; i < names.Length; i++)
             {
                 if (def.Definitions.IndexOf(names[i]) >= 0) continue;
-                def.Definitions.Add(Make(names[i]));
+                def.Definitions.Add(Make(db, names[i]));
             }
         }
 
-        static PropertyDefinition Make(string name)
+        static PropertyDefinition Make(Database db, string name)
         {
             var p = new PropertyDefinition();
             p.Name = name;
             p.DataType = Autodesk.Aec.PropertyData.DataType.Real;
             p.IsVisible = true;
             p.DefaultIsUnspecified = true;
+            var fmt = Fmt(db);
+            if (!fmt.IsNull)
+            {
+                try { p.FormatId = fmt; }
+                catch (Exc) { }
+            }
             return p;
+        }
+
+        static ObjectId Fmt(Database db)
+        {
+            if (_fmtDb == db && !_fmt.IsNull && !_fmt.IsErased) return _fmt;
+            _fmtDb = db;
+            _fmt = ObjectId.Null;
+            try { _fmt = DictionaryPropertyDataFormat.GetStandardFormat(db); }
+            catch (Exc) { _fmt = ObjectId.Null; }
+            return _fmt;
+        }
+
+        static string Detail(Exc ex)
+        {
+            var st = ex.StackTrace ?? "";
+            int cut = st.IndexOf('\r');
+            if (cut < 0) cut = st.IndexOf('\n');
+            if (cut > 0) st = st.Substring(0, cut).Trim();
+            return ex.GetType().Name + ": " + ex.Message + (st.Length > 0 ? " " + st : "");
         }
 
         static string Rx(Type t)
@@ -261,8 +349,10 @@ namespace Nvk.Cad
         static PropertySet SetOf(Transaction tr, DBObject obj, ObjectId def, bool write)
         {
             if (obj == null || def.IsNull) return null;
-            ObjectId psId = PropertyDataServices.GetPropertySet(obj, def);
-            if (psId.IsNull)
+            ObjectId psId = ObjectId.Null;
+            try { psId = PropertyDataServices.GetPropertySet(obj, def); }
+            catch (Autodesk.AutoCAD.Runtime.Exception) { psId = ObjectId.Null; }
+            if (psId.IsNull || !psId.IsValid)
             {
                 if (!obj.IsWriteEnabled) obj.UpgradeOpen();
                 PropertyDataServices.AddPropertySet(obj, def);
