@@ -13,6 +13,11 @@ namespace Nvk.Cad
         {
             NvkSession.RootDir = FindRoot();
             try { NvkProfile.Load(); } catch { }
+            try { NvkFactOpm.Attach(); }
+            catch (System.Exception ex)
+            {
+                try { NvkLog.Write("[НВК] свойства палитры: " + ex.Message); } catch { }
+            }
             var dm = Application.DocumentManager;
             dm.DocumentBecameCurrent += OnDoc;
             dm.DocumentCreated += OnDoc;
@@ -59,6 +64,7 @@ namespace Nvk.Cad
 
         public void Terminate()
         {
+            try { NvkFactOpm.Detach(); } catch { }
             try
             {
                 NvkEpLive.DetachAll();

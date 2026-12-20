@@ -3,6 +3,7 @@ using System.Collections.Specialized;
 using System.Globalization;
 using Autodesk.Aec.PropertyData;
 using Autodesk.Aec.PropertyData.DatabaseServices;
+using Autodesk.AutoCAD.ApplicationServices;
 using Autodesk.AutoCAD.DatabaseServices;
 using Autodesk.AutoCAD.Runtime;
 using Nvk.Core;
@@ -116,6 +117,98 @@ namespace Nvk.Cad
             {
                 NvkLog.Write("[НВК] свойства трубы " + handle + ": " + Detail(ex));
             }
+        }
+
+        /// <summary>Прочитать число, не создавая набор. Палитра обновляется часто.</summary>
+        public static bool TryPeek(Database db, string handle, bool pipe, string name, out double z)
+        {
+            z = 0.0;
+            if (db == null || string.IsNullOrEmpty(handle) || string.IsNullOrEmpty(name)) return false;
+            var tm = db.TransactionManager;
+            Transaction tr = tm.TopTransaction;
+            OpenCloseTransaction own = null;
+            if (tr == null)
+            {
+                own = tm.StartOpenCloseTransaction();
+                tr = own;
+            }
+            try
+            {
+                return Peek(tr, db, handle, pipe, name, out z);
+            }
+            catch (Exc)
+            {
+                return false;
+            }
+            finally
+            {
+                if (own != null)
+                {
+                    try { own.Commit(); } catch (Exc) { }
+                    own.Dispose();
+                }
+            }
+        }
+
+        /// <summary>Записать число из палитры. Набор создаётся, если его ещё нет.</summary>
+        public static void WriteValue(Database db, string handle, bool pipe, string name, double z)
+        {
+            if (db == null || string.IsNullOrEmpty(handle) || string.IsNullOrEmpty(name)) return;
+            if (double.IsNaN(z) || double.IsInfinity(z)) return;
+            Document doc = null;
+            try
+            {
+                Document mdi = Application.DocumentManager.MdiActiveDocument;
+                if (mdi != null && mdi.Database == db) doc = mdi;
+            }
+            catch (Exc) { }
+            DocumentLock locker = null;
+            try
+            {
+                if (doc != null) locker = doc.LockDocument();
+                var tm = db.TransactionManager;
+                Transaction top = tm.TopTransaction;
+                Transaction tr = top ?? tm.StartTransaction();
+                try
+                {
+                    DBObject obj = Open(tr, db, handle);
+                    if (obj == null)
+                    {
+                        if (top == null) tr.Abort();
+                        return;
+                    }
+                    ObjectId def = Ensure(tr, db, pipe ? PipeSet : WellSet,
+                        pipe ? PipeNames() : WellNames(), pipe);
+                    if (!def.IsNull) Set(tr, obj, def, name, z);
+                    if (top == null) tr.Commit();
+                }
+                catch (Exc ex)
+                {
+                    NvkLog.Write("[НВК] запись «" + name + "»: " + Detail(ex));
+                    if (top == null)
+                    {
+                        try { tr.Abort(); } catch (Exc) { }
+                    }
+                }
+                finally
+                {
+                    if (top == null) tr.Dispose();
+                }
+            }
+            finally
+            {
+                if (locker != null) locker.Dispose();
+            }
+        }
+
+        public static string[] PipeLabels()
+        {
+            return PipeNames();
+        }
+
+        public static string[] WellLabels()
+        {
+            return WellNames();
         }
 
         static double End(Transaction tr, DBObject obj, ObjectId def, string name, double rolled, bool rewrite)
@@ -395,8 +488,54 @@ namespace Nvk.Cad
             if (ps == null) return;
             int id;
             try { id = ps.PropertyNameToId(name); }
-            catch (Exc) { return; }
+            catch (Exc ex)
+            {
+                NvkLog.Write("[НВК] нет свойства «" + name + "»: " + ex.Message);
+                return;
+            }
             ps.SetAt(id, z);
+        }
+
+        static bool Peek(Transaction tr, Database db, string handle, bool pipe, string name, out double z)
+        {
+            z = 0.0;
+            DBObject obj = Open(tr, db, handle);
+            if (obj == null) return false;
+            string setName = pipe ? PipeSet : WellSet;
+            var dict = new DictionaryPropertySetDefinitions(db);
+            if (!dict.Has(setName, tr)) return false;
+            ObjectId def = dict.GetAt(setName);
+            if (def.IsNull) return false;
+            ObjectId psId;
+            try { psId = PropertyDataServices.GetPropertySet(obj, def); }
+            catch (Autodesk.AutoCAD.Runtime.Exception) { return false; }
+            if (psId.IsNull || !psId.IsValid) return false;
+            var ps = tr.GetObject(psId, OpenMode.ForRead, false) as PropertySet;
+            if (ps == null) return false;
+            int id;
+            try { id = ps.PropertyNameToId(name); }
+            catch (Exc) { return false; }
+            object v;
+            try { v = ps.GetAt(id); }
+            catch (Exc) { return false; }
+            return AsDouble(v, out z);
+        }
+
+        static bool AsDouble(object v, out double z)
+        {
+            z = 0.0;
+            if (v is double d)
+            {
+                if (double.IsNaN(d) || double.IsInfinity(d)) return false;
+                z = d;
+                return true;
+            }
+            if (v is float f)
+            {
+                z = f;
+                return !double.IsNaN(z) && !double.IsInfinity(z);
+            }
+            return false;
         }
     }
 }
