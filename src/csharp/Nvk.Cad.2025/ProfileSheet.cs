@@ -463,7 +463,8 @@ namespace Nvk.Cad
             foreach (var p in pts)
             {
                 double ch = lSc > 1e-9 ? (p.X - o.X) / lSc : 0.0;
-                double dz = Scatter.Meters(ch, total, vals, amp);
+                double dz = Scatter.Meters(ch, total, vals, amp)
+                    + FactShift.Extra(last != null ? last.FactShifts : null, ch, FactShift.LayerOf(src));
                 r.Add(new Point2d(p.X, p.Y + dz * hSc));
             }
             return r;

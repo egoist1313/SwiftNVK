@@ -100,11 +100,16 @@ namespace Nvk.Cad
             int fk = NvkSession.FreshRandomKind;
             bool freshAll = NvkSession.FreshRandom && fk == 0;
             bool FreshK(int k) => freshAll || (NvkSession.FreshRandom && fk == k);
-            var scatter = ReuseOrGen(NvkSession.CacheScatter, nSc, seed + 1009, FreshK(1));
-            var sc2 = ReuseOrGen(NvkSession.CacheScatter2, nSc, seed + 2017, FreshK(2));
-            var sc3 = ReuseOrGen(NvkSession.CacheScatter3, nSc, seed + 3023, FreshK(3));
-            var sc4 = ReuseOrGen(NvkSession.CacheScatter4, nSc, seed + 4049, FreshK(4));
-            var sc5 = ReuseOrGen(NvkSession.CacheScatter5, nSc, seed + 5051, FreshK(5));
+            bool fBot = FreshK(1);
+            bool fSand = FreshK(2);
+            bool fInv = FreshK(3);
+            bool fZash = FreshK(4);
+            bool fSurf = FreshK(5);
+            var scatter = ReuseOrGen(NvkSession.CacheScatter, nSc, seed + 1009, fBot);
+            var sc2 = ReuseOrGen(NvkSession.CacheScatter2, nSc, seed + 2017, fSand);
+            var sc3 = ReuseOrGen(NvkSession.CacheScatter3, nSc, seed + 3023, fInv);
+            var sc4 = ReuseOrGen(NvkSession.CacheScatter4, nSc, seed + 4049, fZash);
+            var sc5 = ReuseOrGen(NvkSession.CacheScatter5, nSc, seed + 5051, fSurf);
             double hw = cfg.HalfWidth > 0.05 ? cfg.HalfWidth : 3.0;
             var latOffs = ReuseOrLat(NvkSession.CacheLatOff, stations.Count, hw, seed, NvkSession.FreshRandom && fk == 0);
             var planTgt = ReuseOrGenPlan(NvkSession.CachePlanTgt, chain.Total, cfg.PlanInt, seed, NvkSession.FreshRandom && fk == 0);
@@ -120,6 +125,9 @@ namespace Nvk.Cad
             }
             NvkSession.FreshRandom = false;
             NvkSession.FreshRandomKind = 0;
+            var shifts = PipeEnds(tr, db, chain, surfId, earthId, cfg,
+                scatter, sc2, sc3, sc4, sc5,
+                new[] { fBot, fSand, fInv, fZash, fSurf });
 
             var geoms = new List<SectionGeom>(stations.Count);
             const double step = 0.2;
@@ -156,6 +164,16 @@ namespace Nvk.Cad
                 double fi = g.Elev.Invert + Scatter.Meters(s, chain.Total, sc3, RowScatter.Amp(HeightSrc.Invert));
                 double fz = g.Elev.ZashTop + Scatter.Meters(s, chain.Total, sc4, RowScatter.Amp(HeightSrc.ZashTop));
                 double fs = g.Elev.Surface + Scatter.Meters(s, chain.Total, sc5, RowScatter.Amp(HeightSrc.Surface));
+                var sh = ShiftOf(shifts, hit.Handle);
+                if (sh != null)
+                {
+                    double t = hit.T;
+                    fb += FactShift.Lerp(t, sh.D0Bot, sh.D1Bot);
+                    fsa += FactShift.Lerp(t, sh.D0Sand, sh.D1Sand);
+                    fi += FactShift.Lerp(t, sh.D0Inv, sh.D1Inv);
+                    fz += FactShift.Lerp(t, sh.D0Zash, sh.D1Zash);
+                    fs += FactShift.Lerp(t, sh.D0Surf, sh.D1Surf);
+                }
                 g.FactSand = fsa;
                 g.FactBottom = LineClamp.AfterScatterTrench(fb, g.FactSand ?? g.Elev.SandTop);
                 g.FactPesokBot = g.FactBottom;
@@ -205,6 +223,7 @@ namespace Nvk.Cad
                 LatOffs = latOffs,
                 PlanTargets = planTgt,
                 PlanLatOffs = planLat,
+                FactShifts = shifts,
                 Dump = DomainDump.Format(chain, geoms, surfName, axis, cfg)
             };
             NvkSession.CacheScatter = scatter;
@@ -438,6 +457,114 @@ namespace Nvk.Cad
             for (int i = 0; i < n; i++)
                 list.Add(Scatter.PlanLat(hw, seed, i));
             return list;
+        }
+
+        static List<PipeFactShift> PipeEnds(
+            Transaction tr, Database db, Chain chain,
+            ObjectId surfId, ObjectId earthId, SectionConfig cfg,
+            List<double> scatter, List<double> sc2, List<double> sc3,
+            List<double> sc4, List<double> sc5, bool[] fresh)
+        {
+            var list = new List<PipeFactShift>();
+            if (chain == null || chain.Segs == null) return list;
+            double ch = 0.0;
+            int nEdit = 0;
+            for (int i = 0; i < chain.Segs.Count; i++)
+            {
+                var pd = chain.Segs[i];
+                if (pd == null) continue;
+                double len = pd.Length2d;
+                double b0, s0, v0, z0, u0;
+                double b1, s1, v1, z1, u1;
+                RollShown(tr, pd, 0.0, ch, surfId, earthId, cfg, chain.Total,
+                    scatter, sc2, sc3, sc4, sc5, out b0, out s0, out v0, out z0, out u0);
+                RollShown(tr, pd, 1.0, ch, surfId, earthId, cfg, chain.Total,
+                    scatter, sc2, sc3, sc4, sc5, out b1, out s1, out v1, out z1, out u1);
+                var d0 = new double[5];
+                var d1 = new double[5];
+                NvkFactProps.ApplyPipe(tr, db, pd.Handle, fresh,
+                    new[] { b0, s0, v0, z0, u0 },
+                    new[] { b1, s1, v1, z1, u1 },
+                    d0, d1);
+                for (int k = 0; k < 5; k++)
+                {
+                    if (Math.Abs(d0[k]) > 1e-9) nEdit++;
+                    if (Math.Abs(d1[k]) > 1e-9) nEdit++;
+                }
+                list.Add(new PipeFactShift
+                {
+                    Handle = pd.Handle,
+                    Ch0 = ch,
+                    Ch1 = ch + len,
+                    D0Bot = d0[0], D1Bot = d1[0],
+                    D0Sand = d0[1], D1Sand = d1[1],
+                    D0Inv = d0[2], D1Inv = d1[2],
+                    D0Zash = d0[3], D1Zash = d1[3],
+                    D0Surf = d0[4], D1Surf = d1[4]
+                });
+                ch += len;
+            }
+            NvkLog.Write("[НВК] факт труб " + list.Count.ToString() + "  правка " + nEdit.ToString());
+            return list;
+        }
+
+        static PipeFactShift ShiftOf(List<PipeFactShift> rows, string handle)
+        {
+            if (rows == null || string.IsNullOrEmpty(handle)) return null;
+            for (int i = 0; i < rows.Count; i++)
+            {
+                var r = rows[i];
+                if (r != null && string.Equals(r.Handle, handle, StringComparison.OrdinalIgnoreCase))
+                    return r;
+            }
+            return null;
+        }
+
+        static void RollShown(
+            Transaction tr, PipeSeg pd, double t, double ch0,
+            ObjectId surfId, ObjectId earthId, SectionConfig cfg, double total,
+            IList<double> scatter, IList<double> sc2, IList<double> sc3,
+            IList<double> sc4, IList<double> sc5,
+            out double bot, out double sand, out double inv, out double zash, out double surf)
+        {
+            if (t < 0.0) t = 0.0;
+            if (t > 1.0) t = 1.0;
+            double len = pd.Length2d;
+            double s = ch0 + t * len;
+            var hit = new StationHit
+            {
+                T = t,
+                Station = s,
+                X = pd.X0 + t * (pd.X1 - pd.X0),
+                Y = pd.Y0 + t * (pd.Y1 - pd.Y0),
+                Invert = pd.InvertStart + t * (pd.InvertEnd - pd.InvertStart),
+                Diam = pd.Diam,
+                Handle = pd.Handle
+            };
+            double pav = cfg != null && cfg.UseBlackEarth ? 0.0 : (cfg != null ? cfg.PavementAt(s) : 0.0);
+            double z = hit.Invert + hit.Diam + (cfg != null ? cfg.ThkZash : 0.0) + 1.5;
+            bool hasZ = false;
+            if (cfg != null && cfg.UseBlackEarth && !earthId.IsNull)
+            {
+                var bz = SurfaceSampler.ElevationAt(tr, earthId, hit.X, hit.Y);
+                if (bz.HasValue) { z = bz.Value; hasZ = true; }
+            }
+            if (!hasZ && !surfId.IsNull)
+            {
+                var ez = SurfaceSampler.ElevationAt(tr, surfId, hit.X, hit.Y);
+                if (ez.HasValue) z = ez.Value - pav;
+            }
+            var g = SectionGeom.From(hit, cfg ?? new SectionConfig(), z, pav);
+            double rawBot = g.Elev.TrenchBottom + Scatter.Meters(s, total, scatter, RowScatter.Amp(HeightSrc.TrenchBottom));
+            double rawSand = g.Elev.SandTop + Scatter.Meters(s, total, sc2, RowScatter.Amp(HeightSrc.SandTop));
+            double rawInv = g.Elev.Invert + Scatter.Meters(s, total, sc3, RowScatter.Amp(HeightSrc.Invert));
+            double rawZash = g.Elev.ZashTop + Scatter.Meters(s, total, sc4, RowScatter.Amp(HeightSrc.ZashTop));
+            double rawSurf = g.Elev.Surface + Scatter.Meters(s, total, sc5, RowScatter.Amp(HeightSrc.Surface));
+            sand = rawSand;
+            bot = LineClamp.AfterScatterTrench(rawBot, sand);
+            inv = rawInv;
+            zash = LineClamp.AfterScatterZash(rawZash, sand, g.Elev.Surface);
+            surf = LineClamp.AfterScatterBackfill(rawSurf, zash);
         }
     }
 }

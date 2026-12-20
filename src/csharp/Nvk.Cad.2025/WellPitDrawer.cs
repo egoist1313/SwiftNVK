@@ -2830,6 +2830,15 @@ namespace Nvk.Cad
             double topDelta = WellAlbum.Fact(0.0, ampZ, seed, 15);
             double thick;
             WellAlbum.SandLayer(bed, designBot, delta, topDelta, ampSand, out thick, out floor, out top);
+            var doc = AcadApp.DocumentManager.MdiActiveDocument;
+            var topTr = doc != null ? doc.Database.TransactionManager.TopTransaction : null;
+            if (topTr != null)
+            {
+                NvkFactProps.ApplyPitSand(topTr, doc.Database, ItemHandle(it), WellAlbumSession.RewriteFacts,
+                    ref floor, ref top);
+                if (top < floor) top = floor;
+                thick = top - floor;
+            }
             return thick;
         }
 

@@ -162,7 +162,8 @@ namespace Nvk.Cad
                 foreach (var h in heights)
                 {
                     double x = origin.X + h.Ch * lSc;
-                    double dz = Scatter.Meters(h.Ch, chainTotal, vals, amp);
+                    double dz = Scatter.Meters(h.Ch, chainTotal, vals, amp)
+                        + FactShift.Extra(last != null ? last.FactShifts : null, h.Ch, FactShift.LayerOf(hsrc));
                     double factZ = h.Z + dz;
                     double disp = x;
                     if (!double.IsNaN(prevXF) && (disp - prevXF) < th)

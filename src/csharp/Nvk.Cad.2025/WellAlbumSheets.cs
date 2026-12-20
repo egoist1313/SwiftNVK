@@ -31,6 +31,8 @@ namespace Nvk.Cad
     {
         public static string Net = "";
         public static int Salt;
+        /// <summary>Следующее построение перезаписывает отметки факта в свойствах.</summary>
+        public static bool RewriteFacts;
         public static readonly List<WellAlbumRow> Rows = new List<WellAlbumRow>();
         public static List<List<WellPt>> Trenches = new List<List<WellPt>>();
 
@@ -341,6 +343,7 @@ namespace Nvk.Cad
         public static int EnsureFactSalt()
         {
             int salt = NvkUiState.WellFactSalt;
+            WellAlbumSession.RewriteFacts = NvkSession.WellFactFresh;
             if (NvkSession.WellFactFresh)
             {
                 salt = Environment.TickCount;
@@ -353,6 +356,20 @@ namespace Nvk.Cad
             if (salt == 0) salt = 1;
             WellAlbumSession.Salt = salt;
             return salt;
+        }
+
+        static void ApplyFact(string handle, ref double bermL, ref double bermR,
+            ref double pit, ref double sand, ref double rim, ref double bot)
+        {
+            var doc = AcadApp.DocumentManager.MdiActiveDocument;
+            if (doc == null) return;
+            var db = doc.Database;
+            using (var tr = db.TransactionManager.StartTransaction())
+            {
+                NvkFactProps.ApplyWell(tr, db, handle, WellAlbumSession.RewriteFacts,
+                    ref bermL, ref bermR, ref pit, ref sand, ref rim, ref bot);
+                tr.Commit();
+            }
         }
 
         static int ScaleN(double v, int fallback)
@@ -388,8 +405,15 @@ namespace Nvk.Cad
                 f.Thick = r.Thick;
                 double delta = WellAlbum.Fact(0.0, ampPit, seed, 16);
                 double topDelta = WellAlbum.Fact(0.0, ampZ, seed, 15);
-                double thick, botZ;
-                WellAlbum.SandLayer(r.Thick, r.BottomZ, delta, topDelta, ampSand, out thick, out botZ, out _);
+                double thick, botZ, topZ;
+                WellAlbum.SandLayer(r.Thick, r.BottomZ, delta, topDelta, ampSand, out thick, out botZ, out topZ);
+                double bermL = WellAlbum.Fact(r.BermL, ampZ, seed, 10);
+                double bermR = WellAlbum.Fact(r.BermR, ampZ, seed, 11);
+                double rim = WellAlbum.Fact(r.Rim, ampZ, seed, 13);
+                double wellBot = WellAlbum.Fact(r.Rim - r.Height, ampZ, seed, 14);
+                ApplyFact(r.Handle, ref bermL, ref bermR, ref botZ, ref topZ, ref rim, ref wellBot);
+                thick = topZ - botZ;
+                if (thick < 0.0) thick = 0.0;
                 f.ThickFact = thick;
                 f.SandW0 = r.SandW;
                 f.SandW = r.SandW;
@@ -421,16 +445,16 @@ namespace Nvk.Cad
                 f.FloorW0 = r.FloorW;
                 f.FloorW = r.FloorW;
                 f.BermW0 = r.BermW;
-                f.BermL = WellAlbum.Fact(r.BermL, ampZ, seed, 10);
-                f.BermR = WellAlbum.Fact(r.BermR, ampZ, seed, 11);
+                f.BermL = bermL;
+                f.BermR = bermR;
                 f.PitBot = botZ;
                 f.DepthL = f.BermL - f.PitBot;
                 f.DepthR = f.BermR - f.PitBot;
                 if (f.DepthL < 0.0) f.DepthL = 0.0;
                 if (f.DepthR < 0.0) f.DepthR = 0.0;
                 f.Trench = r.TrenchArea;
-                f.Rim = WellAlbum.Fact(r.Rim, ampZ, seed, 13);
-                f.WellBot = WellAlbum.Fact(r.Rim - r.Height, ampZ, seed, 14);
+                f.Rim = rim;
+                f.WellBot = wellBot;
                 f.Height = f.Rim - f.WellBot;
                 if (f.Height < 0.0) f.Height = 0.0;
                 f.HalfL = WellAlbum.Fact(r.OuterR, ampS, seed, 4);

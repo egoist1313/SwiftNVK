@@ -23,6 +23,7 @@ namespace Nvk.Cad
         public List<double> LatOffs;
         public List<double> PlanTargets;
         public List<double> PlanLatOffs;
+        public List<PipeFactShift> FactShifts;
 
         public List<double> Vals(ProfileKind kind)
         {
@@ -49,7 +50,7 @@ namespace Nvk.Cad
 
     static class NvkSession
     {
-        public const string Version = "0.398";
+        public const string Version = "0.399";
         public static int RunId;
         public static DomainResult Last;
         public static List<DomainResult> Runs = new List<DomainResult>();
