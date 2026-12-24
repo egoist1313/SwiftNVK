@@ -151,6 +151,106 @@ namespace Nvk.Core
             right = new Ray { X0 = s.Center + hb, Z0 = s.ZToe, X1 = s.Center + ht, Z1 = zTop };
         }
 
+        /// <summary>
+        /// Черточка откоса от линии низа до линии верха. Оба конца лежат на своих ломаных,
+        /// не на горизонтали через центр колодца.
+        /// </summary>
+        public static void Span(Site s, bool left, IList<ChZ> top, IList<ChZ> bot,
+            out double x0, out double z0, out double x1, out double z1)
+        {
+            double hb = s == null ? 0.0 : s.Radius + Math.Max(0.0, s.Gap);
+            double toe = s == null ? 0.0 : (left ? s.Center - hb : s.Center + hb);
+            double zToe = s == null ? 0.0 : s.ZToe;
+            double x, z;
+            if (s != null && Cross(s, left, bot, out x, out z))
+            {
+                x0 = x;
+                z0 = z;
+            }
+            else
+            {
+                x0 = toe;
+                z0 = bot != null && bot.Count > 0 ? Interp(bot, toe) : zToe;
+            }
+            if (s != null && Cross(s, left, top, out x, out z))
+            {
+                x1 = x;
+                z1 = z;
+            }
+            else
+            {
+                x1 = toe;
+                z1 = top != null && top.Count > 0 ? Interp(top, toe) : zToe;
+            }
+        }
+
+        /// <summary>
+        /// Ближайшее к подошве пересечение откоса с ломаной, на внешней стороне.
+        /// Вертикальный откос — отметка ломаной на линии подошвы.
+        /// </summary>
+        public static bool Cross(Site s, bool left, IList<ChZ> line, out double x, out double z)
+        {
+            x = 0.0;
+            z = 0.0;
+            if (s == null || line == null || line.Count < 2) return false;
+            double hb = s.Radius + Math.Max(0.0, s.Gap);
+            double xToe = left ? s.Center - hb : s.Center + hb;
+            if (s.Slope <= 1e-12)
+            {
+                if (!Covers(line, xToe)) return false;
+                x = xToe;
+                z = Interp(line, xToe);
+                return true;
+            }
+            double m = s.Slope;
+            double best = double.MaxValue;
+            bool found = false;
+            for (int i = 0; i < line.Count - 1; i++)
+            {
+                double xA = line[i].Ch, zA = line[i].Z;
+                double xB = line[i + 1].Ch, zB = line[i + 1].Z;
+                double dx = xB - xA;
+                if (Math.Abs(dx) < 1e-12) continue;
+                double k = (zB - zA) / dx;
+                double den = left ? k + 1.0 / m : k - 1.0 / m;
+                if (Math.Abs(den) < 1e-12) continue;
+                double xx = left
+                    ? (s.ZToe + xToe / m - zA + k * xA) / den
+                    : (s.ZToe - xToe / m - zA + k * xA) / den;
+                if (left)
+                {
+                    if (xx > xToe + 1e-8) continue;
+                }
+                else if (xx < xToe - 1e-8) continue;
+                if (!OnSeg(xx, xA, xB)) continue;
+                double zz = zA + k * (xx - xA);
+                if (zz < s.ZToe - 1e-4) continue;
+                double dist = Math.Abs(xx - xToe);
+                if (dist < best)
+                {
+                    best = dist;
+                    x = xx;
+                    z = zz;
+                    found = true;
+                }
+            }
+            return found;
+        }
+
+        static bool Covers(IList<ChZ> line, double x)
+        {
+            double lo = line[0].Ch, hi = line[line.Count - 1].Ch;
+            if (hi < lo) { double t = lo; lo = hi; hi = t; }
+            for (int i = 1; i < line.Count; i++)
+            {
+                double a = line[i - 1].Ch, b = line[i].Ch;
+                if (b < a) { double t = a; a = b; b = t; }
+                if (a < lo) lo = a;
+                if (b > hi) hi = b;
+            }
+            return x >= lo - 1e-6 && x <= hi + 1e-6;
+        }
+
         static void Consider(Dictionary<int, Site> best, double c, double r, double gap, double slope, IList<ChZ> trench)
         {
             if (r < 0.05) return;

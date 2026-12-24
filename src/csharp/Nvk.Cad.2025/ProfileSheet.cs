@@ -78,7 +78,7 @@ namespace Nvk.Cad
 
         static bool WantKind(ProfileKind kind)
         {
-            return true;
+            return NvkUiState.Want(kind);
         }
 
         static bool HasBackfill(IList<AxisPt> axis, SectionConfig cfg)
@@ -269,7 +269,7 @@ namespace Nvk.Cad
                 Live(HeightSrc.BlackEarth, () => DrawPitGappedStyled(ms, tr, layer, earth, last, o, lSc, hSc, osh, pitSites, st.Earth));
                 Live(HeightSrc.TrenchBottom, () => DrawPitGappedStyled(ms, tr, layer, bot, last, o, lSc, hSc, osh, pitSites, st.Bottom));
                 Live(HeightSrc.RoadTop, () => DrawPitGappedStyled(ms, tr, layer, road, last, o, lSc, hSc, osh, pitSites, st.Road));
-                DrawPitRays(ms, tr, layer, pitSites, last, o, lSc, hSc, osh, cfg, ProfileKind.Razrabotka);
+                DrawPitRays(ms, tr, layer, pitSites, o, lSc, hSc, osh, road, bot);
             }
             else if (gapAtMh)
             {
@@ -778,7 +778,8 @@ namespace Nvk.Cad
                 {
                     Live(topSrc, () => DrawPitGappedStyled(ms, tr, layer, topPts, last, o, lSc, hSc, osh, bodyPits, topSt));
                     Live(botSrc, () => DrawPitGappedStyled(ms, tr, layer, botPts, last, o, lSc, hSc, osh, bodyPits, botSt));
-                    DrawPitRays(ms, tr, layer, bodyPits, last, o, lSc, hSc, osh, cfg, ProfileKind.Zasypka);
+                    var roadRay = PtsFor(HeightSrc.RoadTop, last, cfg, o, lSc, hSc, osh);
+                    DrawPitRays(ms, tr, layer, bodyPits, o, lSc, hSc, osh, roadRay, botPts);
                 }
                 else if (gapAtMh)
                 {
@@ -1101,23 +1102,33 @@ namespace Nvk.Cad
                 if (seen.Contains(key)) { if (i < n) ch += segs[i].Length2d; continue; }
                 seen.Add(key);
                 if (r < 0.05) { if (i < n) ch += segs[i].Length2d; continue; }
-                double xL, xR;
-                if (i == 0) { xL = o.X + ch * lSc; xR = o.X + (ch + r) * lSc; }
-                else if (i == n) { xL = o.X + (ch - r) * lSc; xR = o.X + ch * lSc; }
-                else { xL = o.X + (ch - r) * lSc; xR = o.X + (ch + r) * lSc; }
-                var ap = AtCh(last.Axis, i == 0 ? 0.0 : ch);
-                double zTop = ProfileRows.ZAt(HeightSrc.RoadTop, ap, cfg);
-                if (zTop < sump + 0.2) zTop = sump + 1.0;
-                double yTop = o.Y + (zTop - osh) * hSc;
+                double chL, chR;
+                if (i == 0) { chL = ch; chR = ch + r; }
+                else if (i == n) { chL = ch - r; chR = ch; }
+                else { chL = ch - r; chR = ch + r; }
+                double xL = o.X + chL * lSc;
+                double xR = o.X + chR * lSc;
+                double zL = WellTop(last, cfg, chL, sump);
+                double zR = WellTop(last, cfg, chR, sump);
                 double yBot = o.Y + (sump - osh) * hSc;
-                if (yTop < yBot) { double t = yTop; yTop = yBot; yBot = t; }
                 if (xR > xL + 1e-6)
                 {
-                    var rec = new[]
+                    var rec = new List<Point2d>
                     {
-                        new Point2d(xL, yBot), new Point2d(xR, yBot),
-                        new Point2d(xR, yTop), new Point2d(xL, yTop)
+                        new Point2d(xL, yBot),
+                        new Point2d(xR, yBot),
+                        XY(o, lSc, hSc, osh, chR, zR)
                     };
+                    if (last.Axis != null)
+                    {
+                        for (int k = last.Axis.Count - 1; k >= 0; k--)
+                        {
+                            var p = last.Axis[k];
+                            if (p.Ch <= chL + 1e-4 || p.Ch >= chR - 1e-4) continue;
+                            rec.Add(XY(o, lSc, hSc, osh, p.Ch, WellTop(last, cfg, p.Ch, sump)));
+                        }
+                    }
+                    rec.Add(XY(o, lSc, hSc, osh, chL, zL));
                     AddPline(ms, tr, "NVK-EP-VIS", rec, Aci(7), true, 30);
                 }
                 if (i < n) ch += segs[i].Length2d;
@@ -2217,11 +2228,12 @@ namespace Nvk.Cad
                 return;
             }
             var windows = new List<double[]> { new[] { 0.0, last.Chain.Total } };
+            var line = ToChZ(pts, o, lSc, hSc, osh);
             foreach (var s in sites)
             {
-                double z = hSc > 1e-12 ? (YAt(pts, o.X + s.Center * lSc) - o.Y) / hSc + osh : s.ZToe;
-                double half = WellNotch.Half(s.Radius, s.Gap, s.Slope, z, s.ZToe);
-                CutWindow(windows, s.Center - half, s.Center + half);
+                double a, b;
+                PitSpan(s, line, out a, out b);
+                CutWindow(windows, a, b);
             }
             foreach (var w in windows)
             {
@@ -2244,54 +2256,62 @@ namespace Nvk.Cad
             }
         }
 
-        static void DrawPitRays(BlockTableRecord ms, Transaction tr, string layer,
-            IList<WellNotch.Site> sites, DomainResult last, Point3d o, double lSc, double hSc, double osh,
-            SectionConfig cfg, ProfileKind kind)
+        static double WellTop(DomainResult last, SectionConfig cfg, double ch, double sump)
         {
-            if (sites == null || last == null || last.Chain == null) return;
-            double total = last.Chain.Total;
+            double z = ProfileRows.ZAtCh(last.Axis, HeightSrc.RoadTop, cfg, ch);
+            if (z < sump + 0.2) z = sump + 1.0;
+            return z;
+        }
+
+        /// <summary>Пикеты кромок котлована на этой ломаной: пересечение откоса, иначе подошва.</summary>
+        static void PitSpan(WellNotch.Site s, IList<ChZ> line, out double a, out double b)
+        {
+            double hb = s.Radius + Math.Max(0.0, s.Gap);
+            a = s.Center - hb;
+            b = s.Center + hb;
+            double x, z;
+            if (WellNotch.Cross(s, true, line, out x, out z)) a = x;
+            if (WellNotch.Cross(s, false, line, out x, out z)) b = x;
+            if (b < a) { double t = a; a = b; b = t; }
+        }
+
+        static void DrawPitRays(BlockTableRecord ms, Transaction tr, string layer,
+            IList<WellNotch.Site> sites, Point3d o, double lSc, double hSc, double osh,
+            List<Point2d> topPts, List<Point2d> botPts)
+        {
+            if (sites == null) return;
+            var top = ToChZ(topPts, o, lSc, hSc, osh);
+            var bot = ToChZ(botPts, o, lSc, hSc, osh);
             foreach (var s in sites)
             {
-                double zTop = ProfileRows.ZAtCh(last.Axis, HeightSrc.RoadTop, cfg, s.Center);
-                double zLo = kind == ProfileKind.Zasypka
-                    ? ProfileRows.ZAtCh(last.Axis, HeightSrc.ZashTop, cfg, s.Center)
-                    : s.ZToe;
-                if (zTop < zLo + 1e-6) continue;
-                WellNotch.Ray left, right;
-                WellNotch.Rays(s, zTop, out left, out right);
-                DrawRay(ms, tr, layer, o, lSc, hSc, osh, left, zLo, zTop, 0.0, total);
-                DrawRay(ms, tr, layer, o, lSc, hSc, osh, right, zLo, zTop, 0.0, total);
+                DrawPitSide(ms, tr, layer, s, true, top, bot, o, lSc, hSc, osh);
+                DrawPitSide(ms, tr, layer, s, false, top, bot, o, lSc, hSc, osh);
             }
         }
 
-        static void DrawRay(BlockTableRecord ms, Transaction tr, string layer,
-            Point3d o, double lSc, double hSc, double osh, WellNotch.Ray ray,
-            double zLo, double zHi, double xMin, double xMax)
+        static void DrawPitSide(BlockTableRecord ms, Transaction tr, string layer,
+            WellNotch.Site s, bool left, IList<ChZ> top, IList<ChZ> bot,
+            Point3d o, double lSc, double hSc, double osh)
         {
-            double t0 = 0.0, t1 = 1.0;
-            if (!ClipParam(ray.Z0, ray.Z1 - ray.Z0, zLo, zHi, ref t0, ref t1)) return;
-            if (!ClipParam(ray.X0, ray.X1 - ray.X0, xMin, xMax, ref t0, ref t1)) return;
-            if (t1 <= t0 + 1e-6) return;
-            double xA = ray.X0 + (ray.X1 - ray.X0) * t0;
-            double zA = ray.Z0 + (ray.Z1 - ray.Z0) * t0;
-            double xB = ray.X0 + (ray.X1 - ray.X0) * t1;
-            double zB = ray.Z0 + (ray.Z1 - ray.Z0) * t1;
-            var p1 = XY(o, lSc, hSc, osh, xA, zA);
-            var p2 = XY(o, lSc, hSc, osh, xB, zB);
-            AddLine(ms, tr, layer, p1.X, p1.Y, p2.X, p2.Y, Aci(7), 0);
-        }
-
-        static bool ClipParam(double origin, double delta, double lo, double hi, ref double t0, ref double t1)
-        {
-            if (hi < lo) { double s = lo; lo = hi; hi = s; }
-            if (Math.Abs(delta) < 1e-12)
-                return origin >= lo - 1e-8 && origin <= hi + 1e-8;
-            double ta = (lo - origin) / delta;
-            double tb = (hi - origin) / delta;
-            if (ta > tb) { double s = ta; ta = tb; tb = s; }
-            if (ta > t0) t0 = ta;
-            if (tb < t1) t1 = tb;
-            return t1 > t0 + 1e-9;
+            double x0, z0, x1, z1;
+            WellNotch.Span(s, left, top, bot, out x0, out z0, out x1, out z1);
+            if (Math.Abs(x1 - x0) < 1e-6 && Math.Abs(z1 - z0) < 1e-6) return;
+            double hb = s.Radius + Math.Max(0.0, s.Gap);
+            double xToe = left ? s.Center - hb : s.Center + hb;
+            bool drop = z0 < s.ZToe - 1e-4 && Math.Abs(x0 - xToe) < 1e-3;
+            if (drop)
+            {
+                var p0 = XY(o, lSc, hSc, osh, x0, z0);
+                var pT = XY(o, lSc, hSc, osh, xToe, s.ZToe);
+                AddLine(ms, tr, layer, p0.X, p0.Y, pT.X, pT.Y, Aci(7), 0);
+                var p1 = XY(o, lSc, hSc, osh, x1, z1);
+                if (Math.Abs(p1.X - pT.X) > 1e-6 || Math.Abs(p1.Y - pT.Y) > 1e-6)
+                    AddLine(ms, tr, layer, pT.X, pT.Y, p1.X, p1.Y, Aci(7), 0);
+                return;
+            }
+            var a = XY(o, lSc, hSc, osh, x0, z0);
+            var b = XY(o, lSc, hSc, osh, x1, z1);
+            AddLine(ms, tr, layer, a.X, a.Y, b.X, b.Y, Aci(7), 0);
         }
 
         static bool BandHasHeight(List<Point2d> top, List<Point2d> bot)

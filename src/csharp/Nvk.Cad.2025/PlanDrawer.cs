@@ -56,7 +56,9 @@ namespace Nvk.Cad
                 if (kv.Value != null && kv.Value.HasArrow) nLiveArr++;
             NvkLog.Write("[НВК] PLAN выноски из чертежа " + live.Count.ToString(CultureInfo.InvariantCulture)
                 + "  стрелок " + nLiveArr.ToString(CultureInfo.InvariantCulture));
-            EraseLayer(db, tr, EraseLayers);
+            if (NvkSession.PipeUpdate)
+                LoadKept(db, tr);
+            EraseLayer(db, tr, EraseLayers, NvkSession.PipeUpdate);
             NvkLeader.LogStyle(db, tr);
             double planDeg = NvkUiState.PlanRotDeg;
 
@@ -85,7 +87,7 @@ namespace Nvk.Cad
                     {
                         nLead++;
                         PlaceLeader(ms, tr, poses, p.X, p.Y, p.Tx, p.Ty, p.Name,
-                            PlanView.LayerSamp, planDeg, false);
+                            PlanView.LayerSamp, planDeg, false, "SAMP:" + p.Name);
                     }
                 }
 
@@ -389,7 +391,8 @@ namespace Nvk.Cad
             string key = PlanView.SitLabel;
             if (nRun > 1)
                 key = PlanView.SitLabel + " " + nRun.ToString(CultureInfo.InvariantCulture);
-            PlaceLeader(ms, tr, poses, arrow.X, arrow.Y, text.X, text.Y, key, PlanView.LayerSit, 0.0, true);
+            PlaceLeader(ms, tr, poses, arrow.X, arrow.Y, text.X, text.Y, key, PlanView.LayerSit, 0.0, true,
+                "SIT:" + nRun.ToString(CultureInfo.InvariantCulture));
         }
 
         static void HatchSituation(BlockTableRecord ms, Transaction tr, ObjectId loop, List<PlanPt> sit)
@@ -480,14 +483,18 @@ namespace Nvk.Cad
             double off = (r > 0.05 ? r : 0.5) + 5.0;
             double tx, ty;
             PlanView.Offset(x, y, planDeg, off, out tx, out ty);
-            PlaceLeader(ms, tr, poses, x, y, tx, ty, name, PlanView.LayerMh, planDeg, true);
+            string mark = "MH:" + (string.IsNullOrEmpty(s.Handle) ? "N:" + name : s.Handle)
+                + ":" + (atStart ? "0" : "1");
+            PlaceLeader(ms, tr, poses, x, y, tx, ty, name, PlanView.LayerMh, planDeg, true, mark);
         }
 
         static void PlaceLeader(BlockTableRecord ms, Transaction tr,
             Dictionary<string, LeaderPose> poses,
             double ax, double ay, double tx, double ty, string key, string layer, double planDeg,
-            bool keepText)
+            bool keepText, string mark)
         {
+            if (NvkSession.PipeUpdate && KeepExisting(tr, mark, key, poses))
+                return;
             double rot = PlanView.LeaderRotRad(planDeg);
             LeaderPose p;
             if (keepText && poses != null && poses.TryGetValue(key, out p) && p != null)
@@ -506,9 +513,71 @@ namespace Nvk.Cad
             var ml = NvkLeader.Make(ms, tr, layer, ax, ay, tx, ty, key, rot);
             if (ml != null)
             {
+                if (!string.IsNullOrEmpty(mark))
+                    NvkTag.Put1000(tr, ml, "LDR=", mark);
                 int anno = PlanView.LeaderAnnoN(layer, NvkUiState.VpScalePlan, NvkUiState.WellVpPlan);
                 if (anno > 0) NvkLeader.PaperAt(ml, anno);
             }
+        }
+
+        sealed class KeptLdr
+        {
+            public ObjectId Id;
+            public string Mark;
+            public string Text;
+        }
+
+        static List<KeptLdr> _kept;
+
+        static void LoadKept(Database db, Transaction tr)
+        {
+            _kept = new List<KeptLdr>();
+            if (db == null || tr == null) return;
+            var bt = (BlockTable)tr.GetObject(db.BlockTableId, OpenMode.ForRead);
+            var ms = (BlockTableRecord)tr.GetObject(bt[BlockTableRecord.ModelSpace], OpenMode.ForRead);
+            foreach (ObjectId id in ms)
+            {
+                var ml = tr.GetObject(id, OpenMode.ForRead) as MLeader;
+                if (ml == null || ml.IsErased) continue;
+                if (!LayerIn(ml.Layer, LeaderLayers)) continue;
+                if (!NvkTag.Matches(ml, NvkSites.CurrentId)) continue;
+                _kept.Add(new KeptLdr
+                {
+                    Id = id,
+                    Mark = NvkTag.Get1000(ml, "LDR="),
+                    Text = NvkLeader.PlainOf(ml)
+                });
+            }
+            NvkLog.Write("[НВК] PLAN выноски оставляем " + _kept.Count.ToString(CultureInfo.InvariantCulture));
+        }
+
+        static bool KeepExisting(Transaction tr, string mark, string text, Dictionary<string, LeaderPose> poses)
+        {
+            if (_kept == null || _kept.Count == 0 || tr == null) return false;
+            var marks = new string[_kept.Count];
+            var texts = new string[_kept.Count];
+            for (int i = 0; i < _kept.Count; i++)
+            {
+                if (_kept[i] == null) continue;
+                marks[i] = _kept[i].Mark;
+                texts[i] = _kept[i].Text;
+            }
+            int idx = LeaderPoses.FindKept(marks, texts, mark, text);
+            if (idx < 0) return false;
+            var hit = _kept[idx];
+            _kept[idx] = null;
+            var ml = tr.GetObject(hit.Id, OpenMode.ForWrite) as MLeader;
+            if (ml == null || ml.IsErased) return false;
+            NvkLeader.SetContents(ml, text);
+            if (!string.IsNullOrEmpty(mark))
+                NvkTag.Put1000(tr, ml, "LDR=", mark);
+            var pose = NvkLeader.PoseOf(ml);
+            if (poses != null && pose != null && !string.IsNullOrEmpty(text))
+            {
+                pose.Key = text;
+                poses[text] = pose;
+            }
+            return true;
         }
 
         static void AddMhSpanDims(BlockTableRecord ms, Transaction tr, Chain chain)
@@ -588,7 +657,7 @@ namespace Nvk.Cad
             tr.AddNewlyCreatedDBObject(ltr, true);
         }
 
-        static void EraseLayer(Database db, Transaction tr, string[] layers)
+        static void EraseLayer(Database db, Transaction tr, string[] layers, bool keepLeaders)
         {
             var bt = (BlockTable)tr.GetObject(db.BlockTableId, OpenMode.ForRead);
             var ms = (BlockTableRecord)tr.GetObject(bt[BlockTableRecord.ModelSpace], OpenMode.ForWrite);
@@ -596,8 +665,9 @@ namespace Nvk.Cad
             foreach (ObjectId id in ms)
             {
                 var ent = tr.GetObject(id, OpenMode.ForRead) as Entity;
-                if (ent != null && LayerIn(ent.Layer, layers)
-                    && NvkTag.Matches(ent, NvkSites.CurrentId))
+                if (ent == null || !LayerIn(ent.Layer, layers)) continue;
+                if (keepLeaders && (ent is MLeader || ent is Leader)) continue;
+                if (NvkTag.Matches(ent, NvkSites.CurrentId))
                     erase.Add(id);
             }
             foreach (var id in erase)

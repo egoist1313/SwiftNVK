@@ -78,6 +78,32 @@ namespace Nvk.Core
                 dst[kv.Key] = kv.Value;
         }
 
+        /// <summary>
+        /// Сначала метка LDR, потом выноска без метки с тем же текстом.
+        /// Чужая метка по тексту не берётся.
+        /// </summary>
+        public static int FindKept(IList<string> marks, IList<string> texts, string mark, string text)
+        {
+            if (marks == null) return -1;
+            if (!string.IsNullOrEmpty(mark))
+            {
+                for (int i = 0; i < marks.Count; i++)
+                {
+                    if (string.Equals(marks[i], mark, StringComparison.OrdinalIgnoreCase))
+                        return i;
+                }
+            }
+            if (texts == null || string.IsNullOrEmpty(text)) return -1;
+            int n = marks.Count < texts.Count ? marks.Count : texts.Count;
+            for (int i = 0; i < n; i++)
+            {
+                if (!string.IsNullOrEmpty(marks[i])) continue;
+                if (string.Equals(texts[i], text, StringComparison.OrdinalIgnoreCase))
+                    return i;
+            }
+            return -1;
+        }
+
         static string Esc(string k)
         {
             return (k ?? "").Replace('|', '/').Replace('\n', ' ');

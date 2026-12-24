@@ -46,6 +46,16 @@ namespace Nvk.Core.Tests
         }
 
         [Fact]
+        public void FindKeptPrefersMarkOverText()
+        {
+            var marks = new[] { "MH:AA:0", null, "MH:BB:1" };
+            var texts = new[] { "К1", "К2", "К3" };
+            Assert.Equal(2, LeaderPoses.FindKept(marks, texts, "MH:BB:1", "другое"));
+            Assert.Equal(1, LeaderPoses.FindKept(marks, texts, "MH:NEW:0", "К2"));
+            Assert.Equal(-1, LeaderPoses.FindKept(marks, texts, "MH:NEW:0", "К1"));
+        }
+
+        [Fact]
         public void ParseFourFieldHasNoArrow()
         {
             var map = LeaderPoses.Parse("КК-1|1|2|0");

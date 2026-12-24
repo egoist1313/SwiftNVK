@@ -228,6 +228,11 @@ namespace Nvk.Cad
 
                 foreach (var kind in Kinds)
                 {
+                    if (!NvkUiState.Want(kind))
+                    {
+                        nSkip++;
+                        continue;
+                    }
                     List<CsCell> epCells = null;
                     List<CsCell> cells = null;
                     SheetWin vol = null;
@@ -737,7 +742,8 @@ namespace Nvk.Cad
                 NvkLayers.EnsureVpLayer(db, tr);
                 var layout = (Layout)tr.GetObject(layoutId, OpenMode.ForRead);
                 var ps = (BlockTableRecord)tr.GetObject(layout.BlockTableRecordId, OpenMode.ForWrite);
-                DropStaleVps(tr, have, specs, kind);
+                if (!(NvkSession.PipeUpdate && !_forcePlan))
+                    DropStaleVps(tr, have, specs, kind);
                 foreach (var s in specs)
                 {
                     if (have.ContainsKey(s.Key)) continue;
@@ -786,7 +792,7 @@ namespace Nvk.Cad
                     titleEnt = title;
                     SheetSnapStore.PlaceTitle(titleEnt, kind);
                 }
-                else
+                else if (!(NvkSession.PipeUpdate && !_forcePlan))
                 {
                     titleEnt.UpgradeOpen();
                     titleEnt.Contents = titleTxt;
@@ -815,7 +821,9 @@ namespace Nvk.Cad
                     }
                     try { vp.Locked = false; } catch { }
                     bool keep = keepPaper.Contains(s.Key)
-                        && (NvkUiState.WellKeepVp || (!_forcePlan && !KeepLivePaper(s.Key)));
+                        && ((NvkSession.PipeUpdate && !_forcePlan)
+                            || NvkUiState.WellKeepVp
+                            || (!_forcePlan && !KeepLivePaper(s.Key)));
                     if (!keep)
                     {
                         try { vp.Width = s.W; } catch { }

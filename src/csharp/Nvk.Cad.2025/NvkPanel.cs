@@ -32,6 +32,7 @@ namespace Nvk.Cad
         readonly ComboBox _joint, _slopeU;
         readonly TextBox _hSc, _lSc, _csSc, _csTh, _textH, _textOff, _stations, _labW, _labH, _vpEp, _vpCs, _vpPlan;
         readonly CheckBox _blockCs, _showTags, _csProject, _doCs, _doEp, _doPoper, _doVol, _volJoin, _mhStrip, _doPlan, _doSheets;
+        readonly CheckBox _lv1, _lv2, _lv3, _lv4, _lv5;
         readonly CheckBox _showPerm;
         readonly CheckBox _projFact, _singleSc;
         readonly TextBox _annGap, _zones, _planInt, _planMin, _sitHalf, _sitPapW, _sitPapH;
@@ -146,12 +147,27 @@ namespace Nvk.Cad
             _mhStrip = Chk(pRun, "Колодцы без скобок в штампе  ГП12(1)→ГП12", true);
             _doPlan  = Chk(pRun, "План", true);
             _doSheets = Chk(pRun, "Листы + видовые экраны", true);
+
+            pRun.Controls.Add(Head("Уровни"));
+            _lv1 = Chk(pRun, "L1 Разработка", true);
+            _lv2 = Chk(pRun, "L2 Песок", true);
+            _lv3 = Chk(pRun, "L3 Труба", true);
+            _lv4 = Chk(pRun, "L4 Защитный", true);
+            _lv5 = Chk(pRun, "L5 Засыпка", true);
+            pRun.Controls.Add(new Label
+            {
+                AutoSize = true,
+                MaximumSize = new Size(240, 0),
+                ForeColor = C_DIM,
+                BackColor = Color.Transparent,
+                Text = "Построить и Обновить перерисуют только отмеченные. Снятые листы не трогаем."
+            });
             _stations = Num(pRun, "Станции (AUTO или пикеты)", "AUTO");
 
             pRun.Controls.Add(Head("Действия"));
             var btns = new FlowLayoutPanel { Width = 244, Height = 280, WrapContents = true, BackColor = Color.Transparent };
             btns.Controls.Add(Btn("Построить",    Build,                                   118, true));
-            btns.Controls.Add(Btn("Обновить",     Build,                                   118));
+            btns.Controls.Add(Btn("Обновить",     UpdatePipes,                             118));
             btns.Controls.Add(Btn("Объёмы",       RefreshVol,                              118));
             btns.Controls.Add(Btn("Трубы",        () => Send("НВК-ВВОД "),                 118));
             btns.Controls.Add(Btn("Дамп",         () => Send("НВК-ПАНЕЛЬ-ДАМП "),         118));
@@ -169,7 +185,7 @@ namespace Nvk.Cad
                 MaximumSize = new Size(240, 0),
                 ForeColor = C_DIM,
                 BackColor = Color.Transparent,
-                Text = "Построить: трубы и точка CS — в командной строке."
+                Text = "Построить спрашивает трубы и точку, пока их нет. Обновить берёт уже построенное."
             };
             pRun.Controls.Add(_status);
 
@@ -563,6 +579,11 @@ namespace Nvk.Cad
             _mhStrip.Checked   = NvkUiState.MhStripParen;
             _doPlan.Checked    = NvkUiState.DoPlan;
             _doSheets.Checked  = NvkUiState.DoSheets;
+            _lv1.Checked       = NvkUiState.DrawL1;
+            _lv2.Checked       = NvkUiState.DrawL2;
+            _lv3.Checked       = NvkUiState.DrawL3;
+            _lv4.Checked       = NvkUiState.DrawL4;
+            _lv5.Checked       = NvkUiState.DrawL5;
             _projFact.Checked  = NvkUiState.ProjFact;
             _singleSc.Checked  = NvkUiState.SingleScatter;
             _annot.Checked     = NvkUiState.Annotative;
@@ -774,6 +795,11 @@ namespace Nvk.Cad
             NvkUiState.MhStripParen = _mhStrip.Checked;
             NvkUiState.DoPlan       = _doPlan.Checked;
             NvkUiState.DoSheets     = _doSheets.Checked;
+            NvkUiState.DrawL1       = _lv1.Checked;
+            NvkUiState.DrawL2       = _lv2.Checked;
+            NvkUiState.DrawL3       = _lv3.Checked;
+            NvkUiState.DrawL4       = _lv4.Checked;
+            NvkUiState.DrawL5       = _lv5.Checked;
             NvkUiState.ProjFact     = _projFact.Checked;
             NvkUiState.SingleScatter     = _singleSc.Checked;
             NvkUiState.Annotative     = _annot.Checked;
@@ -1048,6 +1074,21 @@ namespace Nvk.Cad
                 SaveToState();
                 ShowStatus("Прогон… смотри командную строку.");
                 NvkSend.Command("НВК-ПАНЕЛЬ-ПРОГОН");
+            }
+            catch (Exception ex)
+            {
+                ShowStatus("Сбой: " + ex.Message);
+                NvkLog.Write("[НВК] панель Построить: " + ex.Message);
+            }
+        }
+
+        void UpdatePipes()
+        {
+            try
+            {
+                SaveToState();
+                ShowStatus("Обновление… смотри командную строку.");
+                NvkSend.Command("НВК-ПАНЕЛЬ-ОБНОВИТЬ");
             }
             catch (Exception ex)
             {

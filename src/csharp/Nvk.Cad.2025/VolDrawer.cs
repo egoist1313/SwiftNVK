@@ -31,6 +31,9 @@ namespace Nvk.Cad
                 if (r != null && r.Chain != null) { any = true; break; }
             if (!any)
                 return "[НВК] VOL: нет домена.";
+            if (!NvkUiState.WantAnyLevel())
+                return "[НВК] VOL: уровни не выбраны";
+            bool allLv = NvkUiState.WantAllLevels();
             var keep = NvkSession.Last;
 
             var tblCfg = NvkSession.Tbl();
@@ -39,9 +42,12 @@ namespace Nvk.Cad
             EnsureLayer(db, tr, Layer, 7);
             EnsureLayer(db, tr, LayerMh, 7);
             EnsureLayer(db, tr, LayerSamp, 7);
-            EraseLayer(db, tr, Layer);
-            EraseLayer(db, tr, LayerMh);
-            EraseLayer(db, tr, LayerSamp);
+            if (allLv)
+            {
+                EraseLayer(db, tr, Layer);
+                EraseLayer(db, tr, LayerMh);
+                EraseLayer(db, tr, LayerSamp);
+            }
 
             var bt = (BlockTable)tr.GetObject(db.BlockTableId, OpenMode.ForRead);
             var ms = (BlockTableRecord)tr.GetObject(bt[BlockTableRecord.ModelSpace], OpenMode.ForWrite);
@@ -104,6 +110,13 @@ namespace Nvk.Cad
             var cfg0 = packed[0].Cfg;
             if (keep == null && packed[0].Run != null)
                 NvkSession.Last = packed[0].Run;
+
+            if (!allLv)
+            {
+                string part = UpdateSelected(db, tr, ms, origin, th, wrapW, merged, cfg0);
+                if (keep != null) NvkSession.Last = keep;
+                return part;
+            }
 
             bool coordDone = false;
             foreach (var kind in Kinds)
@@ -213,6 +226,7 @@ namespace Nvk.Cad
             var wanted = new List<KindTxt>();
             foreach (var kind in Kinds)
             {
+                if (!NvkUiState.Want(kind)) continue;
                 VolLevel lv = null;
                 foreach (var item in merged)
                     if (item.Kind == kind) { lv = item; break; }
@@ -255,6 +269,10 @@ namespace Nvk.Cad
             foreach (var mt in existing)
             {
                 if (used.Contains(mt.ObjectId)) continue;
+                ProfileKind tagged;
+                bool known = TryKind(mt, out tagged);
+                if (!NvkUiState.WantAllLevels() && (!known || !NvkUiState.Want(tagged)))
+                    continue;
                 if (!mt.IsWriteEnabled) mt.UpgradeOpen();
                 mt.Erase();
                 nDel++;
@@ -263,6 +281,80 @@ namespace Nvk.Cad
                  + "  новых " + nNew
                  + "  стёрто " + nDel
                  + "  участков " + nRun;
+        }
+
+        /// <summary>
+        /// Меняет текст только отмеченных уровней и оставляет остальные на месте.
+        /// Таблицы координат и проб не стирает: окно листа берётся с уже нарисованного.
+        /// </summary>
+        static string UpdateSelected(Database db, Transaction tr, BlockTableRecord ms,
+            Point3d origin, double th, double wrapW, List<VolLevel> merged, SectionConfig cfg0)
+        {
+            RememberLayer(db, tr, LayerMh, NvkSession.CoordWin);
+            RememberLayer(db, tr, LayerSamp, NvkSession.SampWin);
+            var existing = CollectVolMText(ms, tr);
+            var used = new HashSet<ObjectId>();
+            int nUp = 0, nNew = 0;
+            foreach (var kind in Kinds)
+            {
+                if (!NvkUiState.Want(kind)) continue;
+                VolLevel lv = null;
+                if (merged != null)
+                {
+                    foreach (var item in merged)
+                        if (item.Kind == kind) { lv = item; break; }
+                }
+                if (lv == null) continue;
+                string txt = VolumeCalc.FormatLevel(lv, cfg0);
+                if (string.IsNullOrEmpty(txt)) continue;
+                NvkLog.Write("[НВК] VOL " + lv.Title + " V=" + lv.TotalVolume.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)
+                    + " м³");
+                var win = new SheetWin();
+                MText hit = FindKind(existing, used, kind);
+                if (hit != null)
+                {
+                    if (!hit.IsWriteEnabled) hit.UpgradeOpen();
+                    hit.Contents = txt;
+                    NvkTag.Put1000(tr, hit, "VOL=", ((int)kind).ToString());
+                    used.Add(hit.ObjectId);
+                    AccEntity(tr, win, hit.ObjectId);
+                    nUp++;
+                }
+                else
+                {
+                    Point3d at;
+                    if (!TryNewSpot(existing, origin, th, out at))
+                        at = origin;
+                    var id = MakeMText(ms, tr, Layer, at.X, at.Y, th, wrapW, txt, kind);
+                    AccEntity(tr, win, id);
+                    var made = tr.GetObject(id, OpenMode.ForRead) as MText;
+                    if (made != null) existing.Add(made);
+                    nNew++;
+                }
+                if (win.Any)
+                    NvkSession.AddVolWin(kind, win.MinX, win.MinY, win.MaxX, win.MaxY);
+            }
+            return "[НВК] VOL: обновлено " + nUp + "  новых " + nNew
+                 + "  уровни " + NvkUiState.LevelNote();
+        }
+
+        static void RememberLayer(Database db, Transaction tr, string layer, SheetWin win)
+        {
+            if (win == null || string.IsNullOrEmpty(layer)) return;
+            var bt = (BlockTable)tr.GetObject(db.BlockTableId, OpenMode.ForRead);
+            var ms = (BlockTableRecord)tr.GetObject(bt[BlockTableRecord.ModelSpace], OpenMode.ForRead);
+            foreach (ObjectId id in ms)
+            {
+                var ent = tr.GetObject(id, OpenMode.ForRead) as Entity;
+                if (ent == null || ent.IsErased) continue;
+                if (!string.Equals(ent.Layer, layer, StringComparison.OrdinalIgnoreCase)) continue;
+                try
+                {
+                    var ext = ent.GeometricExtents;
+                    win.Union(ext.MinPoint.X, ext.MinPoint.Y, ext.MaxPoint.X, ext.MaxPoint.Y);
+                }
+                catch { }
+            }
         }
 
         sealed class KindTxt

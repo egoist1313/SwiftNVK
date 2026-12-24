@@ -29,6 +29,20 @@ namespace Nvk.Core.Tests
         }
 
         [Fact]
+        public void SpanMeetsSlopingTopAndBottom()
+        {
+            var site = new WellNotch.Site { Center = 5, Radius = 0.5, Gap = 0.0, Slope = 0.5, ZToe = 100 };
+            var top = new List<ChZ> { new ChZ(0, 102), new ChZ(10, 104) };
+            var bot = new List<ChZ> { new ChZ(0, 100.2), new ChZ(10, 99.2) };
+            double x0, z0, x1, z1;
+            WellNotch.Span(site, false, top, bot, out x0, out z0, out x1, out z1);
+            Assert.True(x1 > 5.5);
+            Assert.Equal(102.0 + 0.2 * x1, z1, 3);
+            Assert.Equal(100.2 - 0.1 * x0, z0, 3);
+            Assert.True(z1 > z0);
+        }
+
+        [Fact]
         public void VerticalPitCutsOffsetAndShoulder()
         {
             var site = new WellNotch.Site { Center = 0, Radius = 0.5, Gap = 0.5, Slope = 0.5, ZToe = 100 };

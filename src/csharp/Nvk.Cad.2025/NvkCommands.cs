@@ -20,6 +20,9 @@ namespace Nvk.Cad
         [CommandMethod("НВК-ПАНЕЛЬ-ПРОГОН", CommandFlags.UsePickSet)]
         public void PanelBuild() { NvkPipeline.Run(); }
 
+        [CommandMethod("НВК-ПАНЕЛЬ-ОБНОВИТЬ", CommandFlags.UsePickSet)]
+        public void PanelUpdate() { NvkPipeline.Run(true); }
+
         [CommandMethod("НВК-ИНФО")]
         public void Info() { NvkPipeline.Info(); }
 

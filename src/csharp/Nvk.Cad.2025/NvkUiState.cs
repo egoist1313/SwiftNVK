@@ -82,6 +82,47 @@ namespace Nvk.Cad
         public static bool MhStripParen = true;
         public static bool DoPlan = true;
         public static bool DoSheets = true;
+        /// <summary>Какие листы L1…L5 рисовать. Снятый уровень не стирается и не перестраивается.</summary>
+        public static bool DrawL1 = true;
+        public static bool DrawL2 = true;
+        public static bool DrawL3 = true;
+        public static bool DrawL4 = true;
+        public static bool DrawL5 = true;
+
+        public static bool Want(ProfileKind kind)
+        {
+            switch (kind)
+            {
+                case ProfileKind.Razrabotka: return DrawL1;
+                case ProfileKind.Pesok: return DrawL2;
+                case ProfileKind.Truba: return DrawL3;
+                case ProfileKind.Zashita: return DrawL4;
+                case ProfileKind.Zasypka: return DrawL5;
+                default: return true;
+            }
+        }
+
+        public static bool WantAllLevels()
+        {
+            return DrawL1 && DrawL2 && DrawL3 && DrawL4 && DrawL5;
+        }
+
+        public static bool WantAnyLevel()
+        {
+            return DrawL1 || DrawL2 || DrawL3 || DrawL4 || DrawL5;
+        }
+
+        public static string LevelNote()
+        {
+            if (!WantAnyLevel()) return "нет";
+            var s = "";
+            if (DrawL1) s += " L1";
+            if (DrawL2) s += " L2";
+            if (DrawL3) s += " L3";
+            if (DrawL4) s += " L4";
+            if (DrawL5) s += " L5";
+            return s.Trim();
+        }
         public static double VpScaleEp = 1000;
         public static double VpScaleCs = 200;
         public static double VpScalePlan = 500;
@@ -494,6 +535,11 @@ namespace Nvk.Cad
             Pair(rb, "MH_STRIP", MhStripParen ? "1" : "0");
             Pair(rb, "DO_PLAN", DoPlan ? "1" : "0");
             Pair(rb, "DO_SHEETS", DoSheets ? "1" : "0");
+            Pair(rb, "DRAW_L1", DrawL1 ? "1" : "0");
+            Pair(rb, "DRAW_L2", DrawL2 ? "1" : "0");
+            Pair(rb, "DRAW_L3", DrawL3 ? "1" : "0");
+            Pair(rb, "DRAW_L4", DrawL4 ? "1" : "0");
+            Pair(rb, "DRAW_L5", DrawL5 ? "1" : "0");
             Pair(rb, "VP_SC_EP", F(VpScaleEp, 0));
             Pair(rb, "VP_SC_CS", F(VpScaleCs, 0));
             Pair(rb, "VP_SC_PLAN", F(VpScalePlan, 0));
@@ -801,6 +847,11 @@ namespace Nvk.Cad
             MhStripParen = true;
             DoPlan = true;
             DoSheets = true;
+            DrawL1 = true;
+            DrawL2 = true;
+            DrawL3 = true;
+            DrawL4 = true;
+            DrawL5 = true;
             VpScaleEp = 1000;
             VpScaleCs = 200;
             VpScalePlan = 500;
@@ -1002,6 +1053,11 @@ namespace Nvk.Cad
                 case "MH_STRIP": MhStripParen = v != "0"; break;
                 case "DO_PLAN": DoPlan = v != "0"; break;
                 case "DO_SHEETS": DoSheets = v != "0"; break;
+                case "DRAW_L1": DrawL1 = v != "0"; break;
+                case "DRAW_L2": DrawL2 = v != "0"; break;
+                case "DRAW_L3": DrawL3 = v != "0"; break;
+                case "DRAW_L4": DrawL4 = v != "0"; break;
+                case "DRAW_L5": DrawL5 = v != "0"; break;
                 case "VP_SC_EP": VpScaleEp = D(v, VpScaleEp); if (VpScaleEp < 1) VpScaleEp = 1000; break;
                 case "VP_SC_CS": VpScaleCs = D(v, VpScaleCs); if (VpScaleCs < 1) VpScaleCs = 200; break;
                 case "VP_SC_PLAN": VpScalePlan = D(v, VpScalePlan); if (VpScalePlan < 1) VpScalePlan = 500; break;

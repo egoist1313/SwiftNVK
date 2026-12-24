@@ -286,6 +286,92 @@ namespace Nvk.Cad
             catch (Exc) { return null; }
         }
 
+        public static LeaderPose PoseOf(MLeader ml)
+        {
+            return FromMLeader(ml);
+        }
+
+        public static string PlainOf(MLeader ml)
+        {
+            try
+            {
+                var mt = ml == null ? null : ml.MText;
+                return mt == null ? "" : Plain(mt.Contents);
+            }
+            catch (Exc) { return ""; }
+        }
+
+        /// <summary>Меняет текст и возвращает полку, стрелку и вершины на место.</summary>
+        public static void SetContents(MLeader ml, string contents)
+        {
+            if (ml == null) return;
+            string want = contents ?? "";
+            string now = PlainOf(ml);
+            if (string.Equals(now, want, StringComparison.Ordinal)) return;
+            Point3d loc = Point3d.Origin;
+            bool hasLoc = false;
+            double dog = 0.0;
+            bool hasDog = false;
+            try { loc = ml.TextLocation; hasLoc = true; } catch (Exc) { }
+            try { dog = ml.DoglegLength; hasDog = true; } catch (Exc) { }
+            var snap = SnapLines(ml);
+            try
+            {
+                var mt = ml.MText;
+                if (mt == null) return;
+                mt.Contents = want;
+                ml.MText = mt;
+            }
+            catch (Exc) { return; }
+            if (hasLoc)
+            {
+                try { ml.TextLocation = loc; } catch (Exc) { }
+            }
+            if (hasDog)
+            {
+                try { ml.DoglegLength = dog; } catch (Exc) { }
+            }
+            RestoreLines(ml, snap);
+        }
+
+        struct LineSnap
+        {
+            public int Line;
+            public Point3d[] V;
+        }
+
+        static List<LineSnap> SnapLines(MLeader ml)
+        {
+            var list = new List<LineSnap>();
+            foreach (int line in LeaderLines(ml))
+            {
+                var pts = new List<Point3d>();
+                for (int i = 0; i < 16; i++)
+                {
+                    try { pts.Add(ml.GetVertex(line, i)); }
+                    catch (Exc) { break; }
+                }
+                if (pts.Count == 0) continue;
+                list.Add(new LineSnap { Line = line, V = pts.ToArray() });
+            }
+            return list;
+        }
+
+        static void RestoreLines(MLeader ml, List<LineSnap> snap)
+        {
+            if (snap == null) return;
+            for (int i = 0; i < snap.Count; i++)
+            {
+                var s = snap[i];
+                if (s.V == null) continue;
+                for (int v = 0; v < s.V.Length; v++)
+                {
+                    try { ml.SetVertex(s.Line, v, s.V[v]); }
+                    catch (Exc) { break; }
+                }
+            }
+        }
+
         static string Plain(string s)
         {
             if (string.IsNullOrEmpty(s)) return "";

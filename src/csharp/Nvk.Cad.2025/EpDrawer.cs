@@ -19,6 +19,8 @@ namespace Nvk.Cad
                 if (r != null && r.Axis != null && r.Axis.Count >= 2) { any = true; break; }
             if (!any)
                 return "[НВК] EP: нет оси. Сначала НВК-ДАМП.";
+            if (!NvkUiState.WantAnyLevel())
+                return "[НВК] EP: уровни не выбраны";
 
             foreach (var r in runs)
                 if (r != null) EraseOld(db, tr, r.SegId);
@@ -306,6 +308,100 @@ namespace Nvk.Cad
         }
 
         static void EraseOld(Database db, Transaction tr, string seg)
+        {
+            if (!NvkUiState.WantAnyLevel()) return;
+            if (!NvkUiState.WantAllLevels())
+            {
+                EraseOldSome(db, tr, seg);
+                return;
+            }
+            EraseOldAll(db, tr, seg);
+        }
+
+        static int EpLevelOf(string lay)
+        {
+            if (string.Equals(lay, "NVK-EP-RAZR", StringComparison.OrdinalIgnoreCase)) return 1;
+            if (string.Equals(lay, "NVK-EP-PESOK", StringComparison.OrdinalIgnoreCase)) return 2;
+            if (string.Equals(lay, "NVK-EP-TRUBA", StringComparison.OrdinalIgnoreCase)) return 3;
+            if (string.Equals(lay, "NVK-EP-ZASH", StringComparison.OrdinalIgnoreCase)) return 4;
+            if (string.Equals(lay, "NVK-EP-ZAS", StringComparison.OrdinalIgnoreCase)) return 5;
+            return 0;
+        }
+
+        static bool SharedEpLayer(string lay)
+        {
+            return string.Equals(lay, "NVK-TBL", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(lay, "NVK-MARK", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(lay, "NVK-EP-VIS", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(lay, "NVK-HATCH", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(lay, "NVK-HATCHBND", StringComparison.OrdinalIgnoreCase);
+        }
+
+        /// <summary>Стереть только отмеченные уровни. Таблица и черточки — по прямоугольнику своего листа.</summary>
+        static void EraseOldSome(Database db, Transaction tr, string seg)
+        {
+            var bt = (BlockTable)tr.GetObject(db.BlockTableId, OpenMode.ForRead);
+            var ms = (BlockTableRecord)tr.GetObject(bt[BlockTableRecord.ModelSpace], OpenMode.ForWrite);
+            var boxes = new KindBox[6];
+            foreach (ObjectId id in ms)
+            {
+                var ent = tr.GetObject(id, OpenMode.ForRead) as Entity;
+                if (ent == null || ent.IsErased) continue;
+                if (!NvkTag.Matches(ent, seg)) continue;
+                int lv = EpLevelOf(ent.Layer);
+                if (lv < 1) continue;
+                Extents3d ext;
+                try { ext = ent.GeometricExtents; }
+                catch (Exc) { continue; }
+                if (ext.MaxPoint.X - ext.MinPoint.X > 1e7) continue;
+                boxes[lv].Level = lv;
+                boxes[lv].Include(ext.MinPoint.X, ext.MinPoint.Y, ext.MaxPoint.X, ext.MaxPoint.Y);
+            }
+            var list = new List<KindBox>();
+            for (int lv = 1; lv <= 5; lv++)
+                if (boxes[lv].Set) list.Add(boxes[lv]);
+
+            var erase = new List<ObjectId>();
+            foreach (ObjectId id in ms)
+            {
+                var ent = tr.GetObject(id, OpenMode.ForRead) as Entity;
+                if (ent == null || ent.IsErased) continue;
+                if (!NvkTag.Matches(ent, seg)) continue;
+                int lv = EpLevelOf(ent.Layer);
+                if (lv > 0)
+                {
+                    if (NvkUiState.Want((ProfileKind)lv)) erase.Add(id);
+                    continue;
+                }
+                var br = ent as BlockReference;
+                string bn = null;
+                if (br != null)
+                {
+                    try { bn = br.Name; } catch (Exc) { }
+                }
+                bool shared = SharedEpLayer(ent.Layer)
+                    || (bn != null && bn.StartsWith("NVK-EP-", StringComparison.OrdinalIgnoreCase));
+                if (!shared) continue;
+                double x, y;
+                try
+                {
+                    var ext = ent.GeometricExtents;
+                    if (ext.MaxPoint.X - ext.MinPoint.X > 1e7) continue;
+                    x = 0.5 * (ext.MinPoint.X + ext.MaxPoint.X);
+                    y = 0.5 * (ext.MinPoint.Y + ext.MaxPoint.Y);
+                }
+                catch (Exc) { continue; }
+                int own = KindOwn.Of(x, y, list);
+                if (own > 0 && NvkUiState.Want((ProfileKind)own)) erase.Add(id);
+            }
+            foreach (var id in erase)
+            {
+                var ent = tr.GetObject(id, OpenMode.ForWrite);
+                if (!ent.IsErased) ent.Erase();
+            }
+        }
+
+        static void EraseOldAll(Database db, Transaction tr, string seg)
         {
             var bt = (BlockTable)tr.GetObject(db.BlockTableId, OpenMode.ForRead);
             var ms = (BlockTableRecord)tr.GetObject(bt[BlockTableRecord.ModelSpace], OpenMode.ForWrite);

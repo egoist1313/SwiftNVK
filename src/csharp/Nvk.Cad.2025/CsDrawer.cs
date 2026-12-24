@@ -27,7 +27,12 @@ namespace Nvk.Cad
 
             EnsureLayer(db, tr, LayerIns, 1);
             EnsureLayer(db, tr, LayerTbl, 7);
-            EraseAllCs(db, tr);
+            if (!NvkUiState.WantAnyLevel())
+                return "[НВК] CS-DRAW: уровни не выбраны";
+            if (NvkUiState.WantAllLevels())
+                EraseAllCs(db, tr);
+            else
+                EraseCsSome(db, tr);
             NvkAnno.CaptureDim(db, tr);
             NvkAnno.LogDim();
 
@@ -95,6 +100,8 @@ namespace Nvk.Cad
                     int mark = mark0 + num;
                     foreach (var kind in kinds)
                     {
+                        if (!NvkUiState.Want(kind))
+                            continue;
                         if (!LayerStack.IsDrawn(kind, g.Elev))
                             continue;
                         int levelIdx = (int)kind - 1;
@@ -1637,6 +1644,130 @@ namespace Nvk.Cad
             ltr.Color = Aci(color);
             lt.Add(ltr);
             tr.AddNewlyCreatedDBObject(ltr, true);
+        }
+
+        sealed class CsAnchor
+        {
+            public double X, Y;
+            public bool Drop;
+        }
+
+        static int CsLevelOf(string name)
+        {
+            if (string.IsNullOrEmpty(name)) return 0;
+            for (int i = 0; i + 3 < name.Length; i++)
+            {
+                char c = name[i + 1];
+                if (name[i] == '-' && (c == 'L' || c == 'l')
+                    && name[i + 2] >= '1' && name[i + 2] <= '5'
+                    && name[i + 3] == '-')
+                    return name[i + 2] - '0';
+            }
+            return 0;
+        }
+
+        /// <summary>Стереть сечения только отмеченных уровней. Размеры лежат рядом со вставкой.</summary>
+        static void EraseCsSome(Database db, Transaction tr)
+        {
+            string seg = NvkSites.CurrentId;
+            var bt = (BlockTable)tr.GetObject(db.BlockTableId, OpenMode.ForRead);
+            var ms = (BlockTableRecord)tr.GetObject(bt[BlockTableRecord.ModelSpace], OpenMode.ForWrite);
+            var anchors = new List<CsAnchor>();
+            var refs = new List<ObjectId>();
+            foreach (ObjectId id in ms)
+            {
+                var ent = tr.GetObject(id, OpenMode.ForRead) as Entity;
+                if (ent == null || ent.IsErased) continue;
+                var br = ent as BlockReference;
+                if (br == null) continue;
+                string n = null;
+                try { n = br.Name; } catch (Exc) { }
+                if (n == null || !n.StartsWith("NVK-CS-", StringComparison.OrdinalIgnoreCase)) continue;
+                if (!NvkTag.MatchesBlock(n, seg)) continue;
+                int lv = CsLevelOf(n);
+                if (lv < 1) continue;
+                bool drop = NvkUiState.Want((ProfileKind)lv);
+                anchors.Add(new CsAnchor { X = br.Position.X, Y = br.Position.Y, Drop = drop });
+                if (drop) refs.Add(id);
+            }
+            if (anchors.Count == 0)
+            {
+                for (int i = 0; i < 5; i++)
+                {
+                    if (!NvkSession.CsHas[i]) continue;
+                    anchors.Add(new CsAnchor
+                    {
+                        X = NvkSession.CsLvl[i].X,
+                        Y = NvkSession.CsLvl[i].Y,
+                        Drop = NvkUiState.Want((ProfileKind)(i + 1))
+                    });
+                }
+            }
+            var erase = new List<ObjectId>(refs);
+            foreach (ObjectId id in ms)
+            {
+                var ent = tr.GetObject(id, OpenMode.ForRead) as Entity;
+                if (ent == null || ent.IsErased) continue;
+                if (ent is BlockReference) continue;
+                if (string.Equals(NvkTag.Get1000(ent, "MHCS="), "1", StringComparison.Ordinal)) continue;
+                bool layer = string.Equals(ent.Layer, LayerIns, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(ent.Layer, LayerTbl, StringComparison.OrdinalIgnoreCase);
+                if (!layer) continue;
+                if (!NvkTag.Matches(ent, seg)) continue;
+                double x, y;
+                if (!DimAnchor(ent, out x, out y)) continue;
+                if (NearDropped(x, y, anchors)) erase.Add(id);
+            }
+            foreach (var id in erase)
+            {
+                var ent = tr.GetObject(id, OpenMode.ForWrite);
+                if (!ent.IsErased) ent.Erase();
+            }
+            bt.UpgradeOpen();
+            var blkErase = new List<ObjectId>();
+            foreach (ObjectId id in bt)
+            {
+                var btr = (BlockTableRecord)tr.GetObject(id, OpenMode.ForRead);
+                if (btr.IsAnonymous || btr.IsLayout) continue;
+                if (btr.Name == null || !btr.Name.StartsWith("NVK-CS-", StringComparison.OrdinalIgnoreCase))
+                    continue;
+                if (!NvkTag.MatchesBlock(btr.Name, seg)) continue;
+                int lv = CsLevelOf(btr.Name);
+                if (lv < 1 || !NvkUiState.Want((ProfileKind)lv)) continue;
+                if (btr.GetBlockReferenceIds(true, true).Count == 0)
+                    blkErase.Add(id);
+            }
+            foreach (var id in blkErase)
+            {
+                var btr = (BlockTableRecord)tr.GetObject(id, OpenMode.ForWrite);
+                if (!btr.IsErased) btr.Erase();
+            }
+        }
+
+        static bool NearDropped(double x, double y, List<CsAnchor> anchors)
+        {
+            if (anchors == null || anchors.Count == 0) return false;
+            double dDrop = double.MaxValue, dKeep = double.MaxValue;
+            bool anyDrop = false, anyKeep = false;
+            for (int i = 0; i < anchors.Count; i++)
+            {
+                double dx = x - anchors[i].X;
+                double dy = y - anchors[i].Y;
+                double d = dx * dx + dy * dy;
+                if (anchors[i].Drop)
+                {
+                    anyDrop = true;
+                    if (d < dDrop) dDrop = d;
+                }
+                else
+                {
+                    anyKeep = true;
+                    if (d < dKeep) dKeep = d;
+                }
+            }
+            if (!anyDrop) return false;
+            if (!anyKeep) return true;
+            return dDrop + 1e-6 < dKeep;
         }
 
         static void EraseAllCs(Database db, Transaction tr)

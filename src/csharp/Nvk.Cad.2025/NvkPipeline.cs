@@ -15,15 +15,29 @@ namespace Nvk.Cad
     {
         public static void Run()
         {
+            Run(false);
+        }
+
+        public static void Run(bool update)
+        {
             var doc = AcadApp.DocumentManager.MdiActiveDocument;
             if (doc == null) return;
             var ed = doc.Editor;
+            if (update && !ReadyForUpdate(doc))
+            {
+                ed.WriteMessage("\n[НВК] Сначала Построить.");
+                NvkPalette.SetStatus("Сначала Построить.");
+                return;
+            }
 
             NvkSession.RunId++;
             NvkSession.ClearSheetWins();
+            NvkSession.PipeUpdate = update;
             NvkLog.BeginRun(NvkSession.RunId, NvkSession.Version);
-            ed.WriteMessage("\n[НВК] ПОСТРОИТЬ #" + NvkSession.RunId
+            ed.WriteMessage("\n[НВК] " + (update ? "ОБНОВИТЬ" : "ПОСТРОИТЬ") + " #" + NvkSession.RunId
+                + "  уровни " + NvkUiState.LevelNote()
                 + "  лог: " + NvkLog.FilePath());
+            NvkLog.Write("[НВК] уровни " + NvkUiState.LevelNote());
 
             object[] quiet = null;
             int ok = 0, skip = 0, fail = 0;
@@ -34,7 +48,7 @@ namespace Nvk.Cad
 
                 Step("CONFIG", StageConfig, ref ok, ref skip, ref fail);
                 Step("INPUT", () => StageInput(false), ref ok, ref skip, ref fail);
-                StageDomain();
+                StageDomain(!update);
                 DomainOtherSites();
                 bool domainOk = NvkSession.Last != null && NvkSession.Last.Chain != null;
                 LogStage("CHAIN", domainOk ? DomainInfo("CHAIN") : null, ref ok, ref fail);
@@ -69,6 +83,7 @@ namespace Nvk.Cad
             }
             finally
             {
+                NvkSession.PipeUpdate = false;
                 NvkQuiet.Pop(quiet);
                 NvkLog.Write("[НВК] тихий режим снят");
                 try
@@ -83,6 +98,19 @@ namespace Nvk.Cad
                 }
                 NvkPalette.SetStatus("Готово");
             }
+        }
+
+        static bool ReadyForUpdate(Autodesk.AutoCAD.ApplicationServices.Document doc)
+        {
+            if (AlivePipes().Count > 0 && NvkSession.CsInsHas) return true;
+            try
+            {
+                var map = NvkNod.Read(doc.Database);
+                if (map != null && map.Count > 0)
+                    NvkNod.ApplyLayout(doc.Database, map);
+            }
+            catch (Exc) { }
+            return AlivePipes().Count > 0 && NvkSession.CsInsHas;
         }
 
         public static string Dump()
@@ -110,6 +138,11 @@ namespace Nvk.Cad
             if (doc == null) return null;
             var ed = doc.Editor;
             var pipes = AlivePipes();
+            if (NvkSession.PipeUpdate && pipes.Count == 0)
+            {
+                ed.WriteMessage("\n[НВК] Сначала Построить.");
+                return null;
+            }
             if (pipes.Count > 0 && !force)
             {
                 NvkSession.LastPipes = pipes;
@@ -271,7 +304,7 @@ namespace Nvk.Cad
             if (doc == null) return null;
             if (NvkSession.Last == null)
             {
-                if (StageDomain() == null || NvkSession.Last == null)
+                if (StageDomain(!NvkSession.PipeUpdate) == null || NvkSession.Last == null)
                     return null;
             }
             if (!NvkSession.CsInsHas)
@@ -319,7 +352,7 @@ namespace Nvk.Cad
             if (doc == null) return null;
             if (NvkSession.Last == null || NvkSession.Last.Axis == null)
             {
-                if (StageDomain() == null || NvkSession.Last == null)
+                if (StageDomain(!NvkSession.PipeUpdate) == null || NvkSession.Last == null)
                     return null;
             }
             if (!NvkSession.EpInsHas)
@@ -390,7 +423,7 @@ namespace Nvk.Cad
             if (doc == null) return null;
             if (NvkSession.Last == null)
             {
-                if (StageDomain() == null) return null;
+                if (StageDomain(!NvkSession.PipeUpdate) == null) return null;
             }
             if (!NvkSession.VolInsHas)
             {
@@ -466,7 +499,7 @@ namespace Nvk.Cad
             if (doc == null) return null;
             if (NvkSession.Last == null)
             {
-                if (StageDomain() == null) return null;
+                if (StageDomain(!NvkSession.PipeUpdate) == null) return null;
             }
             try
             {
