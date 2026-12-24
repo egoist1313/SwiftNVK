@@ -29,6 +29,7 @@ namespace Nvk.Cad
                 NvkPalette.SetStatus("Сначала Построить.");
                 return;
             }
+            if (update) AdoptMissingInserts();
 
             NvkSession.RunId++;
             NvkSession.ClearSheetWins();
@@ -102,7 +103,7 @@ namespace Nvk.Cad
 
         static bool ReadyForUpdate(Autodesk.AutoCAD.ApplicationServices.Document doc)
         {
-            if (AlivePipes().Count > 0 && NvkSession.CsInsHas) return true;
+            if (AlivePipes().Count > 0 && HasInsert()) return true;
             try
             {
                 var map = NvkNod.Read(doc.Database);
@@ -110,7 +111,95 @@ namespace Nvk.Cad
                     NvkNod.ApplyLayout(doc.Database, map);
             }
             catch (Exc) { }
-            return AlivePipes().Count > 0 && NvkSession.CsInsHas;
+            return AlivePipes().Count > 0 && HasInsert();
+        }
+
+        /// <summary>Профиль, сечение или объём уже стоят в точке. Сечение не обязательно.</summary>
+        static bool HasInsert()
+        {
+            if (NvkSession.CsInsHas || NvkSession.EpInsHas || NvkSession.VolInsHas)
+                return true;
+            return HasLvl(NvkSession.EpHas) || HasLvl(NvkSession.CsHas);
+        }
+
+        static bool HasLvl(bool[] has)
+        {
+            if (has == null) return false;
+            for (int i = 0; i < has.Length; i++)
+                if (has[i]) return true;
+            return false;
+        }
+
+        static bool FirstLvl(bool[] has, Point3d[] pts, out Point3d p)
+        {
+            p = Point3d.Origin;
+            if (has == null || pts == null) return false;
+            int n = has.Length < pts.Length ? has.Length : pts.Length;
+            for (int i = 0; i < n; i++)
+            {
+                if (!has[i]) continue;
+                p = pts[i];
+                return true;
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// Обновить не спрашивает точку. Недостающую берёт у уже построенного:
+        /// профиль на 80 вправо от сечения, объём на 40 ниже.
+        /// </summary>
+        static void AdoptMissingInserts()
+        {
+            Point3d p;
+            if (NvkUiState.DoCs && !NvkSession.CsInsHas)
+            {
+                if (FirstLvl(NvkSession.CsHas, NvkSession.CsLvl, out p))
+                {
+                    NvkSession.CsIns = p;
+                    NvkSession.CsInsHas = true;
+                }
+                else if (NvkSession.EpInsHas)
+                {
+                    NvkSession.CsIns = new Point3d(NvkSession.EpIns.X - 80.0, NvkSession.EpIns.Y, 0.0);
+                    NvkSession.CsInsHas = true;
+                }
+                else if (NvkSession.VolInsHas)
+                {
+                    NvkSession.CsIns = new Point3d(NvkSession.VolIns.X, NvkSession.VolIns.Y + 40.0, 0.0);
+                    NvkSession.CsInsHas = true;
+                }
+            }
+            if (NvkUiState.DoEp && !NvkSession.EpInsHas)
+            {
+                if (NvkSession.CsInsHas)
+                {
+                    NvkSession.EpIns = new Point3d(NvkSession.CsIns.X + 80.0, NvkSession.CsIns.Y, 0.0);
+                    NvkSession.EpInsHas = true;
+                }
+                else if (FirstLvl(NvkSession.EpHas, NvkSession.EpLvl, out p))
+                {
+                    NvkSession.EpIns = p;
+                    NvkSession.EpInsHas = true;
+                }
+                else if (NvkSession.VolInsHas)
+                {
+                    NvkSession.EpIns = new Point3d(NvkSession.VolIns.X + 80.0, NvkSession.VolIns.Y + 40.0, 0.0);
+                    NvkSession.EpInsHas = true;
+                }
+            }
+            if (NvkUiState.DoVol && !NvkSession.VolInsHas)
+            {
+                if (NvkSession.CsInsHas)
+                {
+                    NvkSession.VolIns = new Point3d(NvkSession.CsIns.X, NvkSession.CsIns.Y - 40.0, 0.0);
+                    NvkSession.VolInsHas = true;
+                }
+                else if (NvkSession.EpInsHas)
+                {
+                    NvkSession.VolIns = new Point3d(NvkSession.EpIns.X - 80.0, NvkSession.EpIns.Y - 40.0, 0.0);
+                    NvkSession.VolInsHas = true;
+                }
+            }
         }
 
         public static string Dump()
@@ -309,6 +398,11 @@ namespace Nvk.Cad
             }
             if (!NvkSession.CsInsHas)
             {
+                if (NvkSession.PipeUpdate)
+                {
+                    doc.Editor.WriteMessage("\n[НВК] Сначала Построить.");
+                    return null;
+                }
                 var p = doc.Editor.GetPoint("\n[НВК] CS-DRAW точка: ");
                 if (p.Status != PromptStatus.OK) return null;
                 NvkSites.PlaceInsertsAt(p.Value.X, p.Value.Y);
@@ -361,6 +455,11 @@ namespace Nvk.Cad
                 {
                     NvkSession.EpIns = new Point3d(NvkSession.CsIns.X + 80.0, NvkSession.CsIns.Y, 0.0);
                     NvkSession.EpInsHas = true;
+                }
+                else if (NvkSession.PipeUpdate)
+                {
+                    doc.Editor.WriteMessage("\n[НВК] Сначала Построить.");
+                    return null;
                 }
                 else
                 {
@@ -436,6 +535,11 @@ namespace Nvk.Cad
                 {
                     NvkSession.VolIns = new Point3d(NvkSession.EpIns.X - 80.0, NvkSession.EpIns.Y - 40.0, 0.0);
                     NvkSession.VolInsHas = true;
+                }
+                else if (NvkSession.PipeUpdate)
+                {
+                    doc.Editor.WriteMessage("\n[НВК] Сначала Построить.");
+                    return null;
                 }
                 else
                 {
