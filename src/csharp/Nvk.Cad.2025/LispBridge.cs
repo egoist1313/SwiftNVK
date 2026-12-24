@@ -15,7 +15,7 @@ namespace Nvk.Cad
 {
     public sealed class LispBridge
     {
-        const string PingOk = "NVK ok 0.408";
+        const string PingOk = "NVK ok 0.409";
 
         [LispFunction("NVK-PING")]
         public static ResultBuffer Ping(ResultBuffer args)
@@ -245,15 +245,22 @@ namespace Nvk.Cad
                         return Text("не Pipe");
                     }
 
-                    double diam = pipe.InnerDiameterOrWidth;
-                    if (diam <= 0.0) diam = pipe.OuterDiameterOrWidth;
-                    if (diam > 10.0) diam = diam / 1000.0;
-                    if (diam <= 0.0) diam = 0.3;
+                    double diam, radius;
+                    PipeReader.Size(
+                        pipe.InnerDiameterOrWidth,
+                        pipe.OuterDiameterOrWidth,
+                        Safe.PropDouble(pipe, "InnerHeight", 0.0),
+                        Safe.PropString(pipe, "PartSizeName"),
+                        Safe.PropString(pipe, "Description"),
+                        Safe.PropString(pipe, "PartDescription"),
+                        out diam, out radius);
 
                     var sp = pipe.StartPoint;
                     var ep = pipe.EndPoint;
-                    double si = sp.Z - diam * 0.5;
-                    double ei = ep.Z - diam * 0.5;
+                    double siCtr = Safe.PropDouble(pipe, "StartCenterlineElevation", sp.Z);
+                    double eiCtr = Safe.PropDouble(pipe, "EndCenterlineElevation", ep.Z);
+                    double si = siCtr - radius;
+                    double ei = eiCtr - radius;
                     double len = pipe.Length3D;
                     string handle = psr.ObjectId.Handle.ToString();
 

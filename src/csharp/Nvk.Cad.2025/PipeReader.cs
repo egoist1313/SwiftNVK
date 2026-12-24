@@ -16,15 +16,19 @@ namespace Nvk.Cad
             Point3d p0 = pipe.StartPoint;
             Point3d p1 = pipe.EndPoint;
 
-            double diam = pipe.InnerDiameterOrWidth;
-            if (diam <= 0.0) diam = pipe.OuterDiameterOrWidth;
-            diam = Safe.Meters(diam);
-            if (diam <= 0.0) diam = 0.3;
+            // Размер Civil уже заложен в отметку оси. Когда его нет, в точке лежит лоток.
+            double diam, radius;
+            Size(pipe.InnerDiameterOrWidth, pipe.OuterDiameterOrWidth,
+                Safe.PropDouble(pipe, "InnerHeight", 0.0),
+                Safe.PropString(pipe, "PartSizeName"),
+                Safe.PropString(pipe, "Description"),
+                Safe.PropString(pipe, "PartDescription"),
+                out diam, out radius);
 
             double siCtr = Safe.PropDouble(pipe, "StartCenterlineElevation", p0.Z);
             double eiCtr = Safe.PropDouble(pipe, "EndCenterlineElevation", p1.Z);
-            double si = siCtr - diam * 0.5;
-            double ei = eiCtr - diam * 0.5;
+            double si = siCtr - radius;
+            double ei = eiCtr - radius;
 
             string ssName = null, esName = null;
             double ssR = 0.0, esR = 0.0, ssSump = si, esSump = ei;
@@ -40,6 +44,17 @@ namespace Nvk.Cad
                 StartR = ssR, EndR = esR,
                 StartSump = ssSump, EndSump = esSump
             };
+        }
+
+        public static void Size(double inner, double outer, double innerHeight,
+            string partSize, string description, string partDescription,
+            out double diam, out double radius)
+        {
+            double sized = inner;
+            if (sized <= 0.0) sized = outer;
+            if (sized <= 0.0) sized = innerHeight;
+            sized = Safe.Meters(sized);
+            PipeDiam.Resolve(sized, out diam, out radius, partSize, description, partDescription);
         }
 
         static void ReadStruct(Transaction tr, CivilDb.Pipe pipe, bool start, double invert, double pipeDiam,
