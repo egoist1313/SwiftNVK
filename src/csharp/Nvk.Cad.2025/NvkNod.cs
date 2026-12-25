@@ -201,6 +201,47 @@ namespace Nvk.Cad
             }
         }
 
+        public static void DeleteSiteKeys(Database db)
+        {
+            if (db == null) return;
+            try
+            {
+                using (var tr = db.TransactionManager.StartTransaction())
+                {
+                    var nod = (DBDictionary)tr.GetObject(db.NamedObjectsDictionaryId, OpenMode.ForRead);
+                    if (nod == null || !nod.Contains("NVK"))
+                    {
+                        tr.Commit();
+                        return;
+                    }
+                    var nvk = (DBDictionary)tr.GetObject(nod.GetAt("NVK"), OpenMode.ForWrite);
+                    if (nvk == null)
+                    {
+                        tr.Commit();
+                        return;
+                    }
+                    var keys = new List<string>();
+                    foreach (DBDictionaryEntry e in nvk)
+                    {
+                        if (!string.IsNullOrEmpty(e.Key)
+                            && e.Key.StartsWith("S_", StringComparison.OrdinalIgnoreCase))
+                            keys.Add(e.Key);
+                    }
+                    for (int i = 0; i < keys.Count; i++)
+                    {
+                        try
+                        {
+                            var old = tr.GetObject(nvk.GetAt(keys[i]), OpenMode.ForWrite);
+                            old.Erase();
+                        }
+                        catch (Exc) { }
+                    }
+                    tr.Commit();
+                }
+            }
+            catch (Exc) { }
+        }
+
         public static void DeleteKey(Database db, string key)
         {
             if (db == null || string.IsNullOrEmpty(key)) return;

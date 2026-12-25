@@ -356,7 +356,6 @@ namespace Nvk.Cad
         static void DomainOtherSites()
         {
             if (!NvkUiState.VolJoinSites) return;
-            NvkSites.EnsureOne();
             if (NvkSites.All.Count < 2) return;
             var doc = AcadApp.DocumentManager.MdiActiveDocument;
             if (doc == null) return;

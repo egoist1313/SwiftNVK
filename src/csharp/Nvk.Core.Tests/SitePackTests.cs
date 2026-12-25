@@ -110,6 +110,16 @@ namespace Nvk.Core.Tests
         }
 
         [Fact]
+        public void ExplicitEmptyNeedsTheSitesKey()
+        {
+            Assert.True(SitePack.ExplicitEmpty("", null, true));
+            Assert.True(SitePack.ExplicitEmpty("  ", new SiteRec[0], true));
+            Assert.False(SitePack.ExplicitEmpty("", null, false));
+            Assert.False(SitePack.ExplicitEmpty("U1::А::", null, true));
+            Assert.False(SitePack.ExplicitEmpty("", new[] { new SiteRec("U1", "А", "") }, true));
+        }
+
+        [Fact]
         public void PreferLongerSRecordsBeatStalePacked()
         {
             var packed = SitePack.Join(new[] { new SiteRec("U1", "А", "AA") });

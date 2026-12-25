@@ -102,7 +102,8 @@ namespace Nvk.Core
 
         /// <summary>
         /// Берётся самый длинный из: SITES STATE, записи S_*, список в памяти
-        /// (один «Участок 1» в памяти не считается). Пустой packed не затирает.
+        /// (один «Участок 1» в памяти не считается). Пустой packed не затирает
+        /// более длинный список. Явно пустой список — это ключ SITES без записей.
         /// </summary>
         public static List<SiteRec> Prefer(string packed, IList<SiteRec> fromKeys, IList<SiteRec> current)
         {
@@ -114,6 +115,20 @@ namespace Nvk.Core
             if (keys.Count > best.Count) best = keys;
             if (mem.Count > best.Count) best = mem;
             return best;
+        }
+
+        /// <summary>
+        /// В STATE есть ключ SITES, он пустой, и записей S_* нет.
+        /// Такой список удалили целиком: его не собирают заново из труб чертежа.
+        /// </summary>
+        public static bool ExplicitEmpty(string packed, IList<SiteRec> fromKeys, bool sitesKeyPresent)
+        {
+            if (!sitesKeyPresent) return false;
+            if (!string.IsNullOrWhiteSpace(packed)) return false;
+            if (fromKeys == null) return true;
+            for (int i = 0; i < fromKeys.Count; i++)
+                if (fromKeys[i] != null) return false;
+            return true;
         }
 
         static List<SiteRec> Copy(IList<SiteRec> src)

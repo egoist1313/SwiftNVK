@@ -27,7 +27,7 @@ namespace Nvk.Cad
         {
             get
             {
-                EnsureOne();
+                if (All.Count == 0) return null;
                 if (Index < 0) Index = 0;
                 if (Index >= All.Count) Index = All.Count - 1;
                 return All[Index];
@@ -43,6 +43,7 @@ namespace Nvk.Cad
             }
         }
 
+        /// <summary>Участок для прогона, если список уже пуст. Само удаление его не вызывает.</summary>
         public static void EnsureOne()
         {
             if (All.Count > 0) return;
@@ -77,7 +78,6 @@ namespace Nvk.Cad
         public static void PutInto(IDictionary<string, string> map)
         {
             if (map == null) return;
-            EnsureOne();
             map["SITES"] = SitePack.Join(Recs());
             map["SITE"] = CurrentId ?? "";
         }
@@ -86,6 +86,7 @@ namespace Nvk.Cad
         {
             string packed = "";
             string active = "";
+            bool sitesKey = map != null && map.ContainsKey("SITES");
             if (map != null)
             {
                 map.TryGetValue("SITES", out packed);
@@ -103,6 +104,13 @@ namespace Nvk.Cad
                 Recs());
             if (recs.Count == 0)
             {
+                if (SitePack.ExplicitEmpty(packed, stored, sitesKey)
+                    && SitePack.Split(packedChild).Count == 0)
+                {
+                    All.Clear();
+                    Index = 0;
+                    return;
+                }
                 if (All.Count > 1) return;
                 string seg = Get(map, "SEG");
                 string pipes = Get(map, "PIPES");
@@ -182,7 +190,6 @@ namespace Nvk.Cad
         public static void PersistOthers(Database db)
         {
             if (db == null) return;
-            EnsureOne();
             for (int i = 0; i < All.Count; i++)
             {
                 if (i == Index) continue;
@@ -220,8 +227,9 @@ namespace Nvk.Cad
 
         public static void Capture()
         {
-            EnsureOne();
+            if (All.Count == 0) return;
             var s = Current;
+            if (s == null) return;
             var map = NvkUiState.Serialize();
             NvkNod.CaptureLayout(map);
             PutInto(map);
@@ -250,7 +258,6 @@ namespace Nvk.Cad
         /// <summary>Домены всех участков по порядку списка. Не подменяет Current.Runs.</summary>
         public static List<DomainResult> JoinedRuns()
         {
-            EnsureOne();
             var r = new List<DomainResult>();
             for (int i = 0; i < All.Count; i++)
             {
@@ -328,7 +335,7 @@ namespace Nvk.Cad
 
         public static void RememberPipes()
         {
-            EnsureOne();
+            if (All.Count == 0 || Current == null) return;
             Current.Pipes = NvkNod.HandlesOf(NvkSession.LastPipes);
         }
 
@@ -342,7 +349,7 @@ namespace Nvk.Cad
 
         public static void RefreshNameFromPipes(Database db)
         {
-            EnsureOne();
+            if (All.Count == 0 || Current == null) return;
             if (db == null) return;
             var pipes = NvkSession.LastPipes;
             if (pipes == null || pipes.Count == 0) return;
@@ -382,7 +389,7 @@ namespace Nvk.Cad
 
         public static void Select(int i)
         {
-            EnsureOne();
+            if (All.Count == 0) return;
             if (i < 0 || i >= All.Count || i == Index) return;
             NvkPalette.Flush();
             Capture();
@@ -477,11 +484,18 @@ namespace Nvk.Cad
             if (doc == null) return;
             var ed = doc.Editor;
             NvkPalette.Flush();
-            Capture();
+            if (All.Count > 0) Capture();
             RememberInsertTemplate();
             var recs = Recs();
             var n = Make(SitePack.NextId(recs), SitePack.NextName(recs));
-            n.State = FreshClone(Current.State);
+            Dictionary<string, string> src = null;
+            if (All.Count > 0 && Current != null) src = Current.State;
+            else
+            {
+                src = NvkUiState.Serialize();
+                NvkNod.CaptureLayout(src);
+            }
+            n.State = FreshClone(src);
             n.State["SEG"] = n.Id;
             All.Add(n);
             Index = All.Count - 1;
@@ -499,16 +513,15 @@ namespace Nvk.Cad
             var doc = AcadApp.DocumentManager.MdiActiveDocument;
             if (doc == null) return;
             NvkPalette.Flush();
-            EnsureOne();
-            if (All.Count <= 1)
+            if (All.Count == 0 || Current == null)
             {
-                doc.Editor.WriteMessage("\n[НВК] нужен хотя бы один участок.");
-                NvkPalette.SetStatus("Нужен хотя бы один участок");
+                NvkPalette.SetStatus("Участков нет");
                 return;
             }
             var gone = Current;
             string id = gone.Id;
             string name = gone.Name;
+            bool last = All.Count <= 1;
             try
             {
                 using (doc.LockDocument())
@@ -522,14 +535,42 @@ namespace Nvk.Cad
             {
                 doc.Editor.WriteMessage("\n[НВК] очистка участка: " + ex.Message);
             }
-            NvkNod.DeleteKey(doc.Database, "S_" + NvkNod.SegKeyPublic(id));
+            if (last)
+                NvkNod.DeleteSiteKeys(doc.Database);
+            else
+                NvkNod.DeleteKey(doc.Database, "S_" + NvkNod.SegKeyPublic(id));
             All.RemoveAt(Index);
-            if (Index >= All.Count) Index = All.Count - 1;
-            Apply(Current, doc.Database);
+            if (All.Count == 0)
+            {
+                Index = 0;
+                ClearWork();
+            }
+            else
+            {
+                if (Index >= All.Count) Index = All.Count - 1;
+                Apply(Current, doc.Database);
+            }
             NvkPipeline.SaveNod();
             NvkPalette.Reload();
             doc.Editor.WriteMessage("\n[НВК] удалён «" + name + "»");
-            NvkPalette.SetStatus("Удалён " + name);
+            NvkPalette.SetStatus(All.Count == 0 ? "Участков нет" : "Удалён " + name);
+        }
+
+        static void ClearWork()
+        {
+            NvkSession.LastPipes = new List<ObjectId>();
+            NvkSession.Last = null;
+            NvkSession.Runs = new List<DomainResult>();
+            NvkSession.CacheScatter = null;
+            NvkSession.CacheScatter2 = null;
+            NvkSession.CacheScatter3 = null;
+            NvkSession.CacheScatter4 = null;
+            NvkSession.CacheScatter5 = null;
+            NvkSession.CacheLatOff = null;
+            NvkSession.CachePlanTgt = null;
+            NvkSession.CachePlanLat = null;
+            NvkSession.CachePlanLdr = "";
+            NvkUiState.Zones = "";
         }
 
         static Dictionary<string, string> FreshClone(Dictionary<string, string> src)

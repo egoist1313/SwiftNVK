@@ -712,7 +712,6 @@ namespace Nvk.Cad
             _siteBusy = true;
             try
             {
-                NvkSites.EnsureOne();
                 _sites.Items.Clear();
                 for (int i = 0; i < NvkSites.All.Count; i++)
                     _sites.Items.Add(NvkSites.All[i].Name ?? NvkSites.All[i].Id);
@@ -1036,7 +1035,12 @@ namespace Nvk.Cad
         public void RefreshInfo()
         {
             var site = NvkSites.Current;
-            string head = site != null && !string.IsNullOrEmpty(site.Name) ? site.Name : "Участок";
+            if (site == null)
+            {
+                _info.Text = "Нет участка.\n«+» добавляет новый.";
+                return;
+            }
+            string head = !string.IsNullOrEmpty(site.Name) ? site.Name : "Участок";
             int nPipe = NvkSession.PipeSegCount();
             var last = NvkSession.Last;
             if (last == null || last.Chain == null)
