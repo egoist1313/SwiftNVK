@@ -797,7 +797,10 @@ namespace Nvk.Cad
                     titleEnt.UpgradeOpen();
                     titleEnt.Contents = titleTxt;
                 }
-                SheetSnapStore.Spawn(db, tr, ps, kind);
+                if (_forcePlan || !PipeSheetNotes.Covers(db, tr, kind))
+                    SheetSnapStore.Spawn(db, tr, ps, kind);
+                if (!_forcePlan)
+                    PipeSheetNotes.Place(db, tr, ps, kind);
                 tr.Commit();
             }
 

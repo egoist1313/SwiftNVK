@@ -56,6 +56,9 @@ namespace Nvk.Cad
         readonly ComboBox _mhNote;
         readonly Button[] _sheetEdit = new Button[4];
         bool _noteLock;
+        readonly ComboBox _pipeNote;
+        readonly Button[] _pipeEdit = new Button[5];
+        bool _pipeNoteLock;
         readonly CheckBox _mhAuto, _mhAutoPlas, _mhCover, _mhHatch;
         readonly DataGridView _mhParts, _mhPlasParts;
         readonly FlowLayoutPanel _mhConc, _mhPlas;
@@ -211,6 +214,50 @@ namespace Nvk.Cad
             pPar.Controls.Add(Head("Графика"));
             _blockCs  = Chk(pPar, "Сечения блоками", true);
             _showTags = Chk(pPar, "Подписи L0–L6", false);
+
+            var pipeWords = WellCard(pPar, "Текст на листе");
+            pipeWords.Controls.Add(Hint("У каждого листа свой блок: разработка, песок, труба, защита и засыпка. Кнопка открывает редактор этого блока. «Новая копия» спрашивает имя и копирует все пять. «Удалить набор» стирает пять блоков выбранной версии. «Поставить» раскладывает их по листам."));
+            pipeWords.Controls.Add(new Label
+            {
+                Text = "Версия блоков",
+                AutoSize = true,
+                Margin = new Padding(0, 6, 0, 1),
+                ForeColor = C_DIM,
+                BackColor = Color.Transparent,
+                Font = new Font("Segoe UI", 8f)
+            });
+            _pipeNote = new ComboBox
+            {
+                DropDownStyle = ComboBoxStyle.DropDownList,
+                Width = 240,
+                BackColor = C_INPUT,
+                ForeColor = C_TEXT,
+                Font = new Font("Segoe UI", 9f),
+                Margin = new Padding(0, 0, 0, 2),
+                DrawMode = DrawMode.OwnerDrawFixed,
+                ItemHeight = 22
+            };
+            _pipeNote.DrawItem += DrawComboItem;
+            _pipeNote.SelectedIndexChanged += PipeNotePicked;
+            pipeWords.Controls.Add(_pipeNote);
+            pipeWords.Controls.Add(Btn("Новая копия", AddPipeNote, 240));
+            pipeWords.Controls.Add(Btn("Удалить набор", DeletePipeNote, 240));
+            pipeWords.Controls.Add(new Label
+            {
+                Text = "Блок листа",
+                AutoSize = true,
+                Margin = new Padding(0, 6, 0, 1),
+                ForeColor = C_DIM,
+                BackColor = Color.Transparent,
+                Font = new Font("Segoe UI", 8f)
+            });
+            for (int i = 0; i < 5; i++)
+            {
+                int sheet = i;
+                _pipeEdit[i] = Btn(PipeSheetBlock.VersionName(sheet, ""), () => EditPipeBlock(sheet), 240);
+                pipeWords.Controls.Add(_pipeEdit[i]);
+            }
+            pipeWords.Controls.Add(Btn("Поставить на листы", PlacePipeBlocks, 240));
 
             pTbl.Controls.Add(Head("PoperSwift"));
             _textH   = Num(pTbl, "Текст профиля", "2.5");
@@ -512,6 +559,7 @@ namespace Nvk.Cad
 
             LoadFromState();
             FillNotes();
+            FillPipeNotes();
             SyncPlasTop();
             ReflowWellPage(pMh);
             ReflowWellPage(pMhSet);
@@ -864,6 +912,8 @@ namespace Nvk.Cad
             if (_mhDPit != null) NvkUiState.WellDPit = Math.Max(0.0, Parse(_mhDPit, 0.05));
             if (_mhNote != null && _mhNote.SelectedItem != null)
                 NvkUiState.WellBlockVer = WellSheetBlock.SuffixFromLabel(_mhNote.SelectedItem.ToString());
+            if (_pipeNote != null && _pipeNote.SelectedItem != null)
+                NvkUiState.PipeBlockVer = PipeSheetBlock.SuffixFromLabel(_pipeNote.SelectedItem.ToString());
             PlanGeom.ClampSitPaper(ref NvkUiState.WellSitW, ref NvkUiState.WellSitH);
             if (_mhSand != null) NvkUiState.WellSandGap = Math.Max(0.0, Parse(_mhSand, 0.20));
             if (_mhBed != null) NvkUiState.WellBedding = Math.Max(0.0, Parse(_mhBed, 0.10));
@@ -1227,7 +1277,7 @@ namespace Nvk.Cad
             try
             {
                 SaveToState();
-                string raw = AskCopyName();
+                string raw = AskCopyName("Имя четырёх блоков. Оно попадёт в список версий.");
                 if (raw == null) return;
                 string suffix;
                 string err = WellSheetNotes.CopyVersion(raw, out suffix);
@@ -1246,7 +1296,7 @@ namespace Nvk.Cad
             }
         }
 
-        string AskCopyName()
+        string AskCopyName(string prompt)
         {
             using (var f = new Form())
             {
@@ -1264,7 +1314,7 @@ namespace Nvk.Cad
                     Top = 10,
                     Width = 316,
                     Height = 28,
-                    Text = "Имя четырёх блоков. Оно попадёт в список версий."
+                    Text = prompt ?? ""
                 };
                 var box = new TextBox { Left = 12, Top = 42, Width = 316 };
                 var ok = new Button
@@ -1330,6 +1380,152 @@ namespace Nvk.Cad
             {
                 SaveToState();
                 ShowStatus(WellSheetNotes.ReplaceAll());
+            }
+            catch (System.Exception ex)
+            {
+                ShowStatus("Лист: " + ex.Message);
+            }
+        }
+
+        void FillPipeNotes()
+        {
+            if (_pipeNote == null) return;
+            _pipeNoteLock = true;
+            try
+            {
+                var names = PipeSheetNotes.Labels();
+                string active = PipeSheetBlock.LabelOf(NvkUiState.PipeBlockVer);
+                _pipeNote.Items.Clear();
+                int sel = 0;
+                for (int i = 0; i < names.Count; i++)
+                {
+                    _pipeNote.Items.Add(names[i]);
+                    if (string.Equals(names[i], active, System.StringComparison.OrdinalIgnoreCase))
+                        sel = i;
+                }
+                if (_pipeNote.Items.Count > 0)
+                    _pipeNote.SelectedIndex = sel;
+                RefreshPipeEdit();
+            }
+            finally
+            {
+                _pipeNoteLock = false;
+            }
+        }
+
+        void PipeNotePicked(object sender, System.EventArgs e)
+        {
+            if (_pipeNoteLock || _pipeNote == null || _pipeNote.SelectedItem == null) return;
+            NvkUiState.PipeBlockVer = PipeSheetBlock.SuffixFromLabel(_pipeNote.SelectedItem.ToString());
+            RefreshPipeEdit();
+        }
+
+        void RefreshPipeEdit()
+        {
+            string suf = NvkUiState.PipeBlockVer;
+            for (int i = 0; i < 5; i++)
+            {
+                if (_pipeEdit[i] == null) continue;
+                _pipeEdit[i].Text = PipeSheetBlock.VersionName(i, suf);
+            }
+        }
+
+        void EditPipeBlock(int sheet)
+        {
+            try
+            {
+                SaveToState();
+                PipeSheetNotes.EnsureDefs();
+                string name = PipeSheetBlock.VersionName(sheet, NvkUiState.PipeBlockVer);
+                if (!PipeSheetNotes.HasBlock(name))
+                {
+                    ShowStatus("Нет блока " + name);
+                    return;
+                }
+                PipeSheetNotes.PendingSheet = sheet;
+                var doc = AcadApp.DocumentManager.MdiActiveDocument;
+                if (doc == null) return;
+                short bed = 0;
+                try
+                {
+                    object raw = AcadApp.GetSystemVariable("BLOCKEDITOR");
+                    if (raw is short sh) bed = sh;
+                    else if (raw is int iv) bed = (short)iv;
+                }
+                catch (System.Exception) { }
+                if (bed != 0)
+                {
+                    ShowStatus("Закрой редактор блока и открой лист снова");
+                    return;
+                }
+                ShowStatus("Редактор " + name);
+                string token = name.IndexOf(' ') >= 0 ? "\"" + name + "\"" : name;
+                doc.SendStringToExecute("_.-BEDIT\n" + token + "\n", true, false, false);
+            }
+            catch (System.Exception ex)
+            {
+                ShowStatus("Блок: " + ex.Message);
+            }
+        }
+
+        void AddPipeNote()
+        {
+            try
+            {
+                SaveToState();
+                string raw = AskCopyName("Имя пяти блоков. Оно попадёт в список версий.");
+                if (raw == null) return;
+                string suffix;
+                string err = PipeSheetNotes.CopyVersion(raw, out suffix);
+                if (!string.IsNullOrEmpty(err))
+                {
+                    ShowStatus(err);
+                    return;
+                }
+                NvkUiState.PipeBlockVer = suffix;
+                FillPipeNotes();
+                ShowStatus("Копия «" + suffix + "». Правьте блок и нажмите «Поставить на листы».");
+            }
+            catch (System.Exception ex)
+            {
+                ShowStatus("Копия: " + ex.Message);
+            }
+        }
+
+        void DeletePipeNote()
+        {
+            try
+            {
+                SaveToState();
+                string suf = NvkUiState.PipeBlockVer ?? "";
+                string msg = PipeSheetNotes.DeleteVersion(suf);
+                if (suf.Length > 0)
+                {
+                    bool still = false;
+                    string label = PipeSheetBlock.LabelOf(suf);
+                    var left = PipeSheetNotes.Labels();
+                    for (int i = 0; i < left.Count; i++)
+                    {
+                        if (string.Equals(left[i], label, System.StringComparison.OrdinalIgnoreCase))
+                            still = true;
+                    }
+                    if (!still) NvkUiState.PipeBlockVer = "";
+                }
+                FillPipeNotes();
+                ShowStatus(msg);
+            }
+            catch (System.Exception ex)
+            {
+                ShowStatus("Удаление: " + ex.Message);
+            }
+        }
+
+        void PlacePipeBlocks()
+        {
+            try
+            {
+                SaveToState();
+                ShowStatus(PipeSheetNotes.ReplaceAll());
             }
             catch (System.Exception ex)
             {

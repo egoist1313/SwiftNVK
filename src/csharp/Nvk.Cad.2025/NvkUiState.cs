@@ -213,6 +213,8 @@ namespace Nvk.Cad
         }
         /// <summary>Суффикс копии блоков листа. Пусто — стандартные NVK-ЛИСТ-*.</summary>
         public static string WellBlockVer = "";
+        /// <summary>Суффикс копии блоков листов труб. Пусто — стандартные NVK-ТЛИСТ-*.</summary>
+        public static string PipeBlockVer = "";
         /// <summary>true — разрезы (без таблицы), false — сечения как сейчас.</summary>
         public static bool WellCsAsCut;
         public static bool WellBodyPlastic;
@@ -603,6 +605,7 @@ namespace Nvk.Cad
             Pair(rb, "MH_JOIN", WellJoinOnBerm ? "1" : "0");
             Pair(rb, "MH_FENCE_H", WellFenceHandle ?? "");
             Pair(rb, "MH_BLK_VER", WellBlockVer ?? "");
+            Pair(rb, "PIPE_BLK_VER", PipeBlockVer ?? "");
             Pair(rb, "MH_CS_CUT", WellCsAsCut ? "1" : "0");
             Pair(rb, "MH_BODY", WellBodyPlastic ? "1" : "0");
             Pair(rb, "MH_NECK", WellNeckSide.ToString());
@@ -901,6 +904,7 @@ namespace Nvk.Cad
             WellJoinOnBerm = false;
             WellFenceHandle = "";
             WellBlockVer = "";
+            PipeBlockVer = "";
             WellCsAsCut = false;
             WellBodyPlastic = false;
             WellNeckSide = 0;
@@ -1131,6 +1135,7 @@ namespace Nvk.Cad
                 case "MH_JOIN": WellJoinOnBerm = v == "1"; break;
                 case "MH_FENCE_H": WellFenceHandle = v ?? ""; break;
                 case "MH_BLK_VER": WellBlockVer = v ?? ""; break;
+                case "PIPE_BLK_VER": PipeBlockVer = v ?? ""; break;
                 case "MH_CS_CUT": WellCsAsCut = v != "0"; break;
                 case "MH_BODY": WellBodyPlastic = v == "1"; break;
                 case "MH_NECK":

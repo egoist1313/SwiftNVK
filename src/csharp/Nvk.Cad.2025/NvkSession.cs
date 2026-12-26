@@ -50,7 +50,7 @@ namespace Nvk.Cad
 
     static class NvkSession
     {
-        public const string Version = "0.410";
+        public const string Version = "0.411";
         /// <summary>Тихий пересчёт труб. Только на время NvkPipeline.Run(true).</summary>
         public static bool PipeUpdate;
         public static int RunId;
